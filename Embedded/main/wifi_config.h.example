@@ -1,0 +1,8 @@
+#ifndef WIFI_CONFIG_H
+#define WIFI_CONFIG_H
+
+// 여기에 와이파이 이름과 비밀번호 넣고, 파일 명을 wifi_config.h로 수정하고, 빌드하면 된다.
+#define WIFI_SSID     "여기에_와이파이_이름"
+#define WIFI_PASS     "여기에_비밀번호"
+
+#endif
