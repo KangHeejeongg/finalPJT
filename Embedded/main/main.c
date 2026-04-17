@@ -5,7 +5,7 @@
 
 void app_main(void)
 {
-    wifi_init();
+    // wifi_init();
     audio_init();
 
     // 오디오 읽기 태스크 시작 (별도 스레드)

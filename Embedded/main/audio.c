@@ -30,7 +30,7 @@ void audio_init(void)
     adc_continuous_config_t dig_cfg = {
         .sample_freq_hz = SAMPLE_RATE_HZ,
         .conv_mode = ADC_CONV_SINGLE_UNIT_1,
-        .format = ADC_DIGI_OUTPUT_FORMAT_TYPE1,
+        .format = ADC_DIGI_OUTPUT_FORMAT_TYPE2,
         .pattern_num = 1,
         .adc_pattern = &adc_pattern,
     };
