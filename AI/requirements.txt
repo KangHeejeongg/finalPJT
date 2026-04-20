@@ -1,0 +1,47 @@
+# ================================================================
+# 손편지 AI 파이프라인 의존성
+# PyTorch / torchaudio는 conda로 별도 설치 (environment.yml 참조)
+# ================================================================
+
+# --- 웹 서버 ---
+fastapi>=0.111.0
+uvicorn[standard]>=0.29.0
+websockets>=12.0
+python-multipart>=0.0.9
+
+# --- AI Hub 데이터 / 직렬화 ---
+msgpack>=1.0.8
+numpy>=1.26.0
+scipy>=1.13.0
+
+# --- STT ---
+openai-whisper>=20231117
+
+# --- 형태소 분석 (한국어→수어 어순 변환) ---
+konlpy>=0.6.0
+
+# --- LLM 클라이언트 ---
+anthropic>=0.28.0
+openai>=1.30.0
+
+# --- 데이터베이스 ---
+asyncpg>=0.29.0
+psycopg2-binary>=2.9.9
+redis[asyncio]>=5.0.4
+
+# --- ML 학습 유틸 ---
+tqdm>=4.66.0
+rich>=13.7.0
+matplotlib>=3.8.0
+
+# --- 평가 지표 ---
+jiwer>=3.0.4        # WER (STT 평가)
+sacrebleu>=2.4.2    # BLEU (글로스→한국어 평가)
+
+# --- TTS ---
+google-cloud-texttospeech>=2.16.0
+
+# --- 테스트 ---
+pytest>=8.2.0
+pytest-asyncio>=0.23.0
+pytest-benchmark>=4.0.0

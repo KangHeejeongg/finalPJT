@@ -1,0 +1,11 @@
+# torch>=2.0.0
+numpy
+openai-whisper
+openai
+gtts
+sounddevice
+scipy
+mediapipe
+opencv-python
+sentence-transformers
+ffmpeg-python
