@@ -9,7 +9,16 @@ Sign-to-Speech 전체 파이프라인 데모
 
     # AIHUB 샘플 데이터로 테스트 (keypoint 직접 로드)
     python demo_sign_to_speech.py --sample NIA_SL_SEN1912_REAL01_F
+
+
+# 예시
+python demo_sign_to_speech.py --sample NIA_SL_SEN1912_REAL01_F
+python demo_sign_to_speech.py --sample NIA_SL_SEN1183_REAL01_F
+python demo_sign_to_speech.py --sample NIA_SL_SEN0814_REAL01_F
+
+
 """
+
 import argparse
 from pathlib import Path
 
