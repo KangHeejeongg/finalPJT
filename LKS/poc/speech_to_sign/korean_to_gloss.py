@@ -41,22 +41,15 @@ _SYSTEM_PROMPT = """당신은 한국어를 한국 수어(KSL) 글로스 시퀀�
 
 
 def _build_messages(korean: str, candidates: List[Tuple[str, float]]) -> list:
-    # 후보 글로스 목록 (유사도 점수 포함하여 LLM이 우선순위 파악 가능)
-    candidate_str = ", ".join(
-        f"{g}({s:.2f})" for g, s in candidates
-    )
-    examples = "\n".join(
-        f"한국어: {k}\n글로스: {g}" for k, g in _FEW_SHOT_EXAMPLES
-    )
-    user = (
-        f"[사용 가능한 글로스] (괄호 안은 유사도)\n{candidate_str}\n\n"
-        f"{examples}\n\n"
-        f"한국어: {korean}\n글로스:"
-    )
-    return [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user",   "content": user},
-    ]
+    candidate_str = ", ".join(f"{g}({s:.2f})" for g, s in candidates)
+    system = _SYSTEM_PROMPT + f"\n\n[사용 가능한 글로스] (괄호 안은 유사도)\n{candidate_str}"
+
+    messages = [{"role": "system", "content": system}]
+    for k, g in _FEW_SHOT_EXAMPLES:
+        messages.append({"role": "user",      "content": k})
+        messages.append({"role": "assistant", "content": g})
+    messages.append({"role": "user", "content": korean})
+    return messages
 
 
 def _call_llm(messages: list, base_url: str, api_key: str, model: str) -> str:
@@ -65,11 +58,13 @@ def _call_llm(messages: list, base_url: str, api_key: str, model: str) -> str:
     resp = client.chat.completions.create(
         model=model,
         messages=messages,
-        temperature=0.1,   # 낮게 유지 - 후보 이탈 방지
+        temperature=0.1,
         max_tokens=80,
     )
-    # 첫 줄만 취함 (모델이 설명을 붙이는 경우 대비)
-    return resp.choices[0].message.content.strip().splitlines()[0].strip()
+    content = resp.choices[0].message.content.strip()
+    if not content:
+        raise ValueError("LLM이 빈 응답 반환")
+    return content.splitlines()[0].strip()
 
 
 def _try_ollama(messages: list) -> Optional[str]:

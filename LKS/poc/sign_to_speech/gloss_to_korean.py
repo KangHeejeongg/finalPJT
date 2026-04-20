@@ -36,14 +36,12 @@ _SYSTEM_PROMPT = """당신은 한국 수어(KSL) 글로스를 자연스러운 �
 
 
 def _build_messages(gloss_str: str) -> list:
-    examples = "\n".join(
-        f"글로스: {g}\n한국어: {k}" for g, k in _FEW_SHOT_EXAMPLES
-    )
-    user = f"{examples}\n\n글로스: {gloss_str}\n한국어:"
-    return [
-        {"role": "system", "content": _SYSTEM_PROMPT},
-        {"role": "user",   "content": user},
-    ]
+    messages = [{"role": "system", "content": _SYSTEM_PROMPT}]
+    for gloss, korean in _FEW_SHOT_EXAMPLES:
+        messages.append({"role": "user",      "content": f"글로스: {gloss}"})
+        messages.append({"role": "assistant", "content": korean})
+    messages.append({"role": "user", "content": f"글로스: {gloss_str}"})
+    return messages
 
 
 def _call_openai_compat(messages: list, base_url: str, api_key: str, model: str) -> str:
@@ -55,7 +53,10 @@ def _call_openai_compat(messages: list, base_url: str, api_key: str, model: str)
         temperature=0.3,
         max_tokens=200,
     )
-    return resp.choices[0].message.content.strip().splitlines()[0]
+    content = resp.choices[0].message.content.strip()
+    if not content:
+        raise ValueError("LLM이 빈 응답 반환")
+    return content.splitlines()[0].strip()
 
 
 def _try_ollama(messages: list) -> Optional[str]:
