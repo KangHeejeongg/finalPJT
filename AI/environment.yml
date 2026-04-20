@@ -1,0 +1,22 @@
+name: sonpyeonji-ai
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+  - defaults
+
+dependencies:
+  - python=3.10
+  - pip
+
+  # PyTorch + CUDA (conda로 설치해야 CUDA 버전 정합성 보장)
+  - pytorch>=2.3.0
+  - torchaudio>=2.3.0
+  - pytorch-cuda=12.1
+  - cudatoolkit=12.1
+
+  # Java 런타임 (KoNLPy Kkma 형태소 분석기 필수)
+  - openjdk=11
+
+  - pip:
+    - -r requirements.txt

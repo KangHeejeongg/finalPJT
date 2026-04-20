@@ -1,0 +1,173 @@
+"""
+한국어 텍스트 -> 글로스 시퀀스
+
+RAG + LLM (gemma4 via ollama) 방식:
+  1. 입력 한국어를 임베딩
+  2. 글로스 DB에서 유사 후보 검색 (threshold 이상만)
+  3. 후보 글로스만 LLM에 전달 -> 시퀀스 생성
+     → 출력이 항상 DB 내 글로스로 구성됨 (hallucination 방지)
+
+KSL 문법 변환은 현재 미지원 (few-shot 패턴 수준).
+추후 AIHUB morpheme 데이터로 seq2seq fine-tuning 예정.
+
+LLM 우선순위: ollama(gemma4) -> OpenAI -> fallback
+"""
+import os
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+import sys
+sys.path.insert(0, str(Path(__file__).parent.parent))
+from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL
+
+_FEW_SHOT_EXAMPLES = [
+    ("여기서 버스 내리는 게 맞나요?",              "버스 곳 내리다 맞다"),
+    ("공항 버스를 타기 전에 어디서 내려야 하나요?", "공항 버스 전 곳 차내리다"),
+    ("지하철 환승은 어떻게 하나요?",               "지하철 갈아타다 방법"),
+    ("강남에 가는 방법이 무엇인가요?",             "강남 가다 방법"),
+    ("아이를 잃어버렸어요.",                       "아이 실종 잃어버리다"),
+    ("여기서 내리면 되나요?",                      "여기 내리다 맞다"),
+    ("병원이 어디 있나요?",                        "병원 곳 어디"),
+    ("버스 정류장이 어디예요?",                    "버스 곳 어디"),
+]
+
+_SYSTEM_PROMPT = """당신은 한국어를 한국 수어(KSL) 글로스 시퀀스로 변환하는 전문가입니다.
+
+규칙:
+- 반드시 아래 [사용 가능한 글로스] 목록에 있는 단어만 사용하세요.
+- 목록에 없는 단어는 절대 출력하지 마세요.
+- 조사와 어미는 제거하고, 동사는 기본형으로 쓰세요 (예: 갑니다 -> 가다).
+- 글로스를 공백으로 구분된 한 줄로만 출력하세요. 설명은 출력하지 마세요."""
+
+
+def _build_messages(korean: str, candidates: List[Tuple[str, float]]) -> list:
+    # 후보 글로스 목록 (유사도 점수 포함하여 LLM이 우선순위 파악 가능)
+    candidate_str = ", ".join(
+        f"{g}({s:.2f})" for g, s in candidates
+    )
+    examples = "\n".join(
+        f"한국어: {k}\n글로스: {g}" for k, g in _FEW_SHOT_EXAMPLES
+    )
+    user = (
+        f"[사용 가능한 글로스] (괄호 안은 유사도)\n{candidate_str}\n\n"
+        f"{examples}\n\n"
+        f"한국어: {korean}\n글로스:"
+    )
+    return [
+        {"role": "system", "content": _SYSTEM_PROMPT},
+        {"role": "user",   "content": user},
+    ]
+
+
+def _call_llm(messages: list, base_url: str, api_key: str, model: str) -> str:
+    from openai import OpenAI
+    client = OpenAI(base_url=base_url, api_key=api_key)
+    resp = client.chat.completions.create(
+        model=model,
+        messages=messages,
+        temperature=0.1,   # 낮게 유지 - 후보 이탈 방지
+        max_tokens=80,
+    )
+    # 첫 줄만 취함 (모델이 설명을 붙이는 경우 대비)
+    return resp.choices[0].message.content.strip().splitlines()[0].strip()
+
+
+def _try_ollama(messages: list) -> Optional[str]:
+    try:
+        return _call_llm(messages, OLLAMA_BASE_URL, "ollama", OLLAMA_MODEL)
+    except Exception as e:
+        print(f"[korean_to_gloss] ollama 오류: {e}")
+        return None
+
+
+def _try_openai(messages: list) -> Optional[str]:
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return None
+    try:
+        return _call_llm(messages, "https://api.openai.com/v1", api_key, OPENAI_MODEL)
+    except Exception as e:
+        print(f"[korean_to_gloss] OpenAI 오류: {e}")
+        return None
+
+
+def _load_full_vocab() -> set:
+    """vocab.json 전체 글로스 로드 (blank/unk 제외)"""
+    from config import VOCAB_PATH
+    import json
+    if not VOCAB_PATH.exists():
+        return set()
+    with open(VOCAB_PATH, encoding="utf-8") as f:
+        tokens = json.load(f)
+    return {t for t in tokens if not t.startswith("<")}
+
+
+def _filter_to_vocab(raw: str) -> List[str]:
+    """LLM 출력에서 vocab에 있는 글로스만 통과 (RAG 후보 제한 없음)"""
+    vocab = _load_full_vocab()
+    return [g for g in raw.split() if g in vocab]
+
+
+def korean_to_gloss(
+    korean: str,
+    retriever=None,
+    top_k: int = 12,
+    threshold: float = 0.35,
+) -> List[str]:
+    """
+    한국어 문장 -> 글로스 리스트.
+
+    Args:
+        korean:    입력 한국어 문장
+        retriever: GlossRetriever 인스턴스 (None이면 자동 생성)
+        top_k:     RAG 후보 수
+        threshold: 유사도 최솟값
+
+    Returns:
+        ["지하철", "갈아타다", "방법"]  <- 항상 DB 내 글로스
+    """
+    if not korean.strip():
+        return []
+
+    # RAG: 후보 글로스 검색
+    if retriever is None:
+        from data_utils.gloss_retriever import GlossRetriever
+        retriever = GlossRetriever(threshold=threshold, top_k=top_k)
+
+    candidates = retriever.retrieve(korean)  # [(gloss, score), ...]
+
+    if not candidates:
+        print(f"[korean_to_gloss] 유사도 {threshold} 이상 후보 없음 → fallback")
+        return _fallback(korean, retriever)
+
+    candidate_glosses = [g for g, _ in candidates]
+    print(f"[korean_to_gloss] RAG 후보: {candidate_glosses}")
+
+    # LLM으로 시퀀스 생성
+    messages = _build_messages(korean, candidates)
+
+    raw = _try_ollama(messages) or _try_openai(messages)
+
+    if not raw:
+        print("[korean_to_gloss] LLM 없음 → 후보 상위 3개 반환")
+        return candidate_glosses[:3]
+
+    print(f"[korean_to_gloss] LLM 출력: {raw!r}")
+
+    # vocab 전체 기준으로 필터 (RAG 후보 제한 없음)
+    filtered = _filter_to_vocab(raw)
+
+    if not filtered:
+        # LLM이 vocab 완전 이탈 시 RAG 유사도 상위로 대체
+        print("[korean_to_gloss] vocab 이탈 감지 → RAG 상위 반환")
+        return candidate_glosses[:3]
+
+    return filtered
+
+
+def _fallback(korean: str, retriever) -> List[str]:
+    """threshold 미만이거나 retriever 실패 시: 유사도 무시하고 top-3만"""
+    retriever.threshold = 0.0
+    candidates = retriever.retrieve(korean)
+    retriever.threshold = 0.35  # 복원
+    return [g for g, _ in candidates[:3]]

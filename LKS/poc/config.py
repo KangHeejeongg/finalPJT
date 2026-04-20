@@ -1,0 +1,79 @@
+from pathlib import Path
+
+BASE  = Path(r"C:\Users\SSAFY\Downloads\수어 영상")
+TRAIN = BASE / "1.Training"
+VAL   = BASE / "2.Validation"
+AI    = BASE / "03.AI모델" / "03.AI모델"
+
+# ── 문장 keypoint (CTC 학습용) ─────────────────────────────────────────────
+TRAIN_SEN_KEYPOINT_ZIP     = TRAIN / "[라벨]01_real_sen_keypoint.zip"
+VAL_SEN_09_KEYPOINT_ZIP    = VAL   / "[라벨]09_real_sen_keypoint.zip"
+VAL_CROWD_KEYPOINT_ZIP     = VAL   / "[라벨]01_crowd_keypoint.zip"
+VAL_SYN_SEN_KEYPOINT_ZIP   = VAL   / "[라벨]02_syn_sen_keypoint.zip"
+
+# ── 단어 keypoint (향후 CTC 학습 통합 예정) ────────────────────────────────
+VAL_WORD_REAL_KEYPOINT_ZIP = VAL / "[라벨]09_real_word_keypoint.zip"
+VAL_WORD_SYN_KEYPOINT_ZIP  = VAL / "[라벨]02_syn_word_keypoint.zip"
+
+# zip별 내부 경로 prefix (load_video_keypoints zip_inner_prefix 파라미터에 사용)
+# ex) "keypoint/" → keypoint/{folder}/{video}/..._keypoints.json
+KEYPOINT_ZIP_PREFIX = {
+    str(TRAIN_SEN_KEYPOINT_ZIP):     "",             # 01/{video}/
+    str(VAL_SEN_09_KEYPOINT_ZIP):    "keypoint/",    # keypoint/17/{video}/
+    str(VAL_CROWD_KEYPOINT_ZIP):     "keypoint/",    # keypoint/18/{video}/
+    str(VAL_SYN_SEN_KEYPOINT_ZIP):   "SEN/keypoint/",
+    str(VAL_WORD_REAL_KEYPOINT_ZIP): "keypoint/",    # keypoint/17/{video}/
+    str(VAL_WORD_SYN_KEYPOINT_ZIP):  "WORD/keypoint/",
+}
+
+# ── 문장 morpheme (글로스 레이블, CTC 학습 / clip 추출) ─────────────────────
+TRAIN_SEN_MORPHEME_ZIP  = TRAIN / "[라벨]01_real_sen_morpheme.zip"
+VAL_SEN_09_MORPHEME_ZIP = VAL   / "[라벨]09_real_sen_morpheme.zip"
+
+# ── 단어 morpheme (통합 DB용) ──────────────────────────────────────────────
+WORD_MORPHEME_ZIP = VAL / "[라벨]01_real_word_morpheme.zip"
+
+# ── 영상 (클립 추출용) ─────────────────────────────────────────────────────
+WORD_VIDEO_ZIP   = VAL   / "[원천]01_real_word_video.zip"
+SEN_01_VIDEO_ZIP = TRAIN / "[원천]01_real_sen_video.zip"
+SEN_09_VIDEO_ZIP = VAL   / "[원천]09_real_sen_video.zip"
+
+# ── CSV (NIA_CSLR 베이스라인 호환, 문장 split 기준) ───────────────────────
+TRAIN_CSV = AI / "NIA_SEN_train.csv"
+VAL_CSV   = AI / "NIA_SEN_val.csv"
+
+# ── 출력 경로 ─────────────────────────────────────────────────────────────
+POC_DIR         = Path(__file__).parent
+WORD_CLIPS_DIR  = POC_DIR / "word_clips"
+CACHE_DIR       = POC_DIR / "cache"
+CHECKPOINTS_DIR = POC_DIR / "checkpoints"
+VOCAB_PATH      = POC_DIR / "vocab.json"
+WORD_DB_PATH    = POC_DIR / "word_db.json"
+
+# ── 특징 차원 ─────────────────────────────────────────────────────────────
+IMG_W        = 1920
+IMG_H        = 1080
+KEYPOINT_DIM = 134  # pose 25pt×2 + hand_L 21pt×2 + hand_R 21pt×2
+FPS          = 30
+
+# ── 모델 ──────────────────────────────────────────────────────────────────
+LSTM_HIDDEN = 256
+LSTM_LAYERS = 2
+DROPOUT     = 0.3
+
+# ── 학습 ──────────────────────────────────────────────────────────────────
+BATCH_SIZE = 8
+LR         = 1e-3
+EPOCHS     = 50
+GRAD_CLIP  = 5.0
+
+# ── LLM (ollama 우선, OpenAI fallback) ───────────────────────────────────
+OPENAI_MODEL    = "gpt-4o"
+OLLAMA_BASE_URL = "http://localhost:11434/v1"
+OLLAMA_MODEL    = "gemma4:e4b"
+
+# ── 하위호환: 기존 코드가 참조하는 변수명 유지 ──────────────────────────────
+TRAIN_KEYPOINT_ZIP  = TRAIN_SEN_KEYPOINT_ZIP
+VAL_KEYPOINT_ZIP    = VAL_SEN_09_KEYPOINT_ZIP
+TRAIN_MORPHEME_ZIP  = TRAIN_SEN_MORPHEME_ZIP
+WORD_MORPHEME_ZIP   = WORD_MORPHEME_ZIP
