@@ -48,19 +48,35 @@ def run_with_sample(video_name: str):
 
     # 모델 없이 글로스는 CSV에서 직접 읽기 (파이프라인 검증용)
     import csv
-    from config import TRAIN_CSV
+    from config import TRAIN_CSV, VAL_CSV
     gloss_str = None
-    with open(TRAIN_CSV, encoding="euc-kr") as f:
-        for row in csv.reader(f):
-            if len(row) >= 2 and video_name.replace("_", "") in row[1].replace("_", ""):
-                gloss_str = row[2] if len(row) >= 3 else None
-                break
+    for csv_path in [TRAIN_CSV, VAL_CSV]:
+        if not csv_path.exists():
+            continue
+        with open(csv_path, encoding="euc-kr") as f:
+            reader = csv.reader(f)
+            next(reader)  # header
+            for row in reader:
+                if len(row) >= 3 and row[1].replace(".mp4", "") == video_name:
+                    gloss_str = row[2].strip()
+                    break
+        if gloss_str:
+            break
 
     if not gloss_str:
-        gloss_str = "버스 곳 내리다 맞다"  # 예시
-        print(f"  (CSV 매칭 실패, 예시 글로스 사용: {gloss_str})")
-    else:
-        print(f"  글로스 (CSV): {gloss_str}")
+        # CSV에 없으면 임의의 유효한 샘플 사용
+        with open(TRAIN_CSV, encoding="euc-kr") as f:
+            reader = csv.reader(f)
+            next(reader)
+            row = next(reader)
+            gloss_str = row[2].strip()
+            video_name = row[1].replace(".mp4", "")
+            print(f"  (CSV에 없음 → 다른 샘플 사용: {video_name})")
+            kp = load_video_keypoints(TRAIN_KEYPOINT_ZIP, video_name, use_cache=True)
+            if kp is not None:
+                print(f"  shape: {kp.shape}")
+
+    print(f"  글로스 (CSV): {gloss_str}")
 
     print("글로스 → 한국어 변환...")
     korean = gloss_to_korean(gloss_str)
