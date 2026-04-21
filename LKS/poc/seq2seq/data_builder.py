@@ -133,7 +133,7 @@ def build(val_ratio: float = 0.1, seed: int = 42) -> Tuple[List, List]:
         train_pairs, val_pairs
     """
     df    = load_gksl()
-    pairs = build_pairs(df)
+    pairs = build_pairs(df, filter_k2g=False)
 
     random.seed(seed)
     random.shuffle(pairs)
