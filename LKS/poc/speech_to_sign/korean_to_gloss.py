@@ -18,7 +18,7 @@ from typing import List, Optional, Tuple
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL
+from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL, TRANSLATION_BACKEND
 
 _FEW_SHOT_EXAMPLES = [
     ("여기서 버스 내리는 게 맞나요?",              "버스 곳 내리다 맞다"),
@@ -138,10 +138,28 @@ def korean_to_gloss(
     candidate_glosses = [g for g, _ in candidates]
     print(f"[korean_to_gloss] RAG 후보: {candidate_glosses}")
 
+    # T5 백엔드
+    if TRANSLATION_BACKEND == "t5":
+        try:
+            from seq2seq.infer import korean_to_gloss as t5_k2g
+            import json
+            with open(__import__('config').WORD_DB_PATH, encoding='utf-8') as f:
+                db_glosses = set(json.load(f).keys())
+            result = t5_k2g(korean, word_db_glosses=db_glosses)
+            if result:
+                print(f"[korean_to_gloss] T5: {result}")
+                return result
+        except Exception as e:
+            print(f"[korean_to_gloss] T5 실패: {e}")
+        return candidate_glosses[:3]
+
     # LLM으로 시퀀스 생성
     messages = _build_messages(korean, candidates)
 
-    raw = _try_ollama(messages) or _try_openai(messages)
+    if TRANSLATION_BACKEND == "openai":
+        raw = _try_openai(messages)
+    else:  # "ollama" (기본)
+        raw = _try_ollama(messages)
 
     if not raw:
         print("[korean_to_gloss] LLM 없음 → 후보 상위 3개 반환")

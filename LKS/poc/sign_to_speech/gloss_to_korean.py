@@ -12,7 +12,7 @@ from typing import Optional
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL
+from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL, TRANSLATION_BACKEND
 
 _FEW_SHOT_EXAMPLES = [
     ("버스 곳 내리다 맞다",           "여기서 버스 내리는 게 맞나요?"),
@@ -90,24 +90,34 @@ def _try_openai(messages: list) -> Optional[str]:
 
 
 def gloss_to_korean(gloss_str: str, model: Optional[str] = None) -> str:
-    """글로스 시퀀스 문자열 -> 한국어 문장."""
+    """글로스 시퀀스 문자열 -> 한국어 문장.
+    백엔드는 config.TRANSLATION_BACKEND 로 결정:
+      "t5"    → fine-tuned pko-t5-small
+      "ollama"→ 로컬 ollama LLM
+      "openai"→ OpenAI API
+    """
     if not gloss_str.strip():
         return ""
 
+    if TRANSLATION_BACKEND == "t5":
+        from seq2seq.infer import gloss_to_korean as t5_fn
+        result = t5_fn(gloss_str)
+        print(f"[gloss_to_korean] T5: {result}")
+        return result or gloss_str
+
     messages = _build_messages(gloss_str)
 
-    # 1. ollama
-    result = _try_ollama(messages)
-    if result:
-        print(f"[gloss_to_korean] ollama({OLLAMA_MODEL}): {result}")
-        return result
+    if TRANSLATION_BACKEND == "openai":
+        result = _try_openai(messages)
+        if result:
+            print(f"[gloss_to_korean] OpenAI: {result}")
+            return result
 
-    # 2. OpenAI
-    result = _try_openai(messages)
-    if result:
-        print(f"[gloss_to_korean] OpenAI: {result}")
-        return result
+    else:  # "ollama" (기본)
+        result = _try_ollama(messages)
+        if result:
+            print(f"[gloss_to_korean] ollama({OLLAMA_MODEL}): {result}")
+            return result
 
-    # 3. fallback
-    print("[gloss_to_korean] LLM 없음 -> fallback")
+    print("[gloss_to_korean] 백엔드 실패 → fallback")
     return " ".join(gloss_str.strip().split()) + "."

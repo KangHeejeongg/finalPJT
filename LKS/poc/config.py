@@ -42,13 +42,19 @@ SEN_09_VIDEO_ZIP = VAL   / "[원천]09_real_sen_video.zip"
 TRAIN_CSV = AI / "NIA_SEN_train.csv"
 VAL_CSV   = AI / "NIA_SEN_val.csv"
 
+# ── GKSL 데이터셋 (seq2seq fine-tuning용) ────────────────────────────────
+# git clone https://github.com/AIRC-KETI/GKSL-dataset.git  (poc/ 아래에)
+GKSL_DIR = POC_DIR if False else Path(__file__).parent / "GKSL-dataset"
+
 # ── 출력 경로 ─────────────────────────────────────────────────────────────
 POC_DIR         = Path(__file__).parent
 WORD_CLIPS_DIR  = POC_DIR / "word_clips"
 CACHE_DIR       = POC_DIR / "cache"
 CHECKPOINTS_DIR = POC_DIR / "checkpoints"
-VOCAB_PATH      = POC_DIR / "vocab.json"
-WORD_DB_PATH    = POC_DIR / "word_db.json"
+VOCAB_PATH          = POC_DIR / "vocab.json"
+WORD_DB_PATH        = POC_DIR / "word_db.json"
+SEQ2SEQ_DATA_PATH   = POC_DIR / "seq2seq" / "gksl_pairs.json"
+SEQ2SEQ_MODEL_DIR   = POC_DIR / "checkpoints" / "seq2seq"
 
 # ── 특징 차원 ─────────────────────────────────────────────────────────────
 IMG_W        = 1920
@@ -66,6 +72,13 @@ BATCH_SIZE = 8
 LR         = 1e-3
 EPOCHS     = 50
 GRAD_CLIP  = 5.0
+
+# ── 번역 백엔드 선택 ────────────────────────────────────────────────────
+# "t5"    : fine-tuned pko-t5-small (오프라인, 빠름, Jetson 배포용)
+# "ollama": 로컬 ollama LLM (학습 전 또는 비교용)
+# "openai": OpenAI API
+TRANSLATION_BACKEND = "t5"
+# TRANSLATION_BACKEND = "ollama"
 
 # ── LLM (ollama 우선, OpenAI fallback) ───────────────────────────────────
 OPENAI_MODEL    = "gpt-4o"

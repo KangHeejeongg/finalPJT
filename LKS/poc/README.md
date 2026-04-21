@@ -27,12 +27,17 @@ poc/
 │   ├── model.py                       # LSTM + CTC + StreamingDecoder
 │   ├── train.py                       # 학습 루프 (WER 평가 포함)
 │   ├── infer.py                       # 영상 → 글로스 → 한국어 → 음성
-│   ├── gloss_to_korean.py             # LLM: 글로스 → 자연어 (ollama/OpenAI)
+│   ├── gloss_to_korean.py             # 글로스 → 자연어 (T5 / ollama / OpenAI)
 │   └── tts.py                         # gTTS / pyttsx3
 ├── speech_to_sign/
 │   ├── stt.py                         # Whisper STT (파일 + 실시간 스트리밍)
-│   ├── korean_to_gloss.py             # RAG + LLM: 자연어 → 글로스
+│   ├── korean_to_gloss.py             # RAG + (T5 / ollama / OpenAI): 자연어 → 글로스
 │   └── gloss_to_video.py              # 글로스 DB 조회 + ffmpeg concat
+├── seq2seq/
+│   ├── data_builder.py                # GKSL → gksl_pairs.json (bidirectional 학습 데이터)
+│   ├── train.py                       # pko-t5-small Seq2SeqTrainer fine-tuning
+│   ├── infer.py                       # GlossTranslator (singleton, drop-in 교체용)
+│   └── evaluate.py                    # BLEU, ROUGE-L, Gloss-F1, 속도 평가
 ├── demo_sign_to_speech.py
 └── demo_speech_to_sign.py
 ```
@@ -116,15 +121,26 @@ winget install ffmpeg
 brew install ffmpeg
 ```
 
-### LLM 설정 (ollama 권장)
+### 번역 백엔드 선택 (`config.py`)
 
-```bash
-# ollama 설치 후 모델 확인
-ollama list
-# gemma4:e4b 가 있으면 바로 사용 가능
+```python
+# poc/config.py
+TRANSLATION_BACKEND = "ollama"  # "t5" | "ollama" | "openai"
 ```
 
-**LLM 우선순위: ollama(gemma4) → OpenAI API → 단순 fallback**
+| 값 | 설명 | 권장 환경 |
+|---|---|---|
+| `"t5"` | fine-tuned pko-t5-small (오프라인, 빠름) | Jetson Nano / 배포 |
+| `"ollama"` | 로컬 ollama LLM (gemma4:e4b) | 개발 / 비교 |
+| `"openai"` | OpenAI API (gpt-4o) | 정확도 우선 |
+
+> T5를 사용하려면 **Step 5 (T5 fine-tuning)**을 먼저 완료해야 합니다.
+
+#### ollama 사용 시
+
+```bash
+ollama list   # gemma4:e4b 확인
+```
 
 ---
 
@@ -166,7 +182,9 @@ python -m data_utils.gloss_retriever --query "지하철 환승은 어떻게 하�
 
 `word_db.json`이 갱신되면 자동으로 캐시를 재빌드합니다.
 
-### Step 4. 파이프라인 즉시 테스트 (모델 학습 전)
+### Step 4. 파이프라인 즉시 테스트
+
+Step 1~3 완료 후 모델 학습 없이도 바로 동작합니다 (ollama 또는 OpenAI 백엔드).
 
 ```bash
 # Speech-to-Sign: 텍스트 → 글로스 → 수어 영상
@@ -182,7 +200,51 @@ python demo_speech_to_sign.py
 python demo_sign_to_speech.py --sample NIA_SL_SEN0001_REAL01_F
 ```
 
-### Step 5. Sign-to-Speech 모델 학습
+### Step 5. T5 fine-tuning (오프라인 배포용 — `TRANSLATION_BACKEND = "t5"`)
+
+#### 5-1. GKSL 데이터셋 다운로드
+
+```bash
+cd poc
+git clone https://github.com/AIRC-KETI/GKSL-dataset.git
+```
+
+> GKSL은 KETI × KAIST 공동 작업으로 NIA-2020(AIHUB와 동일 출처) 글로스-자연어 쌍 **16,000개** 포함.
+
+#### 5-2. 학습 데이터 생성
+
+```bash
+python -m seq2seq.data_builder
+# → seq2seq/gksl_pairs.json 생성 (gloss→Korean, Korean→gloss 양방향)
+# k2g target은 word_db 보유 글로스로만 필터링 → Vocab Coverage 최대화
+```
+
+#### 5-3. fine-tuning
+
+```bash
+python -m seq2seq.train
+# → checkpoints/seq2seq/best/ 에 모델 저장
+# GPU 없으면 CPU로도 동작하나 수 시간 소요 (GPU 강력 권장)
+```
+
+#### 5-4. 성능 평가
+
+```bash
+python -m seq2seq.evaluate
+# 지표: BLEU, ROUGE-L (gloss→Korean) / Gloss-F1, Vocab Coverage (Korean→gloss)
+
+# ollama 대비 비교
+python -m seq2seq.evaluate --compare_ollama
+```
+
+#### 5-5. 백엔드 전환
+
+```python
+# poc/config.py
+TRANSLATION_BACKEND = "t5"   # 이것만 바꾸면 전체 파이프라인 전환
+```
+
+### Step 6. Sign-to-Speech 모델 학습
 
 ```bash
 python -m sign_to_speech.train
@@ -193,7 +255,7 @@ python -m sign_to_speech.train --epochs 50 --batch_size 16
 
 체크포인트: `checkpoints/best.pt`
 
-### Step 6. 학습된 모델로 추론
+### Step 7. 학습된 모델로 추론
 
 ```bash
 python demo_sign_to_speech.py --video input_sign.mp4
@@ -243,10 +305,15 @@ RAG는 입력 문장과 의미적으로 유사한 글로스 후보만 좁혀서 
     → ["지하철", "갈아타다", "방법"]  ← 항상 clip 보유 글로스
 ```
 
-### KSL 문법 한계
+### T5 백엔드 (`TRANSLATION_BACKEND = "t5"`)
 
-현재는 few-shot 패턴 수준으로, 진짜 KSL 문법(SOV 어순, 공간 문법, 분류사 등)은 미반영.
-AIHUB morpheme 데이터(한국어→글로스 쌍 30,000개)로 seq2seq fine-tuning 후 개선 예정.
+GKSL 16K 쌍으로 fine-tuning한 pko-t5-small 모델을 사용합니다.
+
+- **gloss→Korean BLEU 73.79** (epoch 14 기준)
+- **Korean→gloss F1 79.3%**, Vocab Coverage는 word_db 규모에 비례
+- k2g 학습 데이터의 target 글로스를 word_db 어휘로 필터링하여 Coverage 최대화
+
+ollama/OpenAI 대비 완전 오프라인, Jetson Nano 배포 가능.
 
 ---
 
@@ -263,7 +330,7 @@ Linear(512 → vocab_size)
     ↓
 CTCLoss (학습) / Greedy Decode (추론)
     ↓
-글로스 시퀀스 → LLM → 한국어 → TTS
+글로스 시퀀스 → T5 / LLM → 한국어 → TTS
 ```
 
 ### 실시간 스트리밍 (StreamingDecoder)
@@ -293,7 +360,7 @@ for frame_keypoint in webcam_stream():   # (134,) numpy
   → MediaPipe keypoint (T, 134)
   → LSTM + CTC
   → 글로스 시퀀스
-  → gemma4 (ollama) → 한국어
+  → [T5 | gemma4 | gpt-4o] → 한국어   ← TRANSLATION_BACKEND로 선택
   → gTTS → 음성
 ```
 
@@ -303,7 +370,7 @@ for frame_keypoint in webcam_stream():   # (134,) numpy
 마이크/음성 파일
   → Whisper STT → 한국어
   → RAG (ko-sroberta) → 후보 글로스
-  → gemma4 (ollama) → 글로스 시퀀스
+  → [T5 | gemma4 | gpt-4o] → 글로스 시퀀스   ← TRANSLATION_BACKEND로 선택
   → word_db.json → 클립 경로
   → ffmpeg concat → 수어 영상
 ```
@@ -314,10 +381,10 @@ for frame_keypoint in webcam_stream():   # (134,) numpy
 
 | 단계 | 내용 |
 |---|---|
-| **PoC (현재)** | LSTM+CTC, word_db 통합 클립, RAG+LLM 글로스 변환, gemma4 로컬 |
+| ✅ **PoC** | LSTM+CTC, word_db 통합 클립, RAG+LLM 글로스 변환, config 백엔드 선택 |
+| ✅ **T5 fine-tuning** | GKSL 16K 쌍, pko-t5-small, BLEU 73.79 / F1 79.3%, word_db 필터링 학습 |
 | 어휘 확장 | AIHUB 추가 세트 다운로드 → unified_db_builder 재실행 |
 | 단어 keypoint 통합 | `09_real_word_keypoint.zip`으로 CTC 학습 데이터 확장 (~3,000개 단어 추가) |
-| KSL 문법 | morpheme 데이터로 seq2seq fine-tuning |
 | 고도화 | Transformer 인코더, crowd/synthetic 데이터 추가 학습 |
 | 실시간 | WebSocket 스트리밍, 슬라이딩 윈도우 디코딩 |
 | 품질 개선 | 클립 간 보간(diffusion), 더 자연스러운 수어 생성 |
@@ -332,7 +399,9 @@ for frame_keypoint in webcam_stream():   # (134,) numpy
 | `word_db.json` | Step 1 (unified_db_builder) |
 | `vocab.json` | Step 2 (word_db 기반 자동 생성) |
 | `cache/` | Step 3 (RAG 인덱스) |
-| `checkpoints/` | Step 5 (모델 학습) |
+| `seq2seq/gksl_pairs.json` | Step 5-2 (data_builder) |
+| `checkpoints/seq2seq/` | Step 5-3 (T5 fine-tuning) |
+| `checkpoints/best.pt` | Step 6 (LSTM+CTC 학습) |
 
 ---
 
@@ -346,5 +415,6 @@ for frame_keypoint in webcam_stream():   # (134,) numpy
 | `BATCH_SIZE` | 8 | 학습 배치 크기 |
 | `EPOCHS` | 50 | 학습 에포크 |
 | `FPS` | 30 | 영상 프레임레이트 |
+| `TRANSLATION_BACKEND` | `"ollama"` | `"t5"` / `"ollama"` / `"openai"` 중 선택 |
 | `OLLAMA_MODEL` | gemma4:e4b | 로컬 LLM 모델 |
 | `OPENAI_MODEL` | gpt-4o | OpenAI fallback 모델 |
