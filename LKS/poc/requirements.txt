@@ -1,5 +1,8 @@
 # torch>=2.0.0
 numpy
+fastapi
+uvicorn[standard]
+python-multipart
 openai-whisper
 openai
 gtts

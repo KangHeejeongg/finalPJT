@@ -7,6 +7,16 @@
 
 데이터: [AI Hub 한국어 수어 영상](https://www.aihub.or.kr/aihubdata/data/view.do?currMenu=115&topMenu=100&searchKeyword=%EC%88%98%EC%96%B4%20%EC%98%81%EC%83%81&aihubDataSe=data&dataSetSn=103) + NIA_CSLR 베이스라인
 
+### 상세 문서
+
+| 문서 | 내용 |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | 전체 아키텍처 설계 의도 |
+| [docs/data_pipeline.md](docs/data_pipeline.md) | 데이터 파이프라인 구조 |
+| [docs/decisions.md](docs/decisions.md) | 주요 설계 결정 기록 (Decision Log) |
+| [docs/evaluation.md](docs/evaluation.md) | 모델 평가 결과 |
+| [docs/env_setup.md](docs/env_setup.md) | 환경 설정 및 버전 고정 이유 |
+
 ---
 
 ## 디렉토리 구조
@@ -182,7 +192,44 @@ python -m data_utils.gloss_retriever --query "지하철 환승은 어떻게 하�
 
 `word_db.json`이 갱신되면 자동으로 캐시를 재빌드합니다.
 
-### Step 4. 파이프라인 즉시 테스트
+### Step 4. API 서버 실행
+
+모든 모델을 서버 시작 시 1회 로드하고, 이후 요청은 추론만 실행합니다.
+
+```bash
+cd poc
+uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+```
+
+서버 시작 후:
+- API 문서 (Swagger): `http://localhost:8000/docs`
+- 상태 확인: `http://localhost:8000/health`
+
+#### 주요 엔드포인트
+
+| Method | 경로 | 설명 |
+|---|---|---|
+| `POST` | `/speech-to-sign/text` | 텍스트 → 글로스 → 수어 영상 |
+| `POST` | `/speech-to-sign/audio` | 음성 파일 → STT → 글로스 → 수어 영상 |
+| `POST` | `/sign-to-speech/gloss` | 글로스 → 한국어 → TTS |
+| `POST` | `/sign-to-speech/video` | 수어 영상 → CTC → 한국어 → TTS |
+| `GET`  | `/health` | 모델 로드 상태 확인 |
+
+각 요청마다 단계별 실행 시간이 터미널에 출력됩니다.
+
+#### 빠른 테스트 (curl)
+
+```bash
+curl -X POST http://localhost:8000/speech-to-sign/text \
+  -H "Content-Type: application/json" \
+  -d '{"text": "지하철 환승은 어떻게 하나요?"}'
+
+curl -X POST http://localhost:8000/sign-to-speech/gloss \
+  -H "Content-Type: application/json" \
+  -d '{"gloss": "지하철 갈아타다 방법"}'
+```
+
+### Step 5. 파이프라인 스크립트 테스트 (서버 없이)
 
 Step 1~3 완료 후 모델 학습 없이도 바로 동작합니다 (ollama 또는 OpenAI 백엔드).
 

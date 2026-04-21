@@ -28,11 +28,10 @@ def load_word_db() -> dict:
 
 
 def concat_clips(clip_paths: List[Path], output: Path) -> bool:
-    """ffmpeg concat demuxer로 클립 이어붙이기"""
+    """ffmpeg concat demuxer로 클립 이어붙이기 (-c copy: 재인코딩 없음)"""
     if not clip_paths:
         return False
 
-    # concat list 파일 작성
     with tempfile.NamedTemporaryFile(
         mode="w", suffix=".txt", delete=False, encoding="utf-8"
     ) as f:
@@ -45,7 +44,7 @@ def concat_clips(clip_paths: List[Path], output: Path) -> bool:
         "-f", "concat",
         "-safe", "0",
         "-i", str(list_file),
-        "-c:v", "libx264", "-crf", "23",
+        "-c", "copy",          # 재인코딩 없이 스트림 복사 → 인코딩 시간 제거
         str(output),
     ]
     result = subprocess.run(cmd, capture_output=True)

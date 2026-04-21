@@ -22,13 +22,17 @@ from config import VOCAB_PATH, CACHE_DIR, OLLAMA_BASE_URL, OLLAMA_MODEL, WORD_DB
 EMBED_CACHE = CACHE_DIR / "gloss_embeddings.npz"
 EMBED_MODEL  = "jhgan/ko-sroberta-multitask"
 
+_st_model = None  # SentenceTransformer 싱글톤
+
 
 # ── 임베딩 함수 ──────────────────────────────────────────────────────────
 
 def _embed_sentence_transformers(texts: List[str]) -> np.ndarray:
+    global _st_model
     from sentence_transformers import SentenceTransformer
-    model = SentenceTransformer(EMBED_MODEL)
-    return model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
+    if _st_model is None:
+        _st_model = SentenceTransformer(EMBED_MODEL)
+    return _st_model.encode(texts, normalize_embeddings=True, show_progress_bar=False)
 
 
 def _embed_ollama(texts: List[str]) -> np.ndarray:
