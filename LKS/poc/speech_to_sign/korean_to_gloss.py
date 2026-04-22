@@ -18,7 +18,7 @@ from typing import List, Optional, Tuple
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL
+from config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL, TRANSLATION_BACKEND
 
 _FEW_SHOT_EXAMPLES = [
     ("여기서 버스 내리는 게 맞나요?",              "버스 곳 내리다 맞다"),
@@ -124,7 +124,34 @@ def korean_to_gloss(
     if not korean.strip():
         return []
 
-    # RAG: 후보 글로스 검색
+    print(f"[korean_to_gloss] 입력: {korean!r}")
+
+    # ── T5 백엔드: RAG 스킵 (T5가 독립적으로 생성, RAG는 시간낭비) ──────────
+    if TRANSLATION_BACKEND == "t5":
+        try:
+            from seq2seq.infer import _get_translator
+            import json
+            with open(__import__('config').WORD_DB_PATH, encoding='utf-8') as f:
+                db_glosses = set(json.load(f).keys())
+
+            raw = _get_translator().korean_to_gloss_str(korean)
+            print(f"[korean_to_gloss] T5 raw: {raw!r}")
+
+            filtered = [t for t in raw.strip().split() if t in db_glosses]
+            print(f"[korean_to_gloss] T5 filtered: {filtered}")
+
+            if filtered:
+                return filtered
+
+            # T5 결과가 전부 word_db 밖 → 빈 리스트 반환 (RAG fallback 안 함)
+            print(f"[korean_to_gloss] T5 결과 없음 (word_db 미보유 어휘)")
+            return []
+
+        except Exception as e:
+            print(f"[korean_to_gloss] T5 실패: {e}")
+            return []
+
+    # ── LLM 백엔드: RAG 필수 (후보를 프롬프트에 주입) ───────────────────────
     if retriever is None:
         from data_utils.gloss_retriever import GlossRetriever
         retriever = GlossRetriever(threshold=threshold, top_k=top_k)
@@ -141,7 +168,10 @@ def korean_to_gloss(
     # LLM으로 시퀀스 생성
     messages = _build_messages(korean, candidates)
 
-    raw = _try_ollama(messages) or _try_openai(messages)
+    if TRANSLATION_BACKEND == "openai":
+        raw = _try_openai(messages)
+    else:  # "ollama" (기본)
+        raw = _try_ollama(messages)
 
     if not raw:
         print("[korean_to_gloss] LLM 없음 → 후보 상위 3개 반환")
