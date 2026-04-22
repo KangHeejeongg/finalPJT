@@ -87,11 +87,22 @@ def compute_metrics_fn(tokenizer, bleu_metric):
     return compute_metrics
 
 
+def _find_last_checkpoint(output_dir: Path) -> str | None:
+    """output_dir 안에서 가장 최근 checkpoint-N 폴더 반환"""
+    ckpts = sorted(
+        [d for d in output_dir.iterdir() if d.is_dir() and d.name.startswith("checkpoint-")],
+        key=lambda d: int(d.name.split("-")[-1]),
+    )
+    return str(ckpts[-1]) if ckpts else None
+
+
 def train(
-    epochs:     int = 15,
-    batch_size: int = 16,
+    epochs:     int   = 15,
+    batch_size: int   = 16,
     lr:         float = 5e-5,
     warmup_steps: int = 200,
+    patience:   int   = 5,
+    resume:     bool  = False,
 ):
     # ── 데이터 로드 ──────────────────────────────────────────────────────────
     if not SEQ2SEQ_DATA_PATH.exists():
@@ -106,10 +117,21 @@ def train(
 
     print(f"[train] train={len(train_pairs)}  val={len(val_pairs)}")
 
+    # ── resume: 마지막 체크포인트 탐지 ──────────────────────────────────────
+    SEQ2SEQ_MODEL_DIR.mkdir(parents=True, exist_ok=True)
+    resume_from = None
+    if resume:
+        resume_from = _find_last_checkpoint(SEQ2SEQ_MODEL_DIR)
+        if resume_from:
+            print(f"[train] resume: {resume_from}")
+        else:
+            print("[train] 체크포인트 없음 → 처음부터 학습")
+
     # ── 모델 / 토크나이저 ─────────────────────────────────────────────────────
-    print(f"[train] 모델 로드: {MODEL_NAME}")
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model     = T5ForConditionalGeneration.from_pretrained(MODEL_NAME)
+    load_from = resume_from or MODEL_NAME
+    print(f"[train] 모델 로드: {load_from}")
+    tokenizer = AutoTokenizer.from_pretrained(load_from)
+    model     = T5ForConditionalGeneration.from_pretrained(load_from)
 
     # ── Dataset ───────────────────────────────────────────────────────────────
     train_ds = GKSLDataset(train_pairs, tokenizer, MAX_IN_LEN, MAX_OUT_LEN)
@@ -153,11 +175,11 @@ def train(
         tokenizer=tokenizer,
         data_collator=collator,
         compute_metrics=compute_metrics_fn(tokenizer, bleu_metric),
-        callbacks=[EarlyStoppingCallback(early_stopping_patience=3)],
+        callbacks=[EarlyStoppingCallback(early_stopping_patience=patience)],
     )
 
     print("[train] 학습 시작...")
-    trainer.train()
+    trainer.train(resume_from_checkpoint=resume_from)
 
     # best model 저장
     best_dir = SEQ2SEQ_MODEL_DIR / "best"
@@ -169,8 +191,18 @@ def train(
 if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs",     type=int,   default=15)
+    parser.add_argument("--epochs",     type=int,   default=100)
     parser.add_argument("--batch_size", type=int,   default=128)
     parser.add_argument("--lr",         type=float, default=5e-5)
+    parser.add_argument("--patience",   type=int,   default=5,
+                        help="EarlyStopping patience (기본 5)")
+    parser.add_argument("--resume",     action="store_true",
+                        help="마지막 체크포인트에서 이어서 학습")
     args = parser.parse_args()
-    train(epochs=args.epochs, batch_size=args.batch_size, lr=args.lr)
+    train(
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        patience=args.patience,
+        resume=args.resume,
+    )
