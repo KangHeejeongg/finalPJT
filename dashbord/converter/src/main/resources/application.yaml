@@ -1,0 +1,6 @@
+spring:
+  application:
+    name: converter
+
+fastapi:
+  url: http://localhost:8000
