@@ -18,7 +18,11 @@ import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from app.state import state
+
+STATIC_DIR = Path(__file__).parent / "static"
 
 
 @asynccontextmanager
@@ -53,6 +57,35 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         print(f"  [T5 모델] 로드 실패 → ollama fallback ({e})")
 
+    # 4. 정답 레이블 인덱스 (CSV → {video_stem: gloss})
+    t0 = time.perf_counter()
+    try:
+        import csv
+        from config import TRAIN_CSV, VAL_CSV
+        label_index: dict = {}
+        for csv_path in [TRAIN_CSV, VAL_CSV]:
+            if not csv_path.exists():
+                continue
+            with open(csv_path, encoding="euc-kr", errors="replace") as f:
+                for row in csv.DictReader(f):
+                    stem = Path(row["Filename"]).stem   # .mp4 제거
+                    label_index[stem] = row["Kor"]
+        state.label_index = label_index
+        print(f"  [레이블 인덱스] {time.perf_counter() - t0:.2f}s  ({len(label_index)}개)")
+    except Exception as e:
+        print(f"  [레이블 인덱스] 로드 실패 ({e})")
+
+    # 5. SignLSTM CTC 모델 (converter 연동 추론용)
+    t0 = time.perf_counter()
+    try:
+        from sign_to_speech.infer import load_model as load_ctc_model
+        state.ctc_model, state.ctc_vocab = load_ctc_model()
+        state.ctc_model.eval()
+        print(f"  [CTC 모델] {time.perf_counter() - t0:.2f}s  "
+              f"(vocab={len(state.ctc_vocab.tokens)})")
+    except Exception as e:
+        print(f"  [CTC 모델] 로드 실패 → 추론 불가 ({e})")
+
     total = time.perf_counter() - total_t0
     print(f"{'='*50}")
     print(f"[startup] 완료 — 총 {total:.2f}s")
@@ -71,7 +104,9 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-from app.routers import speech_to_sign, sign_to_speech
+app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+from app.routers import speech_to_sign, sign_to_speech, inference
 
 app.include_router(
     speech_to_sign.router,
@@ -82,6 +117,11 @@ app.include_router(
     sign_to_speech.router,
     prefix="/sign-to-speech",
     tags=["Sign-to-Speech (농인→청인)"],
+)
+app.include_router(
+    inference.router,
+    prefix="/inference",
+    tags=["Inference (converter 연동)"],
 )
 
 
@@ -94,10 +134,16 @@ def health():
             "translator": state.translator is not None,
             "word_db":    len(state.word_db) if state.word_db else 0,
             "stt":        state.stt_model  is not None,
+            "ctc_model":  state.ctc_model  is not None,
         },
     }
 
 
+@app.get("/demo", tags=["상태"], include_in_schema=False)
+def demo():
+    return FileResponse(STATIC_DIR / "demo.html")
+
+
 @app.get("/", tags=["상태"])
 def root():
-    return {"message": "Sign Language API", "docs": "/docs"}
+    return {"message": "Sign Language API", "docs": "/docs", "demo": "/demo"}

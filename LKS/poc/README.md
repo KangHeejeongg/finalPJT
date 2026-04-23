@@ -32,7 +32,9 @@ poc/
 │   ├── gloss_retriever.py             # RAG용 글로스 임베딩 DB + 유사도 검색 (싱글톤)
 │   ├── word_db_builder.py             # word_db 구축 / append 모드 지원
 │   ├── hangul_utils.py                # ★ 한글 자모 분해 (지문자 폴백용)
-│   └── jamo_db_builder.py             # 지문자/지숫자 클립 DB 구축 (클립 확보 시 사용)
+│   ├── jamo_db_builder.py             # 지문자/지숫자 클립 DB 구축 (클립 확보 시 사용)
+│   ├── mediapipe_converter.py         # ★ MediaPipe→OpenPose 변환 (converter 연동용)
+│   └── video_to_keypoints.py          # ★ 영상 파일 → (T,134) keypoint (MediaPipe Holistic)
 ├── sign_to_speech/
 │   ├── dataset.py                     # Vocabulary (word_db 기반)
 │   ├── model.py                       # LSTM + CTC + StreamingDecoder
@@ -55,9 +57,10 @@ poc/
 │   ├── main.py                        # FastAPI + lifespan (모델 1회 로드)
 │   ├── routers/
 │   │   ├── speech_to_sign.py          # POST /speech-to-sign/text, /audio
-│   │   └── sign_to_speech.py          # POST /sign-to-speech/gloss, /video
+│   │   ├── sign_to_speech.py          # POST /sign-to-speech/gloss, /video
+│   │   └── inference.py               # ★ POST /inference, /inference/record (converter 연동)
 │   ├── schemas.py                     # Pydantic 요청/응답 모델
-│   ├── state.py                       # AppState (싱글톤 모델 보관)
+│   ├── state.py                       # AppState (싱글톤 모델 보관, ctc_model 포함)
 │   └── timer.py                       # PipelineTimer (단계별 시간 측정)
 ├── demo_sign_to_speech.py
 └── demo_speech_to_sign.py
@@ -175,8 +178,14 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 |---|---|---|
 | `POST` | `/speech-to-sign/text` | 텍스트 → 글로스 → 수어 영상 |
 | `POST` | `/speech-to-sign/audio` | 음성 파일 → STT → 글로스 → 수어 영상 |
-| `POST` | `/sign-to-speech/gloss` | 글로스 → 한국어 → TTS |
-| `POST` | `/sign-to-speech/video` | 수어 영상 → CTC → 한국어 → TTS |
+| `POST` | `/sign-to-speech/video` | 수어 영상 파일 → MediaPipe → CTC → 한국어 → TTS |
+| `POST` | `/sign-to-speech/npy` | .npy 파일 업로드 → CTC → 한국어 → TTS (Swagger 테스트) |
+| `POST` | `/sign-to-speech/gloss` | 글로스 문자열 → 한국어 → TTS |
+| `GET`  | `/sign-to-speech/samples` | 캐시 샘플 목록 조회 (prefix/limit 필터) |
+| `POST` | `/sign-to-speech/sample` | 데이터셋 샘플 이름으로 추론 (정답 label 포함) |
+| `GET`  | `/sign-to-speech/samples/random` | n개 랜덤 샘플 추론 |
+| `POST` | `/inference` | 단일 프레임 수신 ack (converter 연동) |
+| `POST` | `/inference/record` | 전체 시퀀스 → CTC → 글로스 → 한국어 (converter 연동) |
 
 각 요청마다 단계별 실행 시간이 터미널에 출력됩니다.
 
@@ -424,12 +433,25 @@ CTCLoss (학습) / Greedy Decode (추론)
 ### Sign-to-Speech (농인 → 청인)
 
 ```
-웹캠/영상
-  → keypoint 추출 (T, 134)  ← 별도 모듈 담당
-  → LSTM + CTC → 글로스 시퀀스
-  → [T5 | gemma4 | gpt-4o] → 한국어
-  → gTTS → 음성
+수어 영상 파일
+  → POST /sign-to-speech/video
+  → [FastAPI / poc — Python 단독]
+      video_to_keypoints.py
+        MediaPipe Holistic → 33pt 랜드마크 추출
+        mediapipe_converter.py → OpenPose 25pt 변환 + X 반전
+        normalize_sequence() → 어깨 기준 상대좌표
+        → (T, 134) float32
+      SignLSTM + CTC → 글로스 시퀀스
+      T5 → 한국어
+      gTTS → 음성 파일
+  → {"gloss": "…", "korean": "…", "audio_path": "/static/audio/…"}
 ```
+
+**테스트 방법**:
+- 데모 페이지: `http://localhost:8000/demo` → 영상 업로드
+- Swagger: `POST /sign-to-speech/video` → 영상 파일 업로드
+- 데이터셋 샘플: `GET /sign-to-speech/samples` → `POST /sign-to-speech/sample?name=…`
+- 빠른 테스트 (서버 불필요): `python test_ctc.py --n 5`
 
 ### Speech-to-Sign (청인 → 농인)
 
@@ -470,8 +492,10 @@ CTCLoss (학습) / Greedy Decode (추론)
 | Resume 학습 | ✅ | seq2seq / CTC 모두 --resume 지원 |
 | 지문자 폴백 구조 | ✅ | hangul_utils + jamo_db_builder, 클립만 있으면 즉시 동작 |
 | crowd 어휘 추가 | ✅ | FS 시리즈 ~988개 (숫자·시간 표현) word_db 통합 |
+| converter 연동 | ✅ | mediapipe_converter.py + /inference/record 엔드포인트 |
 | T5 k2g 재학습 | 🔄 | filter_k2g=False로 데이터 재생성 후 학습 중 |
 | CTC 재학습 | 🔄 | 02_real_sen_keypoint 추가 후 precache → 재학습 |
+| converter 통합 테스트 | 📋 | SignLSTM 학습 완료 후 /sign-to-speech/video E2E 검증 |
 | Snap 후처리 | 📋 | T5 출력 중 word_db 미보유 토큰 → nearest 매핑 |
 | Transformer 인코더 | 📋 | CTC 인코더 교체 |
 | 실시간 스트리밍 | 📋 | WebSocket + 슬라이딩 윈도우 |

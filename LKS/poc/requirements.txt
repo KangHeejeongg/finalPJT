@@ -8,7 +8,7 @@ openai
 gtts
 sounddevice
 scipy
-mediapipe
+mediapipe==0.10.9
 opencv-python
 sentence-transformers
 ffmpeg-python

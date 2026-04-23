@@ -152,7 +152,7 @@ def print_samples(
 
     correct = 0
     for idx, (pred, tgt) in enumerate(samples, 1):
-        match = "✓" if pred.strip() == tgt.strip() else "✗"
+        match = "O" if pred.strip() == tgt.strip() else "X"
         if pred.strip() == tgt.strip():
             correct += 1
 

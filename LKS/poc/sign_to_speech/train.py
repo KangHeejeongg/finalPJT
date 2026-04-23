@@ -65,7 +65,7 @@ class CachedSignDataset(Dataset):
                 samples.append((npy_path, label_ids))
 
         if missing:
-            print(f"  ⚠ 캐시 없는 샘플 {len(missing)}개 스킵 "
+            print(f"  [WARN] 캐시 없는 샘플 {len(missing)}개 스킵 "
                   f"(먼저 실행: python -m sign_to_speech.precache)")
         return samples
 
@@ -241,7 +241,7 @@ def train(args):
         return
 
     # ── 데이터 ─────────────────────────────────────────────────────────────
-    vocab    = get_or_build_vocab()
+    vocab    = get_or_build_vocab(force=args.rebuild_vocab)
     train_ds = CachedSignDataset("train", vocab)
     val_ds   = CachedSignDataset("val",   vocab)
 
@@ -315,7 +315,7 @@ def train(args):
                 epoch, model, optimizer, scheduler,
                 val_loss, val_wer, best_val_loss, vocab,
             )
-            print(f"  ✓ Best 저장  val_loss={val_loss:.4f}")
+            print(f"  [BEST] Best 저장  val_loss={val_loss:.4f}")
 
         if epoch % 5 == 0:
             ckpt_name = CHECKPOINTS_DIR / f"epoch_{epoch:03d}.pt"
@@ -324,7 +324,7 @@ def train(args):
                 epoch, model, optimizer, scheduler,
                 val_loss, val_wer, best_val_loss, vocab,
             )
-            print(f"  ✓ {ckpt_name.name} 저장")
+            print(f"  [BEST] {ckpt_name.name} 저장")
 
     print("\n학습 완료")
 
@@ -335,7 +335,9 @@ if __name__ == "__main__":
     parser.add_argument("--batch_size", type=int,   default=BATCH_SIZE)
     parser.add_argument("--lr",         type=float, default=LR)
     parser.add_argument("--grad_clip",  type=float, default=GRAD_CLIP)
-    parser.add_argument("--resume",     action="store_true",
+    parser.add_argument("--resume",        action="store_true",
                         help="마지막 체크포인트에서 이어서 학습")
+    parser.add_argument("--rebuild_vocab", action="store_true",
+                        help="vocab.json 강제 재빌드 (전체 CSV 기준)")
     args = parser.parse_args()
     train(args)
