@@ -37,8 +37,9 @@ word_db.json
 seq2seq/gksl_pairs.json
 
 # 데모 출력물
-# output_sign.mp4
-# sample_output.mp3
+output_sign.mp4
+sample_output.mp3
+app/static/audio/*.mp3
 # *.mp4
 # *.mp3
 # *.wav

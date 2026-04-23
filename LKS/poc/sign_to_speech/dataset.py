@@ -88,13 +88,20 @@ class Vocabulary:
         return len(self.tokens)
 
 
-def get_or_build_vocab() -> Vocabulary:
+def get_or_build_vocab(force: bool = False) -> Vocabulary:
     """
     vocab.json 로드 또는 빌드.
-    word_db.json이 vocab.json보다 최신이면 자동 재빌드.
+
+    빌드 전략: word_db(있으면) + TRAIN_CSV 합집합
+      - word_db: Speech-to-Sign 클립 글로스
+      - TRAIN_CSV: CTC 학습 정답 글로스 전체 (30k 기준)
+      - 두 소스의 합집합으로 구성해야 CTC 학습 시 <unk> 0개 보장
+
+    Args:
+        force: True면 기존 vocab.json 무시하고 무조건 재빌드
     """
     # 재빌드 필요 여부 확인
-    if VOCAB_PATH.exists():
+    if not force and VOCAB_PATH.exists():
         if WORD_DB_PATH.exists():
             if WORD_DB_PATH.stat().st_mtime <= VOCAB_PATH.stat().st_mtime:
                 return Vocabulary.load(VOCAB_PATH)
@@ -104,16 +111,20 @@ def get_or_build_vocab() -> Vocabulary:
 
     vocab = Vocabulary()
 
+    # 1) word_db 기반 (있으면)
     if WORD_DB_PATH.exists():
         vocab.build_from_word_db(WORD_DB_PATH)
-        source = f"word_db ({WORD_DB_PATH.name})"
-    else:
-        print("[vocab] word_db.json 없음 → CSV fallback")
-        vocab.build_from_csv(TRAIN_CSV)
-        source = f"CSV ({TRAIN_CSV.name})"
+        print(f"[vocab] word_db 로드: {len(vocab)}개")
+
+    # 2) TRAIN_CSV 글로스 추가 — word_db에 없는 글로스도 커버
+    before = len(vocab)
+    vocab.build_from_csv(TRAIN_CSV)
+    added = len(vocab) - before
+    if added:
+        print(f"[vocab] CSV 추가: +{added}개 (word_db 미포함 글로스)")
 
     vocab.save(VOCAB_PATH)
-    print(f"[vocab] 빌드 완료: {len(vocab)}개 토큰 (소스: {source}) → {VOCAB_PATH}")
+    print(f"[vocab] 빌드 완료: {len(vocab)}개 토큰 → {VOCAB_PATH}")
     return vocab
 
 

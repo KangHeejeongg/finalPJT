@@ -1,6 +1,13 @@
 from pathlib import Path
 
-BASE  = Path(r"C:\Users\SSAFY\Downloads\수어 영상")
+POC_DIR = Path(__file__).parent
+LKS_DIR = POC_DIR.parent
+DATA_DIR = LKS_DIR / "data"
+EXTERNAL_DATA_DIR = DATA_DIR / "external"
+RAW_DATA_DIR = DATA_DIR / "raw"
+
+# ── 외부 원본 데이터 루트 (gitignore 대상) ──────────────────────────────────
+BASE  = EXTERNAL_DATA_DIR / "aihub_sign"
 TRAIN = BASE / "1.Training"
 VAL   = BASE / "2.Validation"
 AI    = BASE / "03.AI모델" / "03.AI모델"
@@ -43,11 +50,10 @@ TRAIN_CSV = AI / "NIA_SEN_train.csv"
 VAL_CSV   = AI / "NIA_SEN_val.csv"
 
 # ── GKSL 데이터셋 (seq2seq fine-tuning용) ────────────────────────────────
-# git clone https://github.com/AIRC-KETI/GKSL-dataset.git  (poc/ 아래에)
-GKSL_DIR = POC_DIR if False else Path(__file__).parent / "GKSL-dataset"
+# 레포 내부 외부데이터 경로: LKS/data/external/GKSL-dataset
+GKSL_DIR = EXTERNAL_DATA_DIR / "GKSL-dataset"
 
 # ── 출력 경로 ─────────────────────────────────────────────────────────────
-POC_DIR         = Path(__file__).parent
 WORD_CLIPS_DIR  = POC_DIR / "word_clips"
 CACHE_DIR       = POC_DIR / "cache"
 CHECKPOINTS_DIR = POC_DIR / "checkpoints"
@@ -65,12 +71,14 @@ FPS          = 30
 # ── 모델 ──────────────────────────────────────────────────────────────────
 LSTM_HIDDEN = 256
 LSTM_LAYERS = 2
-DROPOUT     = 0.3
+DROPOUT     = 0.4   # 30k 데이터 기준 상향 (과적합 방지)
 
 # ── 학습 ──────────────────────────────────────────────────────────────────
-BATCH_SIZE = 8
-LR         = 1e-3
-EPOCHS     = 50
+# 30k 풀 데이터셋 기준 (REAL01~REAL20 전체 캐시 완료 후)
+# 소규모(3k) 데이터 시절: BATCH_SIZE=8, LR=1e-3, DROPOUT=0.3
+BATCH_SIZE = 64
+LR         = 5e-4
+EPOCHS     = 100
 GRAD_CLIP  = 5.0
 
 # ── 번역 백엔드 선택 ────────────────────────────────────────────────────
