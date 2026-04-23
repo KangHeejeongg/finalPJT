@@ -192,7 +192,10 @@ def korean_to_gloss(
 
 def _fallback(korean: str, retriever) -> List[str]:
     """threshold 미만이거나 retriever 실패 시: 유사도 무시하고 top-3만"""
-    retriever.threshold = 0.0
-    candidates = retriever.retrieve(korean)
-    retriever.threshold = 0.35  # 복원
+    prev_threshold = getattr(retriever, "threshold", 0.35)
+    try:
+        retriever.threshold = 0.0
+        candidates = retriever.retrieve(korean)
+    finally:
+        retriever.threshold = prev_threshold
     return [g for g, _ in candidates[:3]]

@@ -107,7 +107,11 @@ def _resolve_gloss_clips(
                 p = Path(jamo_db[jamo])
                 if p.exists():
                     clips.append(p)
-        if clips:
+                    continue
+            # 자모 하나라도 없으면 불완전 fingerspelling을 만들지 않는다.
+            clips = []
+            break
+        if clips and len(clips) == len(jamo_seq):
             return clips, "fingerspell"
 
     # ── 4. 클립 없음 → 스킵

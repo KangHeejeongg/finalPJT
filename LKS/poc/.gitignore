@@ -35,7 +35,6 @@ word_db.json
 
 # seq2seq 학습 데이터 (python -m seq2seq.data_builder 로 재생성)
 seq2seq/gksl_pairs.json
-GKSL-dataset/
 
 # 데모 출력물
 output_sign.mp4

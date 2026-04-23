@@ -28,15 +28,21 @@ STATIC_DIR = Path(__file__).parent / "static"
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     total_t0 = time.perf_counter()
+    from config import TRANSLATION_BACKEND
+
     print("\n" + "=" * 50)
     print("[startup] 모델 로딩 시작...")
     print("=" * 50)
 
     # 1. 글로스 RAG 인덱스 + SentenceTransformer
     t0 = time.perf_counter()
-    from data_utils.gloss_retriever import GlossRetriever
-    state.retriever = GlossRetriever()
-    print(f"  [RAG 인덱스] {time.perf_counter() - t0:.2f}s")
+    if TRANSLATION_BACKEND in {"ollama", "openai"}:
+        from data_utils.gloss_retriever import GlossRetriever
+        state.retriever = GlossRetriever()
+        print(f"  [RAG 인덱스] {time.perf_counter() - t0:.2f}s")
+    else:
+        state.retriever = None
+        print(f"  [RAG 인덱스] 스킵 (TRANSLATION_BACKEND={TRANSLATION_BACKEND!r})")
 
     # 2. word_db (영상 클립 경로)
     t0 = time.perf_counter()
@@ -47,7 +53,6 @@ async def lifespan(app: FastAPI):
     # 3. T5 번역 모델 (TRANSLATION_BACKEND == "t5" 일 때)
     t0 = time.perf_counter()
     try:
-        from config import TRANSLATION_BACKEND
         if TRANSLATION_BACKEND == "t5":
             from seq2seq.infer import _get_translator
             state.translator = _get_translator()
