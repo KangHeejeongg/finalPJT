@@ -30,19 +30,22 @@ poc/
 │   ├── morpheme_parser.py             # 글로스 타임스탬프 파싱
 │   ├── unified_db_builder.py          # 모든 소스 → word_db.json 통합 빌드
 │   ├── gloss_retriever.py             # RAG용 글로스 임베딩 DB + 유사도 검색 (싱글톤)
-│   └── word_db_builder.py             # word_db 구축 / append 모드 지원
+│   ├── word_db_builder.py             # word_db 구축 / append 모드 지원
+│   ├── hangul_utils.py                # ★ 한글 자모 분해 (지문자 폴백용)
+│   └── jamo_db_builder.py             # 지문자/지숫자 클립 DB 구축 (클립 확보 시 사용)
 ├── sign_to_speech/
 │   ├── dataset.py                     # Vocabulary (word_db 기반)
 │   ├── model.py                       # LSTM + CTC + StreamingDecoder
 │   ├── precache.py                    # ★ keypoint zip → cache/*.npy 일회성 추출
 │   ├── train.py                       # CTC 학습 (resume 지원, batch 로그)
-│   ├── infer.py                       # 영상 → 글로스 → 한국어 → 음성
+│   ├── evaluate.py                    # ★ CTC 모델 평가 (WER/F1) + 랜덤 샘플 검증
+│   ├── infer.py                       # keypoint(T,134) → 글로스 → 한국어 → 음성
 │   ├── gloss_to_korean.py             # 글로스 → 자연어 (T5 / ollama / OpenAI)
 │   └── tts.py                         # gTTS / pyttsx3
 ├── speech_to_sign/
 │   ├── stt.py                         # Whisper STT (파일 + 실시간 스트리밍)
 │   ├── korean_to_gloss.py             # T5: 직접 생성 / LLM: RAG+프롬프트
-│   └── gloss_to_video.py              # 글로스 DB 조회 + ffmpeg concat
+│   └── gloss_to_video.py              # ★ 글로스 DB 조회 + 지문자 폴백 + ffmpeg concat
 ├── seq2seq/
 │   ├── data_builder.py                # GKSL → gksl_pairs.json (filter_k2g=False)
 │   ├── train.py                       # pko-t5-small fine-tuning (resume 지원)
@@ -75,18 +78,20 @@ TRAIN = BASE / "1.Training"
 VAL   = BASE / "2.Validation"
 ```
 
-### keypoint zip 구성
+### 데이터셋 구성 및 어휘 현황
 
-CTC 학습에 필요한 keypoint zip은 여러 파일로 분리되어 있습니다.  
-`Training/` 폴더에 있는 `*real_sen_keypoint*.zip`을 모두 받을수록 학습 데이터가 늘어납니다.
+AIHUB 한국어 수어 영상 데이터셋(#103)의 파일 구조와 현재 확보된 어휘:
 
-| 파일 패턴 | 내용 | F각도 영상 수 |
-|---|---|---|
-| `[라벨]01_real_sen_keypoint.zip` | 문장 keypoint 배치 1 | ~2,000개 |
-| `[라벨]02_real_sen_keypoint.zip` | 문장 keypoint 배치 2 | ~2,000개 |
-| `[라벨]N_real_sen_keypoint.zip` | 추가 배치 (다운로드 시 자동 인식) | ~2,000개씩 |
+| 데이터 종류 | 파일 패턴 | 글로스 수 | 용도 |
+|---|---|---|---|
+| 일상어 단어 (WORD) | `*real_word_video*.zip` | ~3,000개 | word_db (Speech-to-Sign 클립) |
+| crowd 표현 (FS) | `*crowd_video*.zip` | ~988개 | word_db 추가 (숫자·시간 표현) |
+| 문장 keypoint | `*real_sen_keypoint*.zip` | — | CTC 학습 |
+| **확보 불가** | 지문자(ㄱ,ㄴ,ㄷ...) 개별 클립 | — | 해당 데이터 미포함 |
 
-`precache.py`가 `Training/` 폴더의 모든 `*real_sen_keypoint*.zip`을 자동으로 탐색합니다.
+> 현재 word_db 기준 총 어휘: **약 4,000개** (WORD 3,012 + crowd FS ~988)  
+> 개별 자모 지문자 클립은 이 데이터셋에 포함되지 않음.  
+> 지문자 클립이 확보되면 `jamo_db_builder.py`로 즉시 투입 가능한 구조로 구현되어 있음.
 
 ---
 
@@ -123,14 +128,20 @@ TRANSLATION_BACKEND = "t5"  # "t5" | "ollama" | "openai"
 
 ## 실행 순서
 
-### Step 1. word_db 빌드
+### Step 1. word_db 구축
 
 ```bash
+# 초기 구축 (config의 기본 zip 사용)
 python -m data_utils.word_db_builder
 
+# crowd 데이터 추가 (FS 시리즈 ~988개, 숫자·시간 표현)
+python -m data_utils.word_db_builder ^
+  --video_zip    "C:\Users\SSAFY\Downloads\수어 영상\1.Training\[원천]01_crowd_video.zip" ^
+  --morpheme_zip "C:\Users\SSAFY\Downloads\수어 영상\1.Training\[라벨]01_crowd_morpheme.zip"
+
 # 새 데이터 추가 시 (기존 DB 유지하고 새 어휘만 추가)
-python -m data_utils.word_db_builder \
-  --video_zip    "경로/[원천]_word_video.zip" \
+python -m data_utils.word_db_builder ^
+  --video_zip    "경로/[원천]_word_video.zip" ^
   --morpheme_zip "경로/[라벨]_word_morpheme.zip"
 
 # 전체 재구축
@@ -149,7 +160,7 @@ python -c "from sign_to_speech.dataset import get_or_build_vocab; get_or_build_v
 python -m data_utils.gloss_retriever
 ```
 
-`word_db.json`이 갱신될 때마다 자동 재빌드됩니다.
+`word_db.json`이 갱신될 때마다 재실행.
 
 ### Step 3. API 서버 실행
 
@@ -182,7 +193,7 @@ git clone https://github.com/AIRC-KETI/GKSL-dataset.git
 
 ```bash
 python -m seq2seq.data_builder
-# GKSL 원본 글로스 전체로 학습 (word_db 필터링 없음 → 시퀀스 구조 보존)
+# filter_k2g=False: GKSL 원본 글로스 전체로 학습 (word_db 필터링 없음 → 시퀀스 구조 보존)
 ```
 
 #### 4-3. fine-tuning
@@ -226,7 +237,8 @@ python -m sign_to_speech.precache --split train
 python -m sign_to_speech.precache --split val
 ```
 
-keypoint zip이 추가될 때마다 재실행하면 새로 추가된 것만 추출합니다.
+`Training/` 폴더의 `*real_sen_keypoint*.zip`을 자동 탐색합니다.  
+새 배치 zip이 추가되면 재실행하면 새로 추가된 것만 추출합니다.
 
 #### 5-2. 학습
 
@@ -246,7 +258,103 @@ Epoch 001/50 [Train]
   ✓ Best 저장  val_loss=2.0134
 ```
 
-체크포인트는 5 epoch마다 `checkpoints/epoch_NNN.pt`로 저장되며, `--resume`으로 이어서 학습 가능합니다.
+체크포인트는 5 epoch마다 `checkpoints/epoch_NNN.pt`로 저장됩니다.
+
+#### 5-3. 모델 평가
+
+```bash
+# val 전체 WER/F1 + 랜덤 샘플 10개 출력 (기본)
+python -m sign_to_speech.evaluate
+
+# 샘플 수 조정
+python -m sign_to_speech.evaluate --n_sample 20
+
+# 특정 체크포인트로
+python -m sign_to_speech.evaluate --ckpt checkpoints/epoch_025.pt
+
+# 글로스 → 한국어까지 풀 파이프라인 확인
+python -m sign_to_speech.evaluate --n_sample 10 --pipeline
+
+# train set으로 과적합 여부 확인
+python -m sign_to_speech.evaluate --split train --n_sample 5
+```
+
+출력 예시:
+```
+========================================
+  WER        : 0.8212  (82.12%)
+  Precision  : 31.45%
+  Recall     : 28.73%
+  F1         : 30.03%
+  샘플 수    : 960
+========================================
+
+[01] ✗
+  정답:   버스 곳 내리다 맞다
+  예측:   버스 내리다
+  맞춤:   버스 내리다
+  놓침:   곳 맞다
+```
+
+#### 5-4. 파이프라인 추론 검증
+
+> keypoint 추출은 별도 모듈에서 담당. `infer.py`는 `(T, 134)` keypoint를 입력받아 글로스 → 한국어 → 음성까지 처리.
+
+```bash
+# 프레임별 keypoint JSON 폴더 (파일명 오름차순 = 프레임 순서)
+python -m sign_to_speech.infer --json_dir path/to/frame_jsons/
+
+# 단일 JSON 파일 (프레임 배열 또는 단일 프레임)
+python -m sign_to_speech.infer --json path/to/keypoints.json
+
+# TTS 없이 글로스/한국어 텍스트만 확인
+python -m sign_to_speech.infer --json_dir path/to/frame_jsons/ --no_tts
+```
+
+코드에서 직접 사용:
+```python
+from sign_to_speech.infer import infer
+import numpy as np
+
+keypoints = np.load("cache/NIA_SL_SEN0001_REAL01_F.npy")  # (T, 134)
+result = infer(keypoints=keypoints)
+# {"gloss": "버스 곳 내리다", "korean": "...", "audio": Path}
+```
+
+**keypoint JSON 포맷** (AIHUB 표준):
+```json
+{
+  "people": {
+    "pose_keypoints_2d":      [x,y,c, x,y,c, ...],  // 25pt × 3
+    "hand_left_keypoints_2d": [x,y,c, x,y,c, ...],  // 21pt × 3
+    "hand_right_keypoints_2d":[x,y,c, x,y,c, ...]   // 21pt × 3
+  }
+}
+```
+
+---
+
+## 미등록 글로스 처리 (지문자 폴백)
+
+word_db에 없는 글로스는 다음 우선순위로 처리됩니다:
+
+```
+글로스 "선생님" 처리 흐름:
+  1. word_db["선생님"] 검색 → 없음
+  2. jamo_db["선생님"] 검색 → 없음
+  3. 한글 자모 분해: ['ㅅ','ㅓ','ㄴ','ㅅ','ㅐ','ㅇ','ㄴ','ㅣ','ㅁ']
+     → jamo_db['ㅅ'] + jamo_db['ㅓ'] + ... 순서대로 이어붙이기
+  4. jamo_db도 없으면 스킵 (로그 출력)
+```
+
+숫자('일','이','삼'...)는 word_db에 클립이 있어 즉시 처리됩니다.  
+개별 자모 지문자 클립이 확보되면:
+
+```bash
+python -m data_utils.jamo_db_builder \
+  --video_zip    "경로/지문자_video.zip" \
+  --morpheme_zip "경로/지문자_morpheme.zip"
+```
 
 ---
 
@@ -317,7 +425,7 @@ CTCLoss (학습) / Greedy Decode (추론)
 
 ```
 웹캠/영상
-  → MediaPipe keypoint (T, 134)
+  → keypoint 추출 (T, 134)  ← 별도 모듈 담당
   → LSTM + CTC → 글로스 시퀀스
   → [T5 | gemma4 | gpt-4o] → 한국어
   → gTTS → 음성
@@ -329,7 +437,7 @@ CTCLoss (학습) / Greedy Decode (추론)
 마이크/음성 파일
   → Whisper STT → 한국어
   → T5 직접 생성 (또는 RAG+LLM)
-  → word_db.json → 클립 경로
+  → word_db.json → 클립 경로 (미등록 → 지문자 폴백)
   → ffmpeg concat → 수어 영상
 ```
 
@@ -341,6 +449,8 @@ CTCLoss (학습) / Greedy Decode (추론)
 |---|---|
 | `word_clips/` | Step 1 (word_db_builder) |
 | `word_db.json` | Step 1 |
+| `jamo_clips/` | jamo_db_builder (지문자 클립 확보 시) |
+| `jamo_db.json` | jamo_db_builder |
 | `vocab.json` | Step 2 |
 | `cache/` | Step 5-1 (precache) — keypoint .npy |
 | `seq2seq/gksl_pairs.json` | Step 4-2 (data_builder) |
@@ -358,11 +468,10 @@ CTCLoss (학습) / Greedy Decode (추론)
 | word_db append | ✅ | 새 데이터 추가 시 기존 유지하며 증분 확장 |
 | precache 분리 | ✅ | zip 1회 open, 빠른 .npy 캐싱 |
 | Resume 학습 | ✅ | seq2seq / CTC 모두 --resume 지원 |
+| 지문자 폴백 구조 | ✅ | hangul_utils + jamo_db_builder, 클립만 있으면 즉시 동작 |
+| crowd 어휘 추가 | ✅ | FS 시리즈 ~988개 (숫자·시간 표현) word_db 통합 |
 | T5 k2g 재학습 | 🔄 | filter_k2g=False로 데이터 재생성 후 학습 중 |
-| word_db 확장 | 🔄 | AIHUB 추가 데이터 다운로드 중 |
+| CTC 재학습 | 🔄 | 02_real_sen_keypoint 추가 후 precache → 재학습 |
 | Snap 후처리 | 📋 | T5 출력 중 word_db 미보유 토큰 → nearest 매핑 |
-| 어휘 확장 | 📋 | AIHUB 추가 세트 → word_db 재구축 |
 | Transformer 인코더 | 📋 | CTC 인코더 교체 |
 | 실시간 스트리밍 | 📋 | WebSocket + 슬라이딩 윈도우 |
-
----

@@ -1,12 +1,18 @@
 """
 Sign-to-Speech 추론
 
-입력: 수어 영상 파일 경로 또는 numpy keypoint (T, 134)
+입력: numpy keypoint (T, 134)  ← 영상→keypoint 변환은 별도 모듈 담당
 출력: 글로스 시퀀스 → 한국어 텍스트 → 음성 파일
 
 실행:
-    python -m sign_to_speech.infer --video path/to/sign.mp4
-    python -m sign_to_speech.infer --video path/to/sign.mp4 --no_tts
+    # 프레임별 keypoint JSON 파일들이 있는 폴더
+    python -m sign_to_speech.infer --json_dir path/to/frame_jsons/
+
+    # 단일 JSON (프레임 배열 또는 단일 프레임)
+    python -m sign_to_speech.infer --json path/to/keypoints.json
+
+    # TTS 없이
+    python -m sign_to_speech.infer --json_dir path/to/frame_jsons/ --no_tts
 """
 import argparse
 import tempfile
@@ -18,17 +24,18 @@ import torch
 
 import sys
 sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import CHECKPOINTS_DIR, TRAIN_KEYPOINT_ZIP, KEYPOINT_DIM
+from config import CHECKPOINTS_DIR
 from sign_to_speech.dataset import Vocabulary
 from sign_to_speech.model import SignLSTM
 from sign_to_speech.gloss_to_korean import gloss_to_korean
 from sign_to_speech.tts import speak
+from data_utils.keypoint_loader import parse_frame, normalize_sequence
 
 
 def load_model(ckpt_path: Optional[Path] = None):
     if ckpt_path is None:
         ckpt_path = CHECKPOINTS_DIR / "best.pt"
-    ckpt  = torch.load(ckpt_path, map_location="cpu")
+    ckpt  = torch.load(ckpt_path, map_location="cpu", weights_only=False)
     vocab = Vocabulary()
     vocab.tokens = ckpt["vocab"]
     vocab.stoi   = {t: i for i, t in enumerate(vocab.tokens)}
@@ -36,58 +43,6 @@ def load_model(ckpt_path: Optional[Path] = None):
     model.load_state_dict(ckpt["model"])
     model.eval()
     return model, vocab
-
-
-def keypoints_from_video(video_path: Path) -> np.ndarray:
-    """
-    영상 → MediaPipe로 실시간 keypoint 추출 (T, 134).
-    실제 서비스에서 웹캠 스트림을 받는 것과 동일한 경로.
-    """
-    import cv2
-    import mediapipe as mp
-
-    mp_hands = mp.solutions.hands
-    mp_pose  = mp.solutions.pose
-
-    cap = cv2.VideoCapture(str(video_path))
-    frames = []
-
-    with mp_hands.Hands(static_image_mode=False, max_num_hands=2) as hands, \
-         mp_pose.Pose(static_image_mode=False) as pose:
-
-        while cap.isOpened():
-            ret, frame = cap.read()
-            if not ret:
-                break
-
-            rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            h_res = hands.process(rgb)
-            p_res = pose.process(rgb)
-
-            feat = np.zeros(KEYPOINT_DIM, dtype=np.float32)
-            ih, iw = frame.shape[:2]
-
-            # pose (25pt → 50)
-            if p_res.pose_landmarks:
-                for j, lm in enumerate(p_res.pose_landmarks.landmark[:25]):
-                    feat[j*2]   = lm.x
-                    feat[j*2+1] = lm.y
-
-            # hand_left (21pt → 42), hand_right (21pt → 42)
-            if h_res.multi_hand_landmarks and h_res.multi_handedness:
-                for hand_lm, handedness in zip(
-                    h_res.multi_hand_landmarks, h_res.multi_handedness
-                ):
-                    label  = handedness.classification[0].label  # 'Left' or 'Right'
-                    offset = 50 if label == "Left" else 50 + 42
-                    for j, lm in enumerate(hand_lm.landmark):
-                        feat[offset + j*2]   = lm.x
-                        feat[offset + j*2+1] = lm.y
-
-            frames.append(feat)
-
-    cap.release()
-    return np.stack(frames, axis=0) if frames else np.zeros((1, KEYPOINT_DIM), dtype=np.float32)
 
 
 def ctc_decode(log_probs: torch.Tensor, vocab: Vocabulary) -> str:
@@ -102,59 +57,91 @@ def ctc_decode(log_probs: torch.Tensor, vocab: Vocabulary) -> str:
 
 @torch.no_grad()
 def infer(
-    video_path: Optional[Path] = None,
-    keypoints: Optional[np.ndarray] = None,
-    ckpt_path: Optional[Path] = None,
-    do_tts: bool = True,
+    keypoints:    np.ndarray,
+    ckpt_path:    Optional[Path] = None,
+    do_tts:       bool = True,
     output_audio: Optional[Path] = None,
 ) -> dict:
     """
-    Returns:
-        {
-          "gloss":   "버스 곳 내리다 맞다",
-          "korean":  "여기서 버스 내리는 게 맞나요?",
-          "audio":   Path or None,
-        }
-    """
-    assert video_path is not None or keypoints is not None
+    Args:
+        keypoints: (T, 134) float32  ← 외부에서 추출해서 넘겨줌
 
+    Returns:
+        {"gloss": "버스 곳 내리다", "korean": "...", "audio": Path or None}
+    """
     model, vocab = load_model(ckpt_path)
     device = next(model.parameters()).device
 
-    if keypoints is None:
-        print(f"Extracting keypoints from {video_path}...")
-        keypoints = keypoints_from_video(video_path)
-
-    x = torch.from_numpy(keypoints).float().unsqueeze(0)  # (1, T, 134)
+    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)  # (1, T, 134)
     log_probs, _ = model(x)
 
     gloss_str = ctc_decode(log_probs, vocab)
-    print(f"Gloss: {gloss_str}")
+    print(f"[infer] Gloss: {gloss_str}")
 
     korean = gloss_to_korean(gloss_str)
-    print(f"Korean: {korean}")
+    print(f"[infer] Korean: {korean}")
 
     audio_path = None
     if do_tts and korean:
         audio_path = output_audio or Path(tempfile.mktemp(suffix=".mp3"))
         speak(korean, output_path=audio_path)
-        print(f"Audio: {audio_path}")
+        print(f"[infer] Audio: {audio_path}")
 
     return {"gloss": gloss_str, "korean": korean, "audio": audio_path}
 
 
+def keypoints_from_json_dir(json_dir: Path) -> np.ndarray:
+    """
+    프레임별 keypoint JSON 파일 폴더 → (T, 134).
+    파일명 오름차순으로 프레임 순서 결정.
+    """
+    import json
+    files = sorted(json_dir.glob("*.json"))
+    if not files:
+        raise FileNotFoundError(f"JSON 파일 없음: {json_dir}")
+    frames = [parse_frame(json.loads(f.read_text(encoding="utf-8"))) for f in files]
+    seq = np.stack(frames, axis=0)
+    return normalize_sequence(seq)
+
+
+def keypoints_from_json_file(json_path: Path) -> np.ndarray:
+    """
+    단일 JSON 파일 → (T, 134).
+    파일 구조 자동 감지:
+      - 프레임 배열: [{"people": ...}, {"people": ...}, ...]
+      - 단일 프레임: {"people": ...}
+    """
+    import json
+    data = json.loads(json_path.read_text(encoding="utf-8"))
+    if isinstance(data, list):
+        frames = [parse_frame(d) for d in data]
+    else:
+        frames = [parse_frame(data)]
+    seq = np.stack(frames, axis=0)
+    return normalize_sequence(seq)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--video",   type=Path, required=True)
-    parser.add_argument("--ckpt",    type=Path, default=None)
-    parser.add_argument("--no_tts",  action="store_true")
-    parser.add_argument("--output",  type=Path, default=None)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--json_dir", type=Path,
+                       help="프레임별 keypoint JSON 폴더")
+    group.add_argument("--json",     type=Path,
+                       help="단일 keypoint JSON 파일 (프레임 배열 또는 단일 프레임)")
+    parser.add_argument("--ckpt",   type=Path, default=None)
+    parser.add_argument("--no_tts", action="store_true")
+    parser.add_argument("--output", type=Path, default=None)
     args = parser.parse_args()
 
+    if args.json_dir:
+        kp = keypoints_from_json_dir(args.json_dir)
+    else:
+        kp = keypoints_from_json_file(args.json)
+
     result = infer(
-        video_path=args.video,
-        ckpt_path=args.ckpt,
-        do_tts=not args.no_tts,
-        output_audio=args.output,
+        keypoints    = kp,
+        ckpt_path    = args.ckpt,
+        do_tts       = not args.no_tts,
+        output_audio = args.output,
     )
     print(result)
