@@ -5,14 +5,12 @@ import com.e104.converter.domain.inference.dto.MediaPipeRequestDTO;
 import com.e104.converter.domain.inference.dto.OpenPoseResponseDTO;
 import com.e104.converter.global.constants.KeypointMappingConstants;
 import com.e104.converter.global.constants.KeypointMappingConstants.PoseMapping;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-@Component
-public class MediaPipe2OpenPoseConverter {
+public class MediaPipe2OpenPoseConverterV1 {
 
     /**
      * MediaPipe Holistic 결과를 OpenPose 1.3 포맷으로 변환한다.
@@ -68,7 +66,7 @@ public class MediaPipe2OpenPoseConverter {
             if (mapping.isCalc) {
                 LandmarkDTO a = landmarks.get(mapping.calcA);
                 LandmarkDTO b = landmarks.get(mapping.calcB);
-                double x = mirrorX((a.getX() + b.getX()) / 2.0, W);
+                double x = pixelX((a.getX() + b.getX()) / 2.0, W);
                 double y = ((a.getY() + b.getY()) / 2.0) * H;
                 double c = (a.getVisibility() + b.getVisibility()) / 2.0;
                 result.add(x);
@@ -76,7 +74,7 @@ public class MediaPipe2OpenPoseConverter {
                 result.add(c);
             } else {
                 LandmarkDTO lm = landmarks.get(mapping.mpIndex);
-                result.add(mirrorX(lm.getX(), W));
+                result.add(pixelX(lm.getX(), W));
                 result.add(lm.getY() * H);
                 result.add(lm.getVisibility());
             }
@@ -101,7 +99,7 @@ public class MediaPipe2OpenPoseConverter {
             if (mapping.isCalc) {
                 LandmarkDTO a = landmarks.get(mapping.calcA);
                 LandmarkDTO b = landmarks.get(mapping.calcB);
-                double x = mirrorX((a.getX() + b.getX()) / 2.0, W);
+                double x = pixelX((a.getX() + b.getX()) / 2.0, W);
                 double y = ((a.getY() + b.getY()) / 2.0) * H;
                 double z = (a.getZ() + b.getZ()) / 2.0;
                 double c = (a.getVisibility() + b.getVisibility()) / 2.0;
@@ -111,7 +109,7 @@ public class MediaPipe2OpenPoseConverter {
                 result.add(c);
             } else {
                 LandmarkDTO lm = landmarks.get(mapping.mpIndex);
-                result.add(mirrorX(lm.getX(), W));
+                result.add(pixelX(lm.getX(), W));
                 result.add(lm.getY() * H);
                 result.add(lm.getZ());
                 result.add(lm.getVisibility());
@@ -133,7 +131,7 @@ public class MediaPipe2OpenPoseConverter {
 
         List<Double> result = new ArrayList<>(63);
         for (LandmarkDTO lm : landmarks) {
-            result.add(mirrorX(lm.getX(), W));
+            result.add(pixelX(lm.getX(), W));
             result.add(lm.getY() * H);
             result.add(1.0);
         }
@@ -152,7 +150,7 @@ public class MediaPipe2OpenPoseConverter {
 
         List<Double> result = new ArrayList<>(84);
         for (LandmarkDTO lm : landmarks) {
-            result.add(mirrorX(lm.getX(), W));
+            result.add(pixelX(lm.getX(), W));
             result.add(lm.getY() * H);
             result.add(lm.getZ());
             result.add(1.0);
@@ -175,7 +173,7 @@ public class MediaPipe2OpenPoseConverter {
         for (int idx : KeypointMappingConstants.FACE_70) {
             if (idx < landmarks.size()) {
                 LandmarkDTO lm = landmarks.get(idx);
-                result.add(mirrorX(lm.getX(), W));
+                result.add(pixelX(lm.getX(), W));
                 result.add(lm.getY() * H);
                 result.add(1.0);
             } else {
@@ -201,7 +199,7 @@ public class MediaPipe2OpenPoseConverter {
         for (int idx : KeypointMappingConstants.FACE_70) {
             if (idx < landmarks.size()) {
                 LandmarkDTO lm = landmarks.get(idx);
-                result.add(mirrorX(lm.getX(), W));
+                result.add(pixelX(lm.getX(), W));
                 result.add(lm.getY() * H);
                 result.add(lm.getZ());
                 result.add(1.0);
@@ -218,11 +216,11 @@ public class MediaPipe2OpenPoseConverter {
     // ──────────────────────────── 유틸 ────────────────────────────
 
     /**
-     * 좌우 반전: MediaPipe는 카메라 기준, OpenPose는 사람 기준
-     * mirroredX = (1 - x) * W
+     * MediaPipe normalized x coordinate to OpenPose pixel coordinate.
+     * NIA label data uses the same left/right pixel orientation, so no mirroring is applied.
      */
-    private double mirrorX(double normalizedX, int W) {
-        return (1.0 - normalizedX) * W;
+    private double pixelX(double normalizedX, int W) {
+        return normalizedX * W;
     }
 
     /** size 크기의 0.0으로 채워진 리스트 반환 (미검출 시) */

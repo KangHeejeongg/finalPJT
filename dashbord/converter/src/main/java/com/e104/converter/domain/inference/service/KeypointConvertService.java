@@ -4,7 +4,7 @@ import com.e104.converter.domain.inference.dto.MediaPipeRequestDTO;
 import com.e104.converter.domain.inference.dto.OpenPoseResponseDTO;
 import com.e104.converter.domain.inference.dto.RecordRequestDTO;
 import com.e104.converter.domain.inference.dto.RecordResponseDTO;
-import com.e104.converter.global.converter.MediaPipe2OpenPoseConverter;
+import com.e104.converter.global.converter.MediaPipe2OpenPoseConverterV2;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -14,7 +14,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class KeypointConvertService {
 
-    private final MediaPipe2OpenPoseConverter converter;
+    private final MediaPipe2OpenPoseConverterV2 converter;
 
     /** 단일 프레임 변환 */
     public OpenPoseResponseDTO convert(MediaPipeRequestDTO request) {

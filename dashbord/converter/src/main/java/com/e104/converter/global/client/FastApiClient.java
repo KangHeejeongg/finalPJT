@@ -5,6 +5,7 @@ import com.e104.converter.global.exception.FastApiBadRequestException;
 import com.e104.converter.global.exception.FastApiConnectionException;
 import com.e104.converter.global.exception.FastApiNotFoundException;
 import com.e104.converter.global.exception.FastApiServerException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -23,18 +24,23 @@ import java.util.List;
 public class FastApiClient {
 
     private final RestTemplate restTemplate;
+    private final ObjectMapper objectMapper;
 
     @Value("${fastapi.url}")
     private String fastApiUrl;
 
     /** 단일 프레임 추론 */
     public Object inference(OpenPoseResponseDTO openPoseData) {
-        return post(fastApiUrl + "/inference", openPoseData);
+        return post(fastApiUrl + "/inference", toJsonBody(openPoseData));
     }
 
     /** 전체 녹화 시퀀스 추론 (수어 분류용) */
     public Object inferenceAll(List<OpenPoseResponseDTO> frames) {
-        return post(fastApiUrl + "/inference/record", frames);
+        return post(fastApiUrl + "/inference/record", toJsonBody(frames));
+    }
+
+    private Object toJsonBody(Object body) {
+        return objectMapper.convertValue(body, Object.class);
     }
 
     private Object post(String url, Object body) {
