@@ -20,12 +20,10 @@ import torch
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from app.schemas import GlossRequest, SignToSpeechResponse
-from app.state  import state
-from app.timer  import PipelineTimer
+from core.config import CACHE_DIR
+from runtime.api.app.schemas import GlossRequest, SignToSpeechResponse
+from runtime.api.app.state  import state
+from runtime.api.app.timer  import PipelineTimer
 
 router = APIRouter()
 
@@ -33,21 +31,20 @@ router = APIRouter()
 AUDIO_DIR = Path(__file__).parent.parent / "static" / "audio"
 AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
-CACHE_DIR = Path(__file__).parent.parent.parent / "cache"
-
 
 # ── 공통 헬퍼 ─────────────────────────────────────────────────────────────────
 
 def _ctc_infer(keypoints: np.ndarray) -> str:
     """(T, 134) → 글로스 문자열. state.ctc_model 사용."""
-    from sign_to_speech.infer import ctc_decode
+    from runtime.sign_to_speech.infer import ctc_decode
 
     model = state.ctc_model
     vocab = state.ctc_vocab
     if model is None or vocab is None:
         raise HTTPException(status_code=503, detail="CTC 모델 미로드 (checkpoints/best.pt 필요)")
 
-    x = torch.from_numpy(keypoints).float().unsqueeze(0)   # (1, T, 134)
+    device = next(model.parameters()).device
+    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)   # (1, T, 134)
     with torch.no_grad():
         log_probs, _ = model(x)
     return ctc_decode(log_probs, vocab)
@@ -55,7 +52,7 @@ def _ctc_infer(keypoints: np.ndarray) -> str:
 
 def _tts(korean: str) -> str | None:
     """한국어 → TTS 저장 후 /static/audio/<ts>.mp3 URL 반환."""
-    from sign_to_speech.tts import speak
+    from runtime.sign_to_speech.tts import speak
 
     audio_file = AUDIO_DIR / f"{int(time.time() * 1000)}.mp3"
     result = speak(korean, output_path=audio_file, play=False)
@@ -95,7 +92,7 @@ def video_to_speech(file: UploadFile = File(..., description="수어 영상 파�
     try:
         # 1. MediaPipe keypoint 추출
         with timer.step("keypoint 추출 (MediaPipe)"):
-            from data_utils.video_to_keypoints import video_to_keypoints
+            from core.data_utils.video_to_keypoints import video_to_keypoints
             keypoints = video_to_keypoints(tmp_path)  # (T, 134) 정규화 완료
 
         if keypoints is None or len(keypoints) == 0:
@@ -115,7 +112,7 @@ def video_to_speech(file: UploadFile = File(..., description="수어 영상 파�
 
         # 3. 글로스 → 한국어
         with timer.step("글로스→한국어 (T5)"):
-            from sign_to_speech.gloss_to_korean import gloss_to_korean
+            from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
             korean = gloss_to_korean(gloss_str)
         print(f"    → 한국어: {korean!r}")
 
@@ -161,7 +158,7 @@ def npy_to_speech(file: UploadFile = File(..., description="cache/*.npy (T, 134)
     print(f"    → 글로스: {gloss_str!r}")
 
     with timer.step("글로스→한국어 (T5)"):
-        from sign_to_speech.gloss_to_korean import gloss_to_korean
+        from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
         korean = gloss_to_korean(gloss_str)
     print(f"    → 한국어: {korean!r}")
 
@@ -233,7 +230,7 @@ def sample_to_speech(
     print(f"    → 글로스: {gloss_str!r}")
 
     with timer.step("글로스→한국어 (T5)"):
-        from sign_to_speech.gloss_to_korean import gloss_to_korean
+        from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
         korean = gloss_to_korean(gloss_str)
     print(f"    → 한국어: {korean!r}")
 
@@ -268,7 +265,7 @@ def random_sample(n: int = 1):
     if not files:
         raise HTTPException(status_code=404, detail="npy 파일 없음")
 
-    from sign_to_speech.gloss_to_korean import gloss_to_korean
+    from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
 
     picks = random.sample(files, min(n, len(files)))
     results = []
@@ -297,7 +294,7 @@ def gloss_to_speech(req: GlossRequest):
     timer = PipelineTimer("Sign-to-Speech / gloss")
 
     with timer.step("글로스→한국어 (T5)"):
-        from sign_to_speech.gloss_to_korean import gloss_to_korean
+        from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
         korean = gloss_to_korean(req.gloss)
 
     if not korean:
