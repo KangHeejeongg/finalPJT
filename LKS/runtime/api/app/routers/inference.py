@@ -22,16 +22,13 @@ from typing import Any, List
 import numpy as np
 from fastapi import APIRouter, HTTPException
 
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from app.state import state
-from app.timer import PipelineTimer
-from data_utils.mediapipe_converter import (
+from runtime.api.app.state import state
+from runtime.api.app.timer import PipelineTimer
+from core.data_utils.mediapipe_converter import (
     parse_frame_converter,
     converter_frames_to_sequence,
 )
-from data_utils.keypoint_loader import normalize_sequence
+from core.data_utils.keypoint_loader import normalize_sequence
 
 router = APIRouter()
 
@@ -83,9 +80,10 @@ def inference_record(frames: List[dict]) -> dict:
             )
 
         import torch
-        from sign_to_speech.infer import ctc_decode
+        from runtime.sign_to_speech.infer import ctc_decode
         with torch.no_grad():
-            x = torch.from_numpy(seq).float().unsqueeze(0)  # (1, T, 134)
+            device = next(model.parameters()).device
+            x = torch.from_numpy(seq).float().unsqueeze(0).to(device)  # (1, T, 134)
             log_probs, _ = model(x)
 
         gloss_str = ctc_decode(log_probs, vocab)
@@ -94,7 +92,7 @@ def inference_record(frames: List[dict]) -> dict:
 
     # ── 글로스 → 한국어 ───────────────────────────────────────────────────
     with timer.step("글로스→한국어"):
-        from sign_to_speech.gloss_to_korean import gloss_to_korean
+        from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
         korean = gloss_to_korean(gloss_str) if gloss_str else ""
 
     print(f"[inference/record] Korean: {korean!r}")

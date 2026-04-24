@@ -10,21 +10,19 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, UploadFile, File
 
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
-
-from app.schemas import TextRequest, SpeechToSignResponse
-from app.state  import state
-from app.timer  import PipelineTimer
+from core.config import OUTPUTS_DIR
+from runtime.api.app.schemas import TextRequest, SpeechToSignResponse
+from runtime.api.app.state  import state
+from runtime.api.app.timer  import PipelineTimer
 
 router = APIRouter()
 
-OUTPUT_VIDEO = Path(__file__).parent.parent.parent / "output_sign.mp4"
+OUTPUT_VIDEO = OUTPUTS_DIR / "output_sign.mp4"
 
 
 def _run_pipeline(korean: str, timer: PipelineTimer) -> SpeechToSignResponse:
-    from speech_to_sign.korean_to_gloss import korean_to_gloss
-    from speech_to_sign.gloss_to_video  import glosses_to_video
+    from runtime.speech_to_sign.korean_to_gloss import korean_to_gloss
+    from runtime.speech_to_sign.gloss_to_video  import glosses_to_video
 
     with timer.step("글로스 변환"):
         glosses = korean_to_gloss(korean, retriever=state.retriever)
@@ -68,7 +66,7 @@ def audio_to_sign(file: UploadFile = File(...)):
 
     try:
         with timer.step("STT"):
-            from speech_to_sign.stt import load_model, transcribe_file
+            from runtime.speech_to_sign.stt import load_model, transcribe_file
             if state.stt_model is None:
                 state.stt_model = load_model("small")
             korean = transcribe_file(tmp_path, model=state.stt_model)

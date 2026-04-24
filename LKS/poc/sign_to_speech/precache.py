@@ -54,13 +54,10 @@ def _progress(done, total, t0, ok, skip, err):
 
 
 def _find_zips(split: str) -> list[Path]:
-    """split에 맞는 모든 keypoint zip 자동 탐색"""
+    """Use every available real_sen keypoint zip for the current split CSV."""
     from config import TRAIN, VAL
-    base = TRAIN if split == "train" else VAL
-    # real_sen keypoint zip 전체 (01, 02, 03 ...)
-    zips = sorted(base.glob("*real_sen_keypoint*.zip"))
+    zips = sorted(TRAIN.glob("*real_sen_keypoint*.zip")) + sorted(VAL.glob("*real_sen_keypoint*.zip"))
     if not zips:
-        # fallback: config 단일 zip
         zips = [TRAIN_KEYPOINT_ZIP if split == "train" else VAL_KEYPOINT_ZIP]
     return zips
 

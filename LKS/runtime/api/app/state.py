@@ -1,9 +1,10 @@
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 
 @dataclass
 class AppState:
+    device_info: Optional[dict]   = None   # {"device": "cuda"|"cpu", ...}
     retriever:   Optional[object] = None   # GlossRetriever
     translator:  Optional[object] = None   # GlossTranslator (T5)
     word_db:     Optional[dict]   = None   # {gloss: clip_path}

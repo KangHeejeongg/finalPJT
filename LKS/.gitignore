@@ -2,3 +2,6 @@
 data/
 NIA_CSLR/
 .claude/
+__pycache__/
+*.py[cod]
+runtime/api/app/static/audio/*.mp3
