@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(node scripts/build-multiview-analysis.mjs)",
+      "Bash(node -e ' *)"
+    ]
+  }
+}
