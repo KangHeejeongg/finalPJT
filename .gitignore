@@ -1,0 +1,30 @@
+# Spring Boot
+backend/build/
+backend/.gradle/
+backend/*.jar
+backend/*.war
+
+# React Native
+android/node_modules/
+android/.gradle/
+android/local.properties
+android/*.keystore
+android/.env
+
+# Jetson
+jetson/__pycache__/
+jetson/*.pyc
+jetson/.env
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# 환경변수
+.env
+*.env
