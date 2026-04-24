@@ -1,4 +1,8 @@
 import * as THREE from 'three';
+import {
+  distance2D,
+  remapClamped,
+} from '../viewer/keypoint-utils.js';
 
 export const FACE_MODES = ['natural', 'faithful'];
 export const DEFAULT_FACE_MODE = 'natural';
@@ -167,14 +171,6 @@ function clamp01(value) {
   return clamp(value, 0, 1);
 }
 
-function remapClamped(value, min, max) {
-  if (max <= min) {
-    return 0;
-  }
-
-  return clamp01((value - min) / (max - min));
-}
-
 function normalizeAngle(angle) {
   let value = angle;
 
@@ -231,10 +227,6 @@ function styleSignal(rawValue, options = {}) {
 
   const normalized = (rawValue - deadzone) / Math.max(1e-6, 1 - deadzone);
   return clamp01(Math.pow(normalized, exponent) * scale);
-}
-
-function distance2D(a, b) {
-  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
 function mean2D(points) {

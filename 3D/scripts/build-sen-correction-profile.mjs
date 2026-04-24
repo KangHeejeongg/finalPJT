@@ -1,4 +1,3 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   CORRECTION_EPSILON,
@@ -10,16 +9,15 @@ import {
   evaluateRegressionMetrics,
   computeArmCorrectionFeaturesFromFrame,
 } from '../src/lib/sen-correction.js';
+import {
+  readJsonFile,
+  writeJsonFile,
+} from './lib/fs-json.mjs';
 
 const projectRoot = process.cwd();
 const datasetPath = path.join(projectRoot, 'generated', 'sen-correction-dataset.json');
 const benchmarkPath = path.join(projectRoot, 'generated', 'sen-correction-benchmark.json');
 const profilePath = path.join(projectRoot, 'public', 'data', 'sen-correction-profile.json');
-
-async function readJson(filePath) {
-  const raw = await fs.readFile(filePath, 'utf8');
-  return JSON.parse(raw.replace(/^\uFEFF/, ''));
-}
 
 function evaluateRows(rows, profile, mode) {
   const predictions = rows.map((row) => {
@@ -73,7 +71,7 @@ function evaluateRows(rows, profile, mode) {
 }
 
 async function main() {
-  const dataset = await readJson(datasetPath);
+  const dataset = await readJsonFile(datasetPath);
   const sequenceIds = [...new Set(dataset.rows.map((row) => row.sequenceId))];
   const split = createSequenceSplit(sequenceIds);
   const trainRows = dataset.rows.filter((row) => split.train.includes(row.sequenceId));
@@ -108,8 +106,8 @@ async function main() {
     },
   };
 
-  await fs.writeFile(profilePath, `${JSON.stringify(runtimeProfile, null, 2)}\n`, 'utf8');
-  await fs.writeFile(benchmarkPath, `${JSON.stringify(benchmark, null, 2)}\n`, 'utf8');
+  await writeJsonFile(profilePath, runtimeProfile);
+  await writeJsonFile(benchmarkPath, benchmark);
   console.log(`Wrote ${profilePath}`);
   console.log(`Wrote ${benchmarkPath}`);
 }

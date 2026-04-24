@@ -1,5 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  clearDirectory,
+  ensureDirectory,
+  pathExists,
+  readJsonFile,
+  writeJsonFile,
+} from './lib/fs-json.mjs';
+import { replaceFrameSequenceKey } from './lib/frame-names.mjs';
 
 const projectRoot = process.cwd();
 const trainingRoot = process.env.TRAINING_DATA_ROOT ??
@@ -31,24 +39,6 @@ const datasetSpecs = [
 
 function compareNatural(a, b) {
   return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
-}
-
-async function ensureDirectory(dirPath) {
-  await fs.mkdir(dirPath, { recursive: true });
-}
-
-async function clearDirectory(dirPath) {
-  await fs.rm(dirPath, { recursive: true, force: true });
-  await ensureDirectory(dirPath);
-}
-
-async function pathExists(targetPath) {
-  try {
-    await fs.access(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 async function listDirectories(dirPath) {
@@ -85,7 +75,7 @@ async function rewriteFrameFiles(sequence) {
   const destinationDir = path.join(publicFrameRoot, sequence.key);
 
   for (const fileName of sequence.files) {
-    const sourceFileName = fileName.replace(sequence.key, sequence.sourceKey);
+    const sourceFileName = replaceFrameSequenceKey(fileName, sequence.key, sequence.sourceKey);
 
     if (sourceFileName === fileName) {
       continue;
@@ -93,9 +83,9 @@ async function rewriteFrameFiles(sequence) {
 
     const sourcePath = path.join(destinationDir, sourceFileName);
     const destinationPath = path.join(destinationDir, fileName);
-    const json = JSON.parse(await fs.readFile(sourcePath, 'utf8'));
+    const json = await readJsonFile(sourcePath);
 
-    await fs.writeFile(destinationPath, `${JSON.stringify(json)}\n`, 'utf8');
+    await writeJsonFile(destinationPath, json, { space: undefined });
     await fs.rm(sourcePath, { force: true });
   }
 }
@@ -165,18 +155,10 @@ async function main() {
 
   const manifest = await buildManifest();
 
-  await fs.writeFile(
-    manifestPath,
-    `${JSON.stringify(manifest, null, 2)}\n`,
-    'utf8',
-  );
+  await writeJsonFile(manifestPath, manifest);
 
   const sampleFiles = manifest.sequences[0]?.files ?? [];
-  await fs.writeFile(
-    sampleManifestPath,
-    `${JSON.stringify({ files: sampleFiles }, null, 2)}\n`,
-    'utf8',
-  );
+  await writeJsonFile(sampleManifestPath, { files: sampleFiles });
 
   console.log(`Synced ${manifest.sequences.length} training sequences from ${trainingRoot}`);
 }

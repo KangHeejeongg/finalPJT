@@ -1,10 +1,17 @@
-import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
   HAND_SIDES,
   CORRECTION_EPSILON,
   computeCollisionLabel,
 } from '../src/lib/sen-correction.js';
+import {
+  ensureDirectory,
+  pathExists,
+  readJsonFile,
+  writeJsonFile,
+} from './lib/fs-json.mjs';
+import { frameNumberFromName } from './lib/frame-names.mjs';
+import { sourceViewKey } from './lib/sequence-paths.mjs';
 
 const projectRoot = process.cwd();
 const trainingRoot = process.env.TRAINING_DATA_ROOT ??
@@ -15,45 +22,28 @@ const outputPath = path.join(outputDir, 'sen-multiview-labels.json');
 const sourceKeypointRoot = path.join(trainingRoot, '[라벨]01_real_sen_keypoint', '01');
 const views = ['F', 'L', 'R', 'U', 'D'];
 
-async function ensureDirectory(dirPath) {
-  await fs.mkdir(dirPath, { recursive: true });
-}
-
-async function readJson(filePath) {
-  const raw = await fs.readFile(filePath, 'utf8');
-  return JSON.parse(raw.replace(/^\uFEFF/, ''));
-}
-
-async function pathExists(targetPath) {
-  try {
-    await fs.access(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function getSourceKey(sequenceKey) {
   return sequenceKey.replace(/^SEN_/, '').replace(/^WORD_/, '');
 }
 
 async function readFrameForView(sourceKey, view, fileName) {
-  const dirPath = path.join(sourceKeypointRoot, sourceKey.replace(/_F$/, `_${view}`));
+  const viewKey = sourceViewKey(sourceKey, view);
+  const dirPath = path.join(sourceKeypointRoot, viewKey);
   const resolvedFile = fileName
     .replace(/^SEN_/, '')
     .replace(/^WORD_/, '')
-    .replace(sourceKey, sourceKey.replace(/_F$/, `_${view}`));
+    .replace(sourceKey, viewKey);
   const filePath = path.join(dirPath, resolvedFile);
 
   if (!(await pathExists(filePath))) {
     return null;
   }
 
-  return readJson(filePath);
+  return readJsonFile(filePath);
 }
 
 async function buildLabels() {
-  const manifest = await readJson(manifestPath);
+  const manifest = await readJsonFile(manifestPath);
   const sequences = (manifest.sequences ?? []).filter((sequence) => sequence.category === 'SEN');
   const rows = [];
   const sequencesSummary = {};
@@ -64,7 +54,7 @@ async function buildLabels() {
     let sequenceRowCount = 0;
 
     for (const fileName of sequence.files) {
-      const frameNumber = Number(fileName.match(/_(\d{12})_keypoints\.json$/)?.[1] ?? 0);
+      const frameNumber = frameNumberFromName(fileName);
       const viewFrames = {};
 
       for (const view of views) {
@@ -110,7 +100,7 @@ async function buildLabels() {
 async function main() {
   await ensureDirectory(outputDir);
   const labels = await buildLabels();
-  await fs.writeFile(outputPath, `${JSON.stringify(labels, null, 2)}\n`, 'utf8');
+  await writeJsonFile(outputPath, labels);
   console.log(`Wrote ${outputPath}`);
 }
 

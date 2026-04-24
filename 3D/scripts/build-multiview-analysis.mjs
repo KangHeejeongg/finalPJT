@@ -1,5 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import {
+  pathExists,
+  readJsonFile,
+  writeJsonFile,
+} from './lib/fs-json.mjs';
+import { frameNumberFromName } from './lib/frame-names.mjs';
+import { publicSequenceFramePath } from './lib/sequence-paths.mjs';
 
 const projectRoot = process.cwd();
 const manifestPath = path.join(projectRoot, 'public', 'data', 'sequence-manifest.json');
@@ -298,20 +305,6 @@ function range(values) {
   return Math.max(...values) - Math.min(...values);
 }
 
-async function pathExists(targetPath) {
-  try {
-    await fs.access(targetPath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-async function readJsonFile(filePath) {
-  const rawText = await fs.readFile(filePath, 'utf8');
-  return JSON.parse(rawText.replace(/^\uFEFF/, ''));
-}
-
 async function getViewFiles(sequence, viewKey) {
   if (viewKey === 'F') {
     return sequence.files;
@@ -334,7 +327,7 @@ async function readFrame(sequence, viewKey, fileName) {
   let filePath;
 
   if (viewKey === 'F') {
-    filePath = path.join(projectRoot, 'public', sequence.frameDir.replace('/data/sequences/', 'data/sequences/'), fileName);
+    filePath = publicSequenceFramePath(projectRoot, sequence, fileName);
   } else {
     const baseKey = sequence.key.replace(/_F$/, '');
     filePath = path.join(labelRoot, `${baseKey}_${viewKey}`, fileName);
@@ -395,7 +388,7 @@ async function analyzeSequence(sequence) {
 
     const leftMetrics = computeHandTorsoMetrics(referenceFrame, 'hand_left_keypoints_3d');
     const rightMetrics = computeHandTorsoMetrics(referenceFrame, 'hand_right_keypoints_3d');
-    const frameNumber = Number(filesByView.F[frameIndex].match(/_(\d{12})_keypoints\.json$/)?.[1] ?? frameIndex);
+    const frameNumber = frameNumberFromName(filesByView.F[frameIndex], frameIndex);
     const leftOverlapByView = {};
     const rightOverlapByView = {};
 
@@ -499,7 +492,7 @@ async function main() {
     analysis.sequences[sequence.id] = await analyzeSequence(sequence);
   }
 
-  await fs.writeFile(outputPath, JSON.stringify(analysis, null, 2), 'utf8');
+  await writeJsonFile(outputPath, analysis, { trailingNewline: false });
   console.log(`Wrote ${outputPath}`);
 }
 
