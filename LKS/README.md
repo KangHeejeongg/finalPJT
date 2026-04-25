@@ -1,237 +1,288 @@
 # LKS MVP Server
 
-`LKS`는 수어 양방향 서비스를 위한 Python 기반 서버 프로젝트입니다. 이번 1차 MVP에서는 `RunPod에서도 바로 띄울 수 있는 FastAPI 서버`를 목표로 구조를 정리했습니다.
+`LKS`는 수어 번역 MVP 서버와 관련 학습 코드를 한 저장소에 정리한 프로젝트입니다. 현재 기준 진입점은 [`app/main.py`](/C:/SSAFY/E104/S14P31E104/LKS/app/main.py)이고, 서버는 FastAPI, 연구/학습은 `poc/seq2seq`를 중심으로 구성했습니다.
 
-## 이번 정리의 목적
+## 목표
 
-- 기존 추론 코드를 최대한 재사용하면서 서버형 MVP로 묶기
-- `sign-to-speech`, `speech-to-sign`, `converter inference` 진입점을 한 앱으로 통합
-- 오래된 로컬 절대경로 기반 `word_db.json`을 현재 프로젝트 자산 경로로 복구
-- 요청별 산출물 mp4/mp3를 분리 저장하고 URL로 응답
-- RunPod/Jetson/local 실행을 고려한 프로파일 기반 앱 구조 추가
+- `RunPod`와 `Jetson`을 모두 염두에 둔 공용 FastAPI 구조 유지
+- `speech-to-sign`, `sign-to-speech`를 같은 서버에서 운영
+- `GKSL + 말뭉치(malmoongchi)` 기반 `seq2seq` 재학습 파이프라인 정리
+- `train/val/test leakage`가 없도록 데이터셋 분리 재설계
 
-## 저장소 구조
+## 프로젝트 구조
 
-### 루트 기준
-
-- `core/`
-  - 공통 모델 정의, 데이터 로더, 전처리, seq2seq 추론 코드
-- `runtime/`
-  - 기존 런타임 코드와 호환 레이어
-  - `runtime/api/main.py`는 이제 새 앱 엔트리포인트를 가리키는 래퍼입니다
 - `app/`
-  - 이번 MVP에서 추가한 새 애플리케이션 계층
-  - API, 서비스, 설정, 컨테이너를 분리했습니다
-- `data/`
-  - 모델 체크포인트, 캐시, word clip, 외부 원천 데이터
+  - FastAPI 앱, 라우터, 서비스, 런타임 설정
+- `core/`
+  - 공통 추론 코드와 설정
+  - `core/seq2seq/infer.py`는 서버와 연구 코드가 함께 쓰는 T5 추론기
+- `runtime/`
+  - 기존 호환 레이어와 모듈
+- `poc/seq2seq/`
+  - 데이터셋 빌더, 학습, 평가, 연구용 진입점
+- `data/derived/`
+  - 체크포인트, 캐시, word clips, seq2seq 산출물
 - `tests/`
   - 단위 테스트와 API smoke 테스트
-- `scripts/`
-  - 성능 smoke 테스트 스크립트
-- `deploy/`
+- `deploy/runpod/`
   - RunPod용 Dockerfile
 
-### `app/` 세부 구조
-
-- `app/main.py`
-  - FastAPI 앱 생성 진입점
-- `app/settings.py`
-  - `local`, `runpod`, `jetson` 프로파일과 실행 설정 로더
-- `app/container.py`
-  - 모델/자산/라벨 인덱스 로딩과 산출물 경로 관리를 담당
-- `app/services/`
-  - 실제 유스케이스 파이프라인 조립 계층
-  - `speech_to_sign.py`
-  - `sign_to_speech.py`
-- `app/api/`
-  - 라우터, 스키마, 의존성
-- `app/static/`
-  - 서버가 직접 서빙하는 mp3/mp4 산출물 디렉터리
-
-## 제공 엔드포인트
+## API 엔드포인트
 
 - `GET /health`
-  - 현재 프로파일, 모델 상태, artifact root 확인
 - `POST /speech-to-sign/text`
-  - 한국어 텍스트 -> gloss -> sign video
 - `POST /speech-to-sign/audio`
-  - 음성 파일 -> Whisper STT -> gloss -> sign video
 - `GET /sign-to-speech/samples`
-  - 캐시된 npy 샘플 목록
 - `POST /sign-to-speech/sample`
-  - 캐시된 샘플 npy -> gloss -> 한국어 -> TTS
 - `POST /sign-to-speech/npy`
-  - 업로드한 npy -> gloss -> 한국어 -> TTS
 - `POST /sign-to-speech/gloss`
-  - gloss 문자열 -> 한국어 -> TTS
 - `POST /sign-to-speech/video`
-  - 비디오 -> MediaPipe keypoints -> gloss -> 한국어 -> TTS
 - `POST /inference/record`
-  - converter가 주는 frame list -> gloss -> 한국어 -> TTS
 
-## 준비 사항
+Swagger:
 
-### 권장 Python
+- [Swagger UI](http://127.0.0.1:8000/docs)
+- [OpenAPI JSON](http://127.0.0.1:8000/openapi.json)
 
-- 권장: `Python 3.10`
-- 로컬에서 `3.12`도 일부 smoke 테스트는 가능하지만, `mediapipe`와 일부 ML 패키지는 3.10이 가장 안전합니다.
+## 준비
 
-### 필수 데이터
+권장 버전:
 
-다음 자산이 준비되어 있어야 주요 엔드포인트가 동작합니다.
+- `Python 3.10`
+- `conda`
+
+필수 데이터/자산:
 
 - `data/derived/checkpoints/best.pt`
-  - sign-to-speech CTC 모델
+  - sign-to-speech CTC 체크포인트
 - `data/derived/checkpoints/seq2seq/best/*`
-  - gloss <-> korean T5 모델
+  - 운영용 seq2seq 체크포인트
 - `data/derived/word_db.json`
-  - gloss -> clip path DB
 - `data/derived/word_clips/*.mp4`
-  - speech-to-sign용 실제 clip 자산
 - `data/derived/cache/*.npy`
-  - sign-to-speech sample endpoint용 캐시 샘플
+- `data/external/GKSL-dataset`
+- `data/external/malmoongchi/*.zip`
 
-## 빠른 실행
-
-### 1. 가상환경 생성
+## conda 환경 생성
 
 ```powershell
 cd C:\SSAFY\E104\S14P31E104\LKS
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
+conda create -n sonpyeonji-ai python=3.10 -y
+conda activate sonpyeonji-ai
 python -m pip install --upgrade pip
 ```
 
-### 2. 의존성 설치
+의존성 설치:
 
 ```powershell
+conda activate sonpyeonji-ai
 pip install -r requirements-mvp.txt
+pip install -r requirements-research.txt
 ```
 
-### 3. 비디오 입력까지 쓰려면 추가 확인
-
-`/sign-to-speech/video`는 OpenCV + MediaPipe가 필요합니다. Python 3.10 환경을 권장합니다.
+영상 입력까지 테스트할 때만 추가:
 
 ```powershell
+conda activate sonpyeonji-ai
 pip install opencv-python mediapipe==0.10.9
 ```
 
-### 4. 서버 실행
+## 서버 실행
 
-신규 엔트리포인트:
+기본 진입점:
 
 ```powershell
+conda activate sonpyeonji-ai
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-기존 엔트리포인트 호환:
+기존 호환 진입점:
 
 ```powershell
+conda activate sonpyeonji-ai
 uvicorn runtime.api.main:app --host 0.0.0.0 --port 8000
 ```
 
-## 실행 프로파일
-
-기본값은 `local`입니다.
+프로파일 예시:
 
 ```powershell
+conda activate sonpyeonji-ai
 $env:LKS_PROFILE="runpod"
 $env:LKS_PRELOAD_MODELS="1"
 uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-지원 프로파일:
+주요 환경 변수:
 
-- `local`
-  - lazy load 중심, 로컬 개발용
-- `runpod`
-  - 모델 preload 기본 활성화
-- `jetson`
-  - 온디바이스 실행을 고려한 lazy load 기본값
-
-추가 환경 변수:
-
-- `LKS_PROFILE`
-- `LKS_PRELOAD_MODELS`
-- `LKS_ENABLE_TTS`
-- `LKS_ENABLE_STT`
+- `LKS_PROFILE=local|runpod|jetson`
+- `LKS_PRELOAD_MODELS=0|1`
+- `LKS_ENABLE_TTS=0|1`
+- `LKS_ENABLE_STT=0|1`
 - `LKS_HOST`
 - `LKS_PORT`
 
-## 테스트
+## 바로 해볼 테스트
 
-### 단위 테스트
+1. 서버 실행
+2. [Swagger UI](http://127.0.0.1:8000/docs) 접속
+3. `GET /health` 실행
+4. `POST /speech-to-sign/text`에 예시 문장 입력
+5. `POST /sign-to-speech/sample` 실행
+
+## seq2seq 데이터 재설계
+
+핵심 원칙:
+
+- example 단위 random split 금지
+- `normalized Korean`과 `normalized gloss`를 노드로 보고 연결 컴포넌트 단위로 split
+- 같은 한국어 문장, 같은 gloss 문장, 같은 pair는 반드시 같은 split에만 존재
+- 말뭉치 원본 gloss는 정규화 후 서비스 vocabulary(`word_db`) 기준으로 필터링 가능
+
+산출물:
+
+- [`data/derived/seq2seq/dataset.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/seq2seq/dataset.json)
+- [`data/derived/seq2seq/dataset_report.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/seq2seq/dataset_report.json)
+
+생성 명령:
 
 ```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.data_builder --stats
+```
+
+옵션 예시:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.data_builder --limit-malmoongchi-files 200 --stats
+python -m poc.seq2seq.data_builder --gksl-only --stats
+python -m poc.seq2seq.data_builder --malmoongchi-only --stats
+python -m poc.seq2seq.data_builder --no-filter-word-db --stats
+```
+
+현재 구현 기준 누수 검사:
+
+- `component_overlap == 0`
+- `korean_overlap == 0`
+- `gloss_overlap == 0`
+- `pair_overlap == 0`
+
+## seq2seq 학습
+
+운영용 전체 학습:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.train --epochs 10 --batch-size 16
+```
+
+짧은 smoke 학습:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.train `
+  --epochs 1 `
+  --batch-size 4 `
+  --max-train-samples 64 `
+  --max-val-samples 32 `
+  --output-dir data/derived/checkpoints/seq2seq_smoke
+```
+
+재개:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.train --resume
+```
+
+## seq2seq 평가
+
+운영 모델 평가:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.evaluate --split val
+python -m poc.seq2seq.evaluate --split test
+```
+
+smoke 모델 평가:
+
+```powershell
+conda activate sonpyeonji-ai
+python -m poc.seq2seq.evaluate `
+  --split val `
+  --limit 8 `
+  --model-dir data/derived/checkpoints/seq2seq_smoke/best `
+  --export-dir data/derived/checkpoints/seq2seq_smoke/eval
+```
+
+평가 지표:
+
+- `g2k`: BLEU, ROUGE-L, Exact Match
+- `k2g`: Precision, Recall, F1, Exact Match, Vocab Coverage
+
+## 테스트
+
+단위 테스트:
+
+```powershell
+conda activate sonpyeonji-ai
 pytest tests/unit -q
 ```
 
-포함된 단위 테스트:
-
-- 프로파일/정적 디렉터리 설정 로딩 확인
-- `word_db.json` 경로 복구 후 실제 clip 파일 확인
-
-### API smoke 테스트
+API smoke 테스트:
 
 ```powershell
+conda activate sonpyeonji-ai
 pytest tests/integration -q
 ```
 
-설명:
-
-- 모델을 직접 돌리지 않고 API 계약과 앱 기동을 확인합니다
-- 서비스 메서드는 monkeypatch로 대체하여 엔드포인트 응답 구조를 검증합니다
-
-## 성능 smoke 테스트
-
-실제 앱을 in-process로 띄우고 대표 엔드포인트를 여러 번 호출합니다.
+전체 기본 검증:
 
 ```powershell
+conda activate sonpyeonji-ai
+pytest tests/unit tests/integration -q
+python -m py_compile poc/seq2seq/data_builder.py poc/seq2seq/train.py poc/seq2seq/evaluate.py core/seq2seq/infer.py
+```
+
+성능 smoke:
+
+```powershell
+conda activate sonpyeonji-ai
 python scripts/perf_smoke.py --runs 3
 ```
 
-대상:
-
-- `GET /health`
-- `POST /speech-to-sign/text`
-- `POST /sign-to-speech/sample`
-
-주의:
-
-- 이 스크립트는 실제 모델과 자산을 사용합니다
-- TTS, T5, ffmpeg, clip 자산 상태에 따라 시간이 달라집니다
-- `/sign-to-speech/video`는 별도 의존성 때문에 기본 smoke 대상에서 제외했습니다
-
 ## RunPod 배포
 
-### Docker 이미지 빌드
+이미지 빌드:
 
 ```powershell
 cd C:\SSAFY\E104\S14P31E104\LKS
 docker build -f deploy/runpod/Dockerfile -t lks-mvp:latest .
 ```
 
-`.dockerignore`는 대용량 `data/external/`과 실험 디렉터리를 제외하도록 설정했습니다.
-
-### 컨테이너 실행 예시
+실행 예시:
 
 ```powershell
 docker run --rm -p 8000:8000 -e LKS_PROFILE=runpod lks-mvp:latest
 ```
 
-## 구현상 변경 포인트
+## 이번 재설계에서 바뀐 점
 
-- `runtime/api/main.py`
-  - 새 `app.main:app`을 가리키는 호환 래퍼로 변경
-- `runtime/speech_to_sign/gloss_to_video.py`
-  - 오래된 절대경로를 현재 `data/derived/word_clips` 기준으로 자동 복구
-  - gloss별 clip 해결 계획 수집 함수 추가
-- `runtime/sign_to_speech/infer.py`
-  - 예전 호출 코드 호환을 위해 `ctc_decode` alias 추가
+- `poc/seq2seq/data_builder.py`
+  - GKSL + 말뭉치를 합쳐 leakage-free split으로 dataset 생성
+- `poc/seq2seq/train.py`
+  - 새 dataset 포맷과 `--output-dir` 지원
+- `poc/seq2seq/evaluate.py`
+  - `val/test`, `--model-dir`, `--limit` 지원
+- `core/seq2seq/infer.py`
+  - 학습용 prefix와 동일한 prefix로 추론 통일
+- `tests/unit/test_seq2seq_builder.py`
+  - split overlap 방지 로직 테스트 추가
 
-## 현재 MVP의 한계
+## 현재 확인된 한계
 
-- `/speech-to-sign/audio`는 Whisper 모델 다운로드/의존성에 영향을 받습니다
-- `/sign-to-speech/video`는 MediaPipe 설치 가능 환경이 필요합니다
-- TTS는 네트워크 기반 `gTTS` 또는 로컬 `pyttsx3` fallback 특성상 환경 차이가 큽니다
-- RunPod 운영 단계에서는 장기적으로 object storage 업로드와 비동기 작업 큐를 붙이는 것이 더 안전합니다
+- 전체 seq2seq 품질은 아직 본격 학습 전이라 바로 높지 않습니다.
+- 짧은 1 epoch smoke 학습은 파이프라인 확인용이지 품질 검증용이 아닙니다.
+- `speech-to-sign/audio`는 Whisper 자산과 네트워크/디스크 상태 영향을 받습니다.
+- `sign-to-speech/video`는 MediaPipe 환경이 별도로 준비돼야 합니다.

@@ -1,59 +1,60 @@
 """
-pko-t5-small fine-tuning (글로스 ↔ 한국어 양방향)
+Train the gloss <-> Korean seq2seq model on the leakage-free dataset.
 
-모델: paust/pko-t5-small (60M params, 한국어 특화 T5)
-방식: Seq2SeqTrainer (HuggingFace)
-데이터: GKSL3k + GKSL13k (양방향, task prefix)
-
-실행:
-    python -m seq2seq.train
-    python -m seq2seq.train --epochs 20 --batch_size 32
+Examples:
+    python -m poc.seq2seq.train
+    python -m poc.seq2seq.train --epochs 10 --batch-size 16
+    python -m poc.seq2seq.train --max-train-samples 512 --max-val-samples 128
 """
+
+from __future__ import annotations
+
+import argparse
 import json
 from pathlib import Path
-from typing import List, Dict
+from typing import Dict, List
 
 import torch
 from torch.utils.data import Dataset as TorchDataset
 from transformers import (
     AutoTokenizer,
-    T5ForConditionalGeneration,
-    Seq2SeqTrainer,
-    Seq2SeqTrainingArguments,
     DataCollatorForSeq2Seq,
     EarlyStoppingCallback,
+    Seq2SeqTrainer,
+    Seq2SeqTrainingArguments,
+    T5ForConditionalGeneration,
 )
+
 import evaluate as hf_evaluate
 
-import sys
-sys.path.insert(0, str(Path(__file__).parent.parent))
-from config import SEQ2SEQ_DATA_PATH, SEQ2SEQ_MODEL_DIR
+from core.config import SEQ2SEQ_DATA_PATH, SEQ2SEQ_MODEL_DIR
+from poc.seq2seq.data_builder import build_dataset
 
-MODEL_NAME   = "paust/pko-t5-small"
-MAX_IN_LEN   = 128
-MAX_OUT_LEN  = 128
+MODEL_NAME = "paust/pko-t5-small"
+MAX_IN_LEN = 128
+MAX_OUT_LEN = 128
 
 
-class GKSLDataset(TorchDataset):
-    def __init__(self, pairs: List[Dict], tokenizer, max_in: int, max_out: int):
-        self.pairs     = pairs
+class PairDataset(TorchDataset):
+    def __init__(self, pairs: List[Dict[str, object]], tokenizer, max_in: int, max_out: int):
+        self.pairs = pairs
         self.tokenizer = tokenizer
-        self.max_in    = max_in
-        self.max_out   = max_out
+        self.max_in = max_in
+        self.max_out = max_out
 
-    def __len__(self):
+    def __len__(self) -> int:
         return len(self.pairs)
 
-    def __getitem__(self, idx):
-        item   = self.pairs[idx]
+    def __getitem__(self, idx: int) -> Dict[str, List[int]]:
+        item = self.pairs[idx]
         model_inputs = self.tokenizer(
-            item["input"],
+            str(item["input"]),
             max_length=self.max_in,
             truncation=True,
             padding=False,
         )
         labels = self.tokenizer(
-            text_target=item["target"],
+            text_target=str(item["target"]),
             max_length=self.max_out,
             truncation=True,
             padding=False,
@@ -62,92 +63,86 @@ class GKSLDataset(TorchDataset):
         return model_inputs
 
 
+def load_split_examples(data_path: Path = SEQ2SEQ_DATA_PATH) -> Dict[str, List[Dict[str, object]]]:
+    if not data_path.exists():
+        print("[train] dataset missing, rebuilding first")
+        build_dataset()
+    with open(data_path, encoding="utf-8") as handle:
+        data = json.load(handle)
+    return {
+        "train": list(data.get("train", [])),
+        "val": list(data.get("val", [])),
+        "test": list(data.get("test", [])),
+    }
+
+
 def compute_metrics_fn(tokenizer, bleu_metric):
     def compute_metrics(eval_pred):
-        preds, labels = eval_pred
-        if isinstance(preds, tuple):
-            preds = preds[0]
-
-        preds  = torch.tensor(preds).clamp(min=0)
-        labels = [[l for l in label if l != -100] for label in labels]
-
-        decoded_preds  = tokenizer.batch_decode(preds,  skip_special_tokens=True)
-        decoded_labels = tokenizer.batch_decode(labels, skip_special_tokens=True)
-
-        # 공백 정리
-        decoded_preds  = [p.strip() for p in decoded_preds]
-        decoded_labels = [l.strip() for l in decoded_labels]
-
-        result = bleu_metric.compute(
-            predictions=decoded_preds,
-            references=[[l] for l in decoded_labels],
+        predictions, labels = eval_pred
+        if isinstance(predictions, tuple):
+            predictions = predictions[0]
+        predictions = torch.tensor(predictions).clamp(min=0)
+        labels = [[token for token in row if token != -100] for row in labels]
+        decoded_predictions = [item.strip() for item in tokenizer.batch_decode(predictions, skip_special_tokens=True)]
+        decoded_labels = [item.strip() for item in tokenizer.batch_decode(labels, skip_special_tokens=True)]
+        bleu = bleu_metric.compute(
+            predictions=decoded_predictions,
+            references=[[label] for label in decoded_labels],
         )
-        return {"bleu": round(result["score"], 2)}
+        exact_match = (
+            sum(int(pred == label) for pred, label in zip(decoded_predictions, decoded_labels)) / max(len(decoded_predictions), 1) * 100.0
+        )
+        return {
+            "bleu": round(float(bleu["score"]), 2),
+            "exact_match": round(exact_match, 2),
+        }
 
     return compute_metrics
 
 
 def _find_last_checkpoint(output_dir: Path) -> str | None:
-    """output_dir 안에서 가장 최근 checkpoint-N 폴더 반환"""
-    ckpts = sorted(
-        [d for d in output_dir.iterdir() if d.is_dir() and d.name.startswith("checkpoint-")],
-        key=lambda d: int(d.name.split("-")[-1]),
+    if not output_dir.exists():
+        return None
+    checkpoints = sorted(
+        [path for path in output_dir.iterdir() if path.is_dir() and path.name.startswith("checkpoint-")],
+        key=lambda path: int(path.name.split("-")[-1]),
     )
-    return str(ckpts[-1]) if ckpts else None
+    return str(checkpoints[-1]) if checkpoints else None
 
 
 def train(
-    epochs:     int   = 15,
-    batch_size: int   = 16,
-    lr:         float = 5e-5,
+    epochs: int = 10,
+    batch_size: int = 16,
+    lr: float = 5e-5,
     warmup_steps: int = 200,
-    patience:   int   = 5,
-    resume:     bool  = False,
-):
-    # ── 데이터 로드 ──────────────────────────────────────────────────────────
-    if not SEQ2SEQ_DATA_PATH.exists():
-        print("[train] 학습 데이터 없음 → data_builder 실행")
-        from seq2seq.data_builder import build
-        train_pairs, val_pairs = build()
-    else:
-        with open(SEQ2SEQ_DATA_PATH, encoding="utf-8") as f:
-            data = json.load(f)
-        train_pairs = data["train"]
-        val_pairs   = data["val"]
+    patience: int = 5,
+    resume: bool = False,
+    max_train_samples: int | None = None,
+    max_val_samples: int | None = None,
+    data_path: Path = SEQ2SEQ_DATA_PATH,
+    output_dir: Path = SEQ2SEQ_MODEL_DIR,
+) -> None:
+    splits = load_split_examples(data_path=data_path)
+    train_pairs = splits["train"][:max_train_samples] if max_train_samples else splits["train"]
+    val_pairs = splits["val"][:max_val_samples] if max_val_samples else splits["val"]
 
-    print(f"[train] train={len(train_pairs)}  val={len(val_pairs)}")
+    print(f"[train] train={len(train_pairs)} val={len(val_pairs)} test={len(splits['test'])}")
 
-    # ── resume: 마지막 체크포인트 탐지 ──────────────────────────────────────
-    SEQ2SEQ_MODEL_DIR.mkdir(parents=True, exist_ok=True)
-    resume_from = None
-    if resume:
-        resume_from = _find_last_checkpoint(SEQ2SEQ_MODEL_DIR)
-        if resume_from:
-            print(f"[train] resume: {resume_from}")
-        else:
-            print("[train] 체크포인트 없음 → 처음부터 학습")
-
-    # ── 모델 / 토크나이저 ─────────────────────────────────────────────────────
+    output_dir.mkdir(parents=True, exist_ok=True)
+    resume_from = _find_last_checkpoint(output_dir) if resume else None
     load_from = resume_from or MODEL_NAME
-    print(f"[train] 모델 로드: {load_from}")
+    print(f"[train] model load: {load_from}")
+
     tokenizer = AutoTokenizer.from_pretrained(load_from)
-    model     = T5ForConditionalGeneration.from_pretrained(load_from)
+    model = T5ForConditionalGeneration.from_pretrained(load_from)
 
-    # ── Dataset ───────────────────────────────────────────────────────────────
-    train_ds = GKSLDataset(train_pairs, tokenizer, MAX_IN_LEN, MAX_OUT_LEN)
-    val_ds   = GKSLDataset(val_pairs,   tokenizer, MAX_IN_LEN, MAX_OUT_LEN)
-
-    collator = DataCollatorForSeq2Seq(
-        tokenizer, model=model, padding=True, label_pad_token_id=-100
-    )
-
-    # ── BLEU metric ───────────────────────────────────────────────────────────
+    train_dataset = PairDataset(train_pairs, tokenizer, MAX_IN_LEN, MAX_OUT_LEN)
+    val_dataset = PairDataset(val_pairs, tokenizer, MAX_IN_LEN, MAX_OUT_LEN)
+    collator = DataCollatorForSeq2Seq(tokenizer, model=model, padding=True, label_pad_token_id=-100)
     bleu_metric = hf_evaluate.load("sacrebleu")
 
-    # ── TrainingArguments ─────────────────────────────────────────────────────
-    SEQ2SEQ_MODEL_DIR.mkdir(parents=True, exist_ok=True)
     args = Seq2SeqTrainingArguments(
-        output_dir=str(SEQ2SEQ_MODEL_DIR),
+        output_dir=str(output_dir),
         num_train_epochs=epochs,
         per_device_train_batch_size=batch_size,
         per_device_eval_batch_size=batch_size,
@@ -170,39 +165,49 @@ def train(
     trainer = Seq2SeqTrainer(
         model=model,
         args=args,
-        train_dataset=train_ds,
-        eval_dataset=val_ds,
+        train_dataset=train_dataset,
+        eval_dataset=val_dataset,
         tokenizer=tokenizer,
         data_collator=collator,
         compute_metrics=compute_metrics_fn(tokenizer, bleu_metric),
         callbacks=[EarlyStoppingCallback(early_stopping_patience=patience)],
     )
 
-    print("[train] 학습 시작...")
+    print("[train] start")
     trainer.train(resume_from_checkpoint=resume_from)
 
-    # best model 저장
-    best_dir = SEQ2SEQ_MODEL_DIR / "best"
+    best_dir = output_dir / "best"
     trainer.save_model(str(best_dir))
     tokenizer.save_pretrained(str(best_dir))
-    print(f"[train] 저장 완료: {best_dir}")
+    print(f"[train] saved best model: {best_dir}")
 
 
-if __name__ == "__main__":
-    import argparse
+def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--epochs",     type=int,   default=100)
-    parser.add_argument("--batch_size", type=int,   default=128)
-    parser.add_argument("--lr",         type=float, default=5e-5)
-    parser.add_argument("--patience",   type=int,   default=5,
-                        help="EarlyStopping patience (기본 5)")
-    parser.add_argument("--resume",     action="store_true",
-                        help="마지막 체크포인트에서 이어서 학습")
+    parser.add_argument("--epochs", type=int, default=10)
+    parser.add_argument("--batch-size", type=int, default=16)
+    parser.add_argument("--lr", type=float, default=5e-5)
+    parser.add_argument("--warmup-steps", type=int, default=200)
+    parser.add_argument("--patience", type=int, default=5)
+    parser.add_argument("--resume", action="store_true")
+    parser.add_argument("--max-train-samples", type=int, default=None)
+    parser.add_argument("--max-val-samples", type=int, default=None)
+    parser.add_argument("--data-path", type=Path, default=SEQ2SEQ_DATA_PATH)
+    parser.add_argument("--output-dir", type=Path, default=SEQ2SEQ_MODEL_DIR)
     args = parser.parse_args()
     train(
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
+        warmup_steps=args.warmup_steps,
         patience=args.patience,
         resume=args.resume,
+        max_train_samples=args.max_train_samples,
+        max_val_samples=args.max_val_samples,
+        data_path=args.data_path,
+        output_dir=args.output_dir,
     )
+
+
+if __name__ == "__main__":
+    main()

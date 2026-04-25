@@ -58,6 +58,7 @@ VAL_CSV   = AVAILABLE_VAL_CSV if AVAILABLE_VAL_CSV.exists() else OFFICIAL_VAL_CS
 # ── GKSL 데이터셋 (seq2seq fine-tuning용) ────────────────────────────────
 # 레포 내부 외부데이터 경로: LKS/data/external/GKSL-dataset
 GKSL_DIR = EXTERNAL_DATA_DIR / "GKSL-dataset"
+MALMOONGCHI_DIR = EXTERNAL_DATA_DIR / "malmoongchi"
 
 # ── 출력 경로 ─────────────────────────────────────────────────────────────
 WORD_CLIPS_DIR      = DERIVED_DATA_DIR / "word_clips"
@@ -65,7 +66,9 @@ CACHE_DIR           = DERIVED_DATA_DIR / "cache"
 CHECKPOINTS_DIR     = DERIVED_DATA_DIR / "checkpoints"
 VOCAB_PATH          = DERIVED_DATA_DIR / "vocab.json"
 WORD_DB_PATH        = DERIVED_DATA_DIR / "word_db.json"
-SEQ2SEQ_DATA_PATH   = DERIVED_DATA_DIR / "seq2seq" / "gksl_pairs.json"
+SEQ2SEQ_DATA_DIR    = DERIVED_DATA_DIR / "seq2seq"
+SEQ2SEQ_DATA_PATH   = SEQ2SEQ_DATA_DIR / "dataset.json"
+SEQ2SEQ_REPORT_PATH = SEQ2SEQ_DATA_DIR / "dataset_report.json"
 SEQ2SEQ_MODEL_DIR   = CHECKPOINTS_DIR / "seq2seq"
 OUTPUTS_DIR         = DERIVED_DATA_DIR / "outputs"
 SEGMENT_MANIFEST_DIR = DERIVED_DATA_DIR / "segment_manifests"
