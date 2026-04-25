@@ -24,7 +24,7 @@ import torch
 
 from core.config import CHECKPOINTS_DIR
 from core.sign_to_speech.dataset import Vocabulary
-from core.sign_to_speech.model import build_sign_model
+from core.sign_to_speech.model import build_sign_model, ctc_greedy_decode
 from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
 from runtime.sign_to_speech.tts import speak
 from core.data_utils.keypoint_loader import parse_frame, normalize_sequence
@@ -65,16 +65,6 @@ def load_model(ckpt_path: Optional[Path] = None):
     return model, vocab
 
 
-def ctc_decode(log_probs: torch.Tensor, vocab: Vocabulary) -> str:
-    preds = log_probs.argmax(dim=-1).squeeze(1)  # (T,)
-    tokens, prev = [], None
-    for i in preds.tolist():
-        if i != prev and i != 0:
-            tokens.append(vocab.tokens[i])
-        prev = i
-    return " ".join(tokens)
-
-
 @torch.no_grad()
 def infer(
     keypoints:    np.ndarray,
@@ -96,7 +86,7 @@ def infer(
     lengths = torch.tensor([x.shape[1]], dtype=torch.long, device=device)
     log_probs, _ = model(x, lengths=lengths)
 
-    gloss_str = ctc_decode(log_probs, vocab)
+    gloss_str = ctc_greedy_decode(log_probs, vocab)[0]
     print(f"[infer] Gloss: {gloss_str}")
 
     korean = gloss_to_korean(gloss_str)

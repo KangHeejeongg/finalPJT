@@ -21,8 +21,8 @@ from torch.utils.data import DataLoader
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import CACHE_DIR, CHECKPOINTS_DIR
 from sign_to_speech.dataset import Vocabulary
-from sign_to_speech.model import build_sign_model
-from sign_to_speech.train import CachedSignDataset, ctc_greedy_decode, wer
+from sign_to_speech.model import build_sign_model, ctc_beam_decode, ctc_greedy_decode
+from sign_to_speech.train import CachedSignDataset, wer
 
 
 def load_model(ckpt_path: Optional[Path] = None):
@@ -90,6 +90,7 @@ def run_full_eval(
     split: str = "val",
     batch_size: int = 32,
     device: torch.device = torch.device("cpu"),
+    decode_mode: str = "greedy",
 ) -> Tuple[float, float, float, float, List[Dict[str, object]]]:
     ds = CachedSignDataset(split, vocab)
     loader = DataLoader(
@@ -112,7 +113,7 @@ def run_full_eval(
         kp_lens = kp_lens.to(device)
 
         log_probs, _ = model(kp, lengths=kp_lens)
-        preds = ctc_greedy_decode(log_probs, vocab)
+        preds = ctc_beam_decode(log_probs, vocab) if decode_mode == "beam" else ctc_greedy_decode(log_probs, vocab)
         pred_strs.extend(preds)
 
         batch_targets: List[str] = []
@@ -224,6 +225,7 @@ def evaluate(
     pipeline: bool = False,
     seed: int = 42,
     export_csv: Optional[Path] = None,
+    decode_mode: str = "greedy",
 ):
     if not CACHE_DIR.exists() or not any(CACHE_DIR.glob("*.npy")):
         print("[evaluate] cache not found. Run `python -m sign_to_speech.precache` first.")
@@ -240,7 +242,7 @@ def evaluate(
 
     print(f"\n[full {split.upper()} evaluation]")
     wer_score, prec, rec, f1, rows = run_full_eval(
-        model, vocab, split=split, batch_size=batch_size, device=device
+        model, vocab, split=split, batch_size=batch_size, device=device, decode_mode=decode_mode
     )
     write_eval_csv(rows, export_csv)
 
@@ -265,6 +267,7 @@ if __name__ == "__main__":
     parser.add_argument("--pipeline", action="store_true", help="run gloss-to-korean on samples")
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--export_csv", type=Path, default=None, help="csv output path")
+    parser.add_argument("--decode", choices=["beam", "greedy"], default="greedy")
     args = parser.parse_args()
 
     evaluate(
@@ -275,4 +278,5 @@ if __name__ == "__main__":
         pipeline=args.pipeline,
         seed=args.seed,
         export_csv=args.export_csv,
+        decode_mode=args.decode,
     )
