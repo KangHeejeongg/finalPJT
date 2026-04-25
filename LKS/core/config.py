@@ -77,13 +77,13 @@ KEYPOINT_DIM = 134  # pose 25pt×2 + hand_L 21pt×2 + hand_R 21pt×2
 FPS          = 30
 
 # ── 모델 ──────────────────────────────────────────────────────────────────
-SIGN_MODEL_DIM        = 192
-SIGN_MODEL_LAYERS     = 4
+SIGN_MODEL_DIM        = 128
+SIGN_MODEL_LAYERS     = 2
 SIGN_MODEL_HEADS      = 4
-SIGN_MODEL_FF_MULT    = 4
-SIGN_CONV_KERNEL      = 15
+SIGN_MODEL_FF_MULT    = 2
+SIGN_CONV_KERNEL      = 9
 DROPOUT               = 0.2
-TOKEN_AUX_LOSS_WEIGHT = 0.3
+TOKEN_AUX_LOSS_WEIGHT = 0.2
 MAX_SEGMENT_FRAMES    = 96
 
 # ── 학습 ──────────────────────────────────────────────────────────────────

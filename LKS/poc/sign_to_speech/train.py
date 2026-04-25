@@ -31,7 +31,7 @@ from config import (
     SEGMENT_MANIFEST_DIR,
 )
 from sign_to_speech.dataset import get_or_build_vocab
-from sign_to_speech.model import build_sign_model
+from sign_to_speech.model import build_sign_model, ctc_beam_decode, ctc_greedy_decode
 
 
 class CachedSignDataset(Dataset):
@@ -152,19 +152,6 @@ class CachedSignDataset(Dataset):
         )
 
 
-def ctc_greedy_decode(log_probs: torch.Tensor, vocab) -> list[str]:
-    preds = log_probs.argmax(dim=-1).permute(1, 0)
-    results = []
-    for seq in preds:
-        tokens, prev = [], None
-        for idx in seq.tolist():
-            if idx != prev and idx != 0:
-                tokens.append(vocab.tokens[idx])
-            prev = idx
-        results.append(" ".join(tokens))
-    return results
-
-
 def wer(pred_seqs: list[str], tgt_seqs: list[str]) -> float:
     total_err = total_words = 0
     for pred, tgt in zip(pred_seqs, tgt_seqs):
@@ -180,7 +167,7 @@ def wer(pred_seqs: list[str], tgt_seqs: list[str]) -> float:
     return total_err / max(total_words, 1)
 
 
-def save_checkpoint(path: Path, epoch, model, optimizer, scheduler, val_loss, val_wer, best_val_loss, vocab):
+def save_checkpoint(path: Path, epoch, model, optimizer, scheduler, val_loss, val_wer, best_val_loss, best_val_wer, vocab):
     torch.save(
         {
             "epoch": epoch,
@@ -190,6 +177,7 @@ def save_checkpoint(path: Path, epoch, model, optimizer, scheduler, val_loss, va
             "val_loss": val_loss,
             "val_wer": val_wer,
             "best_val_loss": best_val_loss,
+            "best_val_wer": best_val_wer,
             "vocab": vocab.tokens,
             "model_type": type(model).__name__,
         },
@@ -205,7 +193,7 @@ def find_last_checkpoint() -> Path | None:
     return ckpts[-1] if ckpts else None
 
 
-def _compute_losses(model, criterion_ctc, criterion_token, batch, vocab, device):
+def _compute_losses(model, criterion_ctc, criterion_token, batch, vocab, device, decode_mode: str = "greedy"):
     _, kp, kp_lens, labels, label_lens, segments, segment_targets = batch
     kp = kp.to(device)
     kp_lens = kp_lens.to(device)
@@ -226,7 +214,7 @@ def _compute_losses(model, criterion_ctc, criterion_token, batch, vocab, device)
 
     total_loss = ctc_loss + TOKEN_AUX_LOSS_WEIGHT * token_loss
 
-    preds = ctc_greedy_decode(log_probs, vocab)
+    preds = ctc_beam_decode(log_probs, vocab) if decode_mode == "beam" else ctc_greedy_decode(log_probs, vocab)
     tgt_strs = []
     offset = 0
     for ll in label_lens.tolist():
@@ -245,7 +233,7 @@ def run_epoch_train(model, loader, criterion_ctc, criterion_token, optimizer, de
 
     for i, batch in enumerate(loader):
         total, ctc, token, token_acc, _, _ = _compute_losses(
-            model, criterion_ctc, criterion_token, batch, vocab, device
+            model, criterion_ctc, criterion_token, batch, vocab, device, decode_mode="greedy"
         )
 
         optimizer.zero_grad()
@@ -279,7 +267,7 @@ def run_epoch_val(model, loader, criterion_ctc, criterion_token, vocab, device):
     with torch.no_grad():
         for i, batch in enumerate(loader):
             total, ctc, token, token_acc, preds, targets = _compute_losses(
-                model, criterion_ctc, criterion_token, batch, vocab, device
+                model, criterion_ctc, criterion_token, batch, vocab, device, decode_mode="greedy"
             )
             total_loss += total.item()
             total_ctc += ctc.item()
@@ -336,6 +324,7 @@ def train(args):
 
     CHECKPOINTS_DIR.mkdir(parents=True, exist_ok=True)
     best_val_loss = float("inf")
+    best_val_wer = float("inf")
     start_epoch = 1
     early_stop_count = 0
 
@@ -349,7 +338,8 @@ def train(args):
             scheduler.load_state_dict(ckpt["scheduler"])
             start_epoch = ckpt["epoch"] + 1
             best_val_loss = ckpt.get("best_val_loss", float("inf"))
-            print(f"  resume from epoch {ckpt['epoch']} best={best_val_loss:.4f}")
+            best_val_wer = ckpt.get("best_val_wer", ckpt.get("val_wer", float("inf")))
+            print(f"  resume from epoch {ckpt['epoch']} best_loss={best_val_loss:.4f} best_wer={best_val_wer:.4f}")
         else:
             print("[resume] no checkpoint found, training from scratch")
 
@@ -374,8 +364,10 @@ def train(args):
             f"WER={val_wer:.3f}  lr={lr_now:.2e}  {elapsed:.0f}s"
         )
 
-        if val_loss < best_val_loss:
+        improved = val_wer < best_val_wer
+        if improved:
             best_val_loss = val_loss
+            best_val_wer = val_wer
             early_stop_count = 0
             save_checkpoint(
                 CHECKPOINTS_DIR / "best.pt",
@@ -386,12 +378,13 @@ def train(args):
                 val_loss,
                 val_wer,
                 best_val_loss,
+                best_val_wer,
                 vocab,
             )
-            print(f"  [BEST] updated best checkpoint: val_loss={val_loss:.4f}")
+            print(f"  [BEST] updated best checkpoint: val_wer={val_wer:.4f} val_loss={val_loss:.4f}")
         else:
             early_stop_count += 1
-            print(f"  [EARLY] no improvement ({early_stop_count}/{args.patience})")
+            print(f"  [EARLY] no WER improvement ({early_stop_count}/{args.patience})")
 
         if epoch % 5 == 0:
             ckpt_name = CHECKPOINTS_DIR / f"epoch_{epoch:03d}.pt"
@@ -404,6 +397,7 @@ def train(args):
                 val_loss,
                 val_wer,
                 best_val_loss,
+                best_val_wer,
                 vocab,
             )
             print(f"  [CKPT] saved {ckpt_name.name}")

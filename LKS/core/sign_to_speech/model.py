@@ -8,6 +8,7 @@ Design goals:
 """
 from typing import Optional, Tuple
 
+import numpy as np
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -21,6 +22,121 @@ from core.config import (
     SIGN_MODEL_HEADS,
     SIGN_MODEL_LAYERS,
 )
+
+
+def _logsumexp(a: float, b: float) -> float:
+    if a == float("-inf"):
+        return b
+    if b == float("-inf"):
+        return a
+    m = max(a, b)
+    return m + float(np.log(np.exp(a - m) + np.exp(b - m)))
+
+
+def _collapse_repeated_ngrams(tokens: list[str], max_n: int = 4) -> list[str]:
+    """
+    Collapse immediately repeated n-grams such as:
+      A B C A B C -> A B C
+      X Y X Y     -> X Y
+    This is a lightweight post-process for runaway CTC repetitions.
+    """
+    if len(tokens) < 2:
+        return tokens
+
+    changed = True
+    output = tokens[:]
+    while changed:
+        changed = False
+        i = 0
+        collapsed: list[str] = []
+        while i < len(output):
+            reduced = False
+            max_chunk = min(max_n, (len(output) - i) // 2)
+            for n in range(max_chunk, 0, -1):
+                left = output[i : i + n]
+                right = output[i + n : i + 2 * n]
+                if left == right:
+                    collapsed.extend(left)
+                    i += 2 * n
+                    while i + n <= len(output) and output[i - n : i] == output[i : i + n]:
+                        i += n
+                    changed = True
+                    reduced = True
+                    break
+            if not reduced:
+                collapsed.append(output[i])
+                i += 1
+        output = collapsed
+    return output
+
+
+def ctc_greedy_decode(log_probs: torch.Tensor, vocab) -> list[str]:
+    preds = log_probs.argmax(dim=-1).permute(1, 0)
+    results = []
+    for seq in preds:
+        tokens, prev = [], None
+        for idx in seq.tolist():
+            if idx != prev and idx != 0:
+                tokens.append(vocab.tokens[idx])
+            prev = idx
+        tokens = _collapse_repeated_ngrams(tokens)
+        results.append(" ".join(tokens))
+    return results
+
+
+def ctc_beam_decode(log_probs: torch.Tensor, vocab, beam_size: int = 8) -> list[str]:
+    probs = log_probs.detach().cpu().numpy()
+    results: list[str] = []
+
+    for batch_idx in range(probs.shape[1]):
+        beam: dict[tuple[int, ...], tuple[float, float]] = {(): (0.0, float("-inf"))}
+        for t in range(probs.shape[0]):
+            next_beam: dict[tuple[int, ...], tuple[float, float]] = {}
+            frame = probs[t, batch_idx]
+            top_indices = np.argsort(frame)[-beam_size:]
+
+            for prefix, (p_blank, p_non_blank) in beam.items():
+                for idx in top_indices:
+                    p = float(frame[idx])
+                    if idx == 0:
+                        nb = next_beam.get(prefix, (float("-inf"), float("-inf")))
+                        next_beam[prefix] = (_logsumexp(nb[0], _logsumexp(p_blank + p, p_non_blank + p)), nb[1])
+                        continue
+
+                    new_prefix = prefix + (int(idx),)
+                    last = prefix[-1] if prefix else None
+
+                    if idx == last:
+                        same = next_beam.get(prefix, (float("-inf"), float("-inf")))
+                        next_beam[prefix] = (same[0], _logsumexp(same[1], p_non_blank + p))
+
+                        ext = next_beam.get(new_prefix, (float("-inf"), float("-inf")))
+                        next_beam[new_prefix] = (ext[0], _logsumexp(ext[1], p_blank + p))
+                    else:
+                        ext = next_beam.get(new_prefix, (float("-inf"), float("-inf")))
+                        next_beam[new_prefix] = (
+                            ext[0],
+                            _logsumexp(ext[1], _logsumexp(p_blank + p, p_non_blank + p)),
+                        )
+
+            beam = dict(
+                sorted(
+                    next_beam.items(),
+                    key=lambda item: _logsumexp(item[1][0], item[1][1]),
+                    reverse=True,
+                )[:beam_size]
+            )
+
+        best_prefix = max(beam.items(), key=lambda item: _logsumexp(item[1][0], item[1][1]))[0]
+        collapsed = []
+        prev = None
+        for idx in best_prefix:
+            if idx != prev and idx != 0:
+                collapsed.append(vocab.tokens[idx])
+            prev = idx
+        results.append(" ".join(collapsed))
+
+    return results
 
 
 class FeedForwardModule(nn.Module):
