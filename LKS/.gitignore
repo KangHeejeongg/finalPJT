@@ -5,3 +5,6 @@ NIA_CSLR/
 __pycache__/
 *.py[cod]
 runtime/api/app/static/audio/*.mp3
+.venv/
+app/static/audio/*.mp3
+app/static/video/*.mp4
