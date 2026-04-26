@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.sign2speech.converter.mapper;
+package com.ssafy.backend.domain.translation.converter.mapper;
 
 public final class PoseMappingTable {
 

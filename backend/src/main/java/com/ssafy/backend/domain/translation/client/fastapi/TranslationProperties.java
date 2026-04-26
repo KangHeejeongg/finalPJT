@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.sign2speech.client.fastapi;
+package com.ssafy.backend.domain.translation.client.fastapi;
 
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;

@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.sign2speech.service.request;
+package com.ssafy.backend.domain.translation.service.request;
 
 import lombok.Builder;
 import lombok.Getter;
