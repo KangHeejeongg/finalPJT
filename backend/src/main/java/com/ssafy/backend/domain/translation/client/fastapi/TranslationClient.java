@@ -7,13 +7,14 @@ import com.ssafy.backend.domain.translation.exception.Sign2SpeechException;
 import com.ssafy.backend.domain.translation.service.response.OpenPoseFrameServiceResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
-import org.springframework.web.client.RestClientResponseException;
 
 @Component
+@Slf4j
 @RequiredArgsConstructor
 public class TranslationClient {
 
@@ -30,18 +31,19 @@ public class TranslationClient {
                     .body(request)  // 요청 본문 설정
                     .retrieve() // 실제 post 요청 blocking
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI sign2speech 호출 중 클라이언트 오류가 발생했습니다. status={}",
+                                clientResponse.getStatusCode().value());
                         throw toClientException(clientResponse.getStatusCode()); // 4xx error 변환
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI sign2speech 호출 중 외부 서버 오류가 발생했습니다. status={}",
+                                clientResponse.getStatusCode().value());
                         throw new Sign2SpeechException(Sign2SpeechErrorCode.FASTAPI_SERVER_ERROR); // 5xx error 변환
                     })
                     .body(Sign2SpeechResponse.class); // 정상 응답시 json 을 Sign2SpeechResponse 로 변환
         } catch (ResourceAccessException exception) {
-            // 네트워크 오류, 타임아웃, 서버 미접속 같은 경우 여기로 들어온다.
+            log.error("FastAPI sign2speech 서버 연결에 실패했습니다. message={}", exception.getMessage(), exception);
             throw new Sign2SpeechException(Sign2SpeechErrorCode.FASTAPI_CONNECTION_FAILED);
-        } catch (RestClientResponseException exception) {
-            // RestClient가 상태 코드 예외를 직접 던진 경우도 동일하게 도메인 예외로 변환한다.
-            throw toClientException(exception.getStatusCode());
         }
     }
 
