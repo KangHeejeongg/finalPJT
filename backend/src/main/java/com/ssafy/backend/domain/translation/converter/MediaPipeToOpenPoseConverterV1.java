@@ -12,13 +12,14 @@ import java.util.List;
 import org.springframework.stereotype.Component;
 
 @Component
-public class MediaPipeToOpenPoseConverterV1 {
+public class MediaPipeToOpenPoseConverterV1 implements MediaPipeToOpenPoseConverter {
 
     private static final double OPEN_POSE_VERSION = 1.2;
     private static final int HAND_POINT_COUNT = 21;
     private static final double MIN_CONFIDENCE = 0.1;
     private static final double DETECTED_CONFIDENCE = 1.0;
 
+    @Override
     public List<OpenPoseFrameServiceResponse> convert(Sign2SpeechServiceRequest request) {
         List<Sign2SpeechFrameServiceRequest> frames = request.getFrames();
         if (frames == null || frames.isEmpty()) {
