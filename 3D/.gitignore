@@ -20,3 +20,6 @@ public/data/
 public/videos/
 generated/
 tmp_frame_checks/
+
+.claude
+.omx

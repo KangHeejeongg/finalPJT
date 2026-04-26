@@ -1,11 +1,19 @@
 import path from 'node:path';
 
-export function publicSequenceFrameDir(projectRoot, sequence) {
-  return path.join(projectRoot, 'public', sequence.frameDir.replace(/^\/data\//, 'data/'));
+function getPublicDataRoot(projectRootOrOptions) {
+  if (typeof projectRootOrOptions === 'object' && projectRootOrOptions?.publicDataRoot) {
+    return projectRootOrOptions.publicDataRoot;
+  }
+
+  return path.join(projectRootOrOptions, 'public', 'data');
 }
 
-export function publicSequenceFramePath(projectRoot, sequence, fileName) {
-  return path.join(publicSequenceFrameDir(projectRoot, sequence), fileName);
+export function publicSequenceFrameDir(projectRootOrOptions, sequence) {
+  return path.join(getPublicDataRoot(projectRootOrOptions), sequence.frameDir.replace(/^\/data\//, ''));
+}
+
+export function publicSequenceFramePath(projectRootOrOptions, sequence, fileName) {
+  return path.join(publicSequenceFrameDir(projectRootOrOptions, sequence), fileName);
 }
 
 export function sourceViewKey(sourceKey, view) {

@@ -7,12 +7,14 @@ import {
 } from './lib/fs-json.mjs';
 import { frameNumberFromName } from './lib/frame-names.mjs';
 import { publicSequenceFramePath } from './lib/sequence-paths.mjs';
+import {
+  manifestPath,
+  multiviewLabelRoot,
+  publicDataRoot,
+} from './lib/paths.mjs';
 
-const projectRoot = process.cwd();
-const manifestPath = path.join(projectRoot, 'public', 'data', 'sequence-manifest.json');
-const outputPath = path.join(projectRoot, 'public', 'data', 'multiview-analysis.json');
-const labelRoot = process.env.MULTIVIEW_LABEL_ROOT ??
-  path.resolve(projectRoot, '..', '데이터세트', '수어 영상', '2.Validation', 'WORD', 'keypoint', '03');
+const outputPath = path.join(publicDataRoot, 'multiview-analysis.json');
+const labelRoot = multiviewLabelRoot;
 const views = ['F', 'L', 'R', 'U', 'D'];
 
 function getPoint3D(flatArray, index) {
@@ -327,7 +329,7 @@ async function readFrame(sequence, viewKey, fileName) {
   let filePath;
 
   if (viewKey === 'F') {
-    filePath = publicSequenceFramePath(projectRoot, sequence, fileName);
+    filePath = publicSequenceFramePath({ publicDataRoot }, sequence, fileName);
   } else {
     const baseKey = sequence.key.replace(/_F$/, '');
     filePath = path.join(labelRoot, `${baseKey}_${viewKey}`, fileName);

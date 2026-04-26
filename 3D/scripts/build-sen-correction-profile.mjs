@@ -13,11 +13,14 @@ import {
   readJsonFile,
   writeJsonFile,
 } from './lib/fs-json.mjs';
+import {
+  generatedRoot,
+  publicDataRoot,
+} from './lib/paths.mjs';
 
-const projectRoot = process.cwd();
-const datasetPath = path.join(projectRoot, 'generated', 'sen-correction-dataset.json');
-const benchmarkPath = path.join(projectRoot, 'generated', 'sen-correction-benchmark.json');
-const profilePath = path.join(projectRoot, 'public', 'data', 'sen-correction-profile.json');
+const datasetPath = path.join(generatedRoot, 'sen-correction-dataset.json');
+const benchmarkPath = path.join(generatedRoot, 'sen-correction-benchmark.json');
+const profilePath = path.join(publicDataRoot, 'sen-correction-profile.json');
 
 function evaluateRows(rows, profile, mode) {
   const predictions = rows.map((row) => {

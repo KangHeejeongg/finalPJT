@@ -8,21 +8,20 @@ import {
   writeJsonFile,
 } from './lib/fs-json.mjs';
 import { replaceFrameSequenceKey } from './lib/frame-names.mjs';
+import {
+  manifestPath,
+  publicFrameRoot,
+  publicVideoRoot,
+  sampleManifestPath,
+  trainingRoot,
+} from './lib/paths.mjs';
 
-const projectRoot = process.cwd();
-const trainingRoot = process.env.TRAINING_DATA_ROOT ??
-  path.resolve(projectRoot, '..', '수어 영상', '1.Training');
 const allowedCategories = new Set(
-  (process.env.TRAINING_DATA_CATEGORIES ?? 'WORD,SEN')
+  (process.env.THREE_D_TRAINING_DATA_CATEGORIES ?? process.env.TRAINING_DATA_CATEGORIES ?? 'WORD,SEN')
     .split(',')
     .map((value) => value.trim().toUpperCase())
     .filter(Boolean),
 );
-
-const publicVideoRoot = path.join(projectRoot, 'public', 'videos', 'sequences');
-const publicFrameRoot = path.join(projectRoot, 'public', 'data', 'sequences');
-const manifestPath = path.join(projectRoot, 'public', 'data', 'sequence-manifest.json');
-const sampleManifestPath = path.join(projectRoot, 'public', 'data', 'sample-sequence-manifest.json');
 
 const datasetSpecs = [
   {

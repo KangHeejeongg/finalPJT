@@ -12,7 +12,8 @@
     "build:sen-dataset": "node scripts/build-sen-correction-dataset.mjs",
     "build:sen-profile": "node scripts/build-sen-correction-profile.mjs",
     "build:sen-correction": "npm run build:sen-labels && npm run build:sen-dataset && npm run build:sen-profile",
-    "build:multiview": "node scripts/build-multiview-analysis.mjs"
+    "build:multiview": "node scripts/build-multiview-analysis.mjs",
+    "convert:coco-wholebody": "node scripts/convert-coco-wholebody-sequence.mjs"
   },
   "dependencies": {
     "three": "^0.179.1"

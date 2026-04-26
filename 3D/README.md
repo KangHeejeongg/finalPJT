@@ -106,11 +106,52 @@ COCO-WholeBody 2D JSON
 - 기존 5방향/3D 기반 보정은 AI Hub 3D 에셋 검증용으로는 의미가 있지만, Jetson MVP 메인 경로는 아니다.
 - Jetson MVP 메인 경로는 `정면 COCO-WholeBody 2D -> 2.5D 변환 -> lightweight avatar rendering`이다.
 
-## Planned Converter Modules
+## Path Configuration
+
+맥/윈도우를 오가며 개발할 때는 스크립트의 파일 시스템 경로를 환경변수로 바꿀 수 있다.
+
+주요 변수:
+
+```text
+THREE_D_PROJECT_ROOT              # 3D 모듈 루트. 기본값은 현재 scripts 기준 3D 폴더
+THREE_D_PUBLIC_ROOT               # public 폴더
+THREE_D_PUBLIC_DATA_ROOT          # public/data 폴더
+THREE_D_PUBLIC_FRAME_ROOT         # public/data/sequences 폴더
+THREE_D_PUBLIC_VIDEO_ROOT         # public/videos/sequences 폴더
+THREE_D_GENERATED_ROOT            # generated 폴더
+THREE_D_SEQUENCE_MANIFEST         # sequence-manifest.json 경로
+THREE_D_SAMPLE_SEQUENCE_MANIFEST  # sample-sequence-manifest.json 경로
+THREE_D_TRAINING_DATA_ROOT        # AI Hub Training 루트
+THREE_D_MULTIVIEW_LABEL_ROOT      # multiview validation keypoint 루트
+```
+
+기존 `TRAINING_DATA_ROOT`, `MULTIVIEW_LABEL_ROOT`도 fallback으로 계속 동작한다.
+
+macOS/zsh 예시:
+
+```bash
+export THREE_D_PROJECT_ROOT="/Users/suwon/SSAFY/2학기/자율/S14P31E104/3D"
+export THREE_D_TRAINING_DATA_ROOT="/Users/suwon/SSAFY/2학기/자율/수어 영상/1.Training"
+```
+
+Windows PowerShell 예시:
+
+```powershell
+$env:THREE_D_PROJECT_ROOT="D:\ssafy\3_자율\S14P31E104\3D"
+$env:THREE_D_TRAINING_DATA_ROOT="D:\ssafy\3_자율\수어 영상\1.Training"
+```
+
+브라우저 런타임에서 다른 manifest URL을 쓰려면 `VITE_SEQUENCE_MANIFEST_PATH`를 사용할 수 있다.
+
+```bash
+VITE_SEQUENCE_MANIFEST_PATH=/data/sequence-manifest.json npm run dev
+```
+
+## Converter Modules
 
 정면 COCO-WholeBody 데이터를 viewer에 넣으려면 변환 모듈이 필요하다.
 
-예정 구조:
+구조:
 
 ```text
 src/converters/
@@ -125,7 +166,7 @@ scripts/
 변환 모듈의 목표 API:
 
 ```js
-convertCocoWholebodyFrameToOpenPose25D(rawFrame, options)
+convertCocoWholeBodyKeypointsToFrameData(flatKeypoints, options)
 ```
 
 출력은 기존 viewer가 읽는 frameData 구조와 맞춘다.

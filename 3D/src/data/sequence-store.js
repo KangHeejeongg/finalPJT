@@ -1,5 +1,7 @@
-const DEFAULT_SEQUENCE_MANIFEST_PATH = '/data/sequence-manifest.json';
-const COMPARE_REGISTRY_PATH = '/data/interpolation-compare-registry.json';
+const DEFAULT_SEQUENCE_MANIFEST_PATH =
+  import.meta.env?.VITE_SEQUENCE_MANIFEST_PATH ?? '/data/sequence-manifest.json';
+const COMPARE_REGISTRY_PATH =
+  import.meta.env?.VITE_COMPARE_REGISTRY_PATH ?? '/data/interpolation-compare-registry.json';
 
 function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));

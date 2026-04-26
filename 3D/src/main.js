@@ -109,7 +109,10 @@ const loader = new GLTFLoader();
 const urlParams = new URLSearchParams(window.location.search);
 const urlCorrectionMode = urlParams.get('correctionMode');
 const urlFaceMode = urlParams.get('faceMode');
-const manifestPath = urlParams.get('manifest') || '/data/sequence-manifest.json';
+const manifestPath =
+  urlParams.get('manifest') ||
+  import.meta.env?.VITE_SEQUENCE_MANIFEST_PATH ||
+  '/data/sequence-manifest.json';
 const initialSequenceId = urlParams.get('sequence');
 const autoplayOnReady = urlParams.get('autoplay') === '1';
 const isEmbedMode = urlParams.get('embed') === '1';

@@ -12,12 +12,13 @@ import {
 } from './lib/fs-json.mjs';
 import { frameNumberFromName } from './lib/frame-names.mjs';
 import { sourceViewKey } from './lib/sequence-paths.mjs';
+import {
+  generatedRoot,
+  manifestPath,
+  trainingRoot,
+} from './lib/paths.mjs';
 
-const projectRoot = process.cwd();
-const trainingRoot = process.env.TRAINING_DATA_ROOT ??
-  path.resolve(projectRoot, '..', '수어 영상', '1.Training');
-const manifestPath = path.join(projectRoot, 'public', 'data', 'sequence-manifest.json');
-const outputDir = path.join(projectRoot, 'generated');
+const outputDir = generatedRoot;
 const outputPath = path.join(outputDir, 'sen-multiview-labels.json');
 const sourceKeypointRoot = path.join(trainingRoot, '[라벨]01_real_sen_keypoint', '01');
 const views = ['F', 'L', 'R', 'U', 'D'];

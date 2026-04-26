@@ -10,11 +10,14 @@ import {
 } from './lib/fs-json.mjs';
 import { frameNumberFromName } from './lib/frame-names.mjs';
 import { publicSequenceFramePath } from './lib/sequence-paths.mjs';
+import {
+  generatedRoot,
+  manifestPath,
+  publicDataRoot,
+} from './lib/paths.mjs';
 
-const projectRoot = process.cwd();
-const manifestPath = path.join(projectRoot, 'public', 'data', 'sequence-manifest.json');
-const labelsPath = path.join(projectRoot, 'generated', 'sen-multiview-labels.json');
-const outputDir = path.join(projectRoot, 'generated');
+const labelsPath = path.join(generatedRoot, 'sen-multiview-labels.json');
+const outputDir = generatedRoot;
 const outputPath = path.join(outputDir, 'sen-correction-dataset.json');
 
 async function buildDataset() {
@@ -29,7 +32,7 @@ async function buildDataset() {
   for (const sequence of sequences) {
     for (const fileName of sequence.files) {
       const frameNumber = frameNumberFromName(fileName);
-      const framePath = publicSequenceFramePath(projectRoot, sequence, fileName);
+      const framePath = publicSequenceFramePath({ publicDataRoot }, sequence, fileName);
       const frameData = await readJsonFile(framePath);
 
       for (const handSide of ['left', 'right']) {
