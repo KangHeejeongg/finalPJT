@@ -4,5 +4,5 @@ spring:
 
 sign2speech:
   fastapi:
-    base-url: http://localhost:8000
-    sign2speech-path: /sign2speech/inference
+    base-url: ${SIGN2SPEECH_FASTAPI_BASE_URL:http://localhost:8000}
+    sign2speech-path: ${SIGN2SPEECH_FASTAPI_SIGN2SPEECH_PATH:/sign2speech}
