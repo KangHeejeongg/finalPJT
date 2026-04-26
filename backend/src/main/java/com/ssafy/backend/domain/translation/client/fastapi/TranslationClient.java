@@ -1,10 +1,10 @@
-package com.ssafy.backend.domain.sign2speech.client.fastapi;
+package com.ssafy.backend.domain.translation.client.fastapi;
 
-import com.ssafy.backend.domain.sign2speech.client.fastapi.request.FastApiInferenceRequest;
-import com.ssafy.backend.domain.sign2speech.client.fastapi.response.Sign2SpeechResponse;
-import com.ssafy.backend.domain.sign2speech.exception.Sign2SpeechErrorCode;
-import com.ssafy.backend.domain.sign2speech.exception.Sign2SpeechException;
-import com.ssafy.backend.domain.sign2speech.service.response.OpenPoseFrameServiceResponse;
+import com.ssafy.backend.domain.translation.client.fastapi.request.FastApiInferenceRequest;
+import com.ssafy.backend.domain.translation.client.fastapi.response.Sign2SpeechResponse;
+import com.ssafy.backend.domain.translation.exception.Sign2SpeechErrorCode;
+import com.ssafy.backend.domain.translation.exception.Sign2SpeechException;
+import com.ssafy.backend.domain.translation.service.response.OpenPoseFrameServiceResponse;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatusCode;

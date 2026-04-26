@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.sign2speech.client.fastapi.response;
+package com.ssafy.backend.domain.translation.client.fastapi.response;
 
 import lombok.Getter;
 import lombok.NoArgsConstructor;

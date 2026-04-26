@@ -1,7 +1,7 @@
-package com.ssafy.backend.domain.sign2speech.client.fastapi.request;
+package com.ssafy.backend.domain.translation.client.fastapi.request;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.ssafy.backend.domain.sign2speech.service.response.OpenPoseFrameServiceResponse;
+import com.ssafy.backend.domain.translation.service.response.OpenPoseFrameServiceResponse;
 import java.util.List;
 import lombok.Builder;
 import lombok.Getter;

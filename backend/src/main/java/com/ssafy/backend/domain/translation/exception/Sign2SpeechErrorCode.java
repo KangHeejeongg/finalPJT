@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.sign2speech.exception;
+package com.ssafy.backend.domain.translation.exception;
 
 import com.ssafy.backend.global.exception.ErrorCode;
 import lombok.Getter;

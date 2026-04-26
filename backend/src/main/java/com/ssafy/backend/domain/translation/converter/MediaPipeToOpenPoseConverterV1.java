@@ -1,11 +1,11 @@
-package com.ssafy.backend.domain.sign2speech.converter;
+package com.ssafy.backend.domain.translation.converter;
 
-import com.ssafy.backend.domain.sign2speech.converter.mapper.FaceMappingTable;
-import com.ssafy.backend.domain.sign2speech.converter.mapper.PoseMappingTable;
-import com.ssafy.backend.domain.sign2speech.service.request.LandmarkServiceRequest;
-import com.ssafy.backend.domain.sign2speech.service.request.Sign2SpeechFrameServiceRequest;
-import com.ssafy.backend.domain.sign2speech.service.request.Sign2SpeechServiceRequest;
-import com.ssafy.backend.domain.sign2speech.service.response.OpenPoseFrameServiceResponse;
+import com.ssafy.backend.domain.translation.converter.mapper.FaceMappingTable;
+import com.ssafy.backend.domain.translation.converter.mapper.PoseMappingTable;
+import com.ssafy.backend.domain.translation.service.request.LandmarkServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Sign2SpeechFrameServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
+import com.ssafy.backend.domain.translation.service.response.OpenPoseFrameServiceResponse;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
