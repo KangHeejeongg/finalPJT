@@ -65,6 +65,10 @@ def load_model(ckpt_path: Optional[Path] = None):
     return model, vocab
 
 
+# Backward-compatible alias used by older runtime routers.
+ctc_decode = ctc_greedy_decode
+
+
 @torch.no_grad()
 def infer(
     keypoints:    np.ndarray,

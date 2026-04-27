@@ -15,7 +15,14 @@ LLM 우선순위: ollama(gemma4) -> OpenAI -> fallback
 import os
 from typing import List, Optional, Tuple
 
-from core.config import OPENAI_MODEL, OLLAMA_BASE_URL, OLLAMA_MODEL, TRANSLATION_BACKEND, VOCAB_PATH, WORD_DB_PATH
+from core.config import (
+    OPENAI_MODEL,
+    OLLAMA_BASE_URL,
+    OLLAMA_MODEL,
+    TRANSLATION_BACKEND,
+    VOCAB_PATH,
+    get_active_word_db_path,
+)
 
 _FEW_SHOT_EXAMPLES = [
     ("여기서 버스 내리는 게 맞나요?",              "버스 곳 내리다 맞다"),
@@ -127,7 +134,7 @@ def korean_to_gloss(
         try:
             from core.seq2seq.infer import _get_translator
             import json
-            with open(WORD_DB_PATH, encoding='utf-8') as f:
+            with open(get_active_word_db_path(), encoding='utf-8') as f:
                 db_glosses = set(json.load(f).keys())
 
             raw = _get_translator().korean_to_gloss_str(korean)

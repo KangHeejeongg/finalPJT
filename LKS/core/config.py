@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 CORE_DIR = Path(__file__).parent
@@ -58,6 +59,7 @@ VAL_CSV   = AVAILABLE_VAL_CSV if AVAILABLE_VAL_CSV.exists() else OFFICIAL_VAL_CS
 # ── GKSL 데이터셋 (seq2seq fine-tuning용) ────────────────────────────────
 # 레포 내부 외부데이터 경로: LKS/data/external/GKSL-dataset
 GKSL_DIR = EXTERNAL_DATA_DIR / "GKSL-dataset"
+MALMOONGCHI_DIR = EXTERNAL_DATA_DIR / "malmoongchi"
 
 # ── 출력 경로 ─────────────────────────────────────────────────────────────
 WORD_CLIPS_DIR      = DERIVED_DATA_DIR / "word_clips"
@@ -65,7 +67,17 @@ CACHE_DIR           = DERIVED_DATA_DIR / "cache"
 CHECKPOINTS_DIR     = DERIVED_DATA_DIR / "checkpoints"
 VOCAB_PATH          = DERIVED_DATA_DIR / "vocab.json"
 WORD_DB_PATH        = DERIVED_DATA_DIR / "word_db.json"
-SEQ2SEQ_DATA_PATH   = DERIVED_DATA_DIR / "seq2seq" / "gksl_pairs.json"
+GLOSS_INVENTORY_PATH = DERIVED_DATA_DIR / "gloss_inventory.json"
+GLOSS_INVENTORY_REPORT_PATH = DERIVED_DATA_DIR / "gloss_inventory_report.json"
+GENERATED_WORD_CLIPS_DIR = DERIVED_DATA_DIR / "word_clips_generated"
+GENERATED_WORD_DB_PATH = DERIVED_DATA_DIR / "word_db_generated.json"
+GENERATED_WORD_KEYPOINT_CLIPS_DIR = DERIVED_DATA_DIR / "word_keypoint_clips_generated"
+GENERATED_WORD_KEYPOINT_DB_PATH = DERIVED_DATA_DIR / "word_keypoint_db_generated.json"
+GLOSS_CANDIDATE_MANIFEST_PATH = DERIVED_DATA_DIR / "gloss_candidate_manifest.json"
+GLOSS_SELECTION_REPORT_PATH = DERIVED_DATA_DIR / "gloss_selection_report.json"
+SEQ2SEQ_DATA_DIR    = DERIVED_DATA_DIR / "seq2seq"
+SEQ2SEQ_DATA_PATH   = SEQ2SEQ_DATA_DIR / "dataset.json"
+SEQ2SEQ_REPORT_PATH = SEQ2SEQ_DATA_DIR / "dataset_report.json"
 SEQ2SEQ_MODEL_DIR   = CHECKPOINTS_DIR / "seq2seq"
 OUTPUTS_DIR         = DERIVED_DATA_DIR / "outputs"
 SEGMENT_MANIFEST_DIR = DERIVED_DATA_DIR / "segment_manifests"
@@ -111,3 +123,21 @@ TRAIN_KEYPOINT_ZIP  = TRAIN_SEN_KEYPOINT_ZIP
 VAL_KEYPOINT_ZIP    = VAL_SEN_09_KEYPOINT_ZIP
 TRAIN_MORPHEME_ZIP  = TRAIN_SEN_MORPHEME_ZIP
 WORD_MORPHEME_ZIP   = WORD_MORPHEME_ZIP
+
+
+def get_active_word_db_path() -> Path:
+    override = os.getenv("LKS_WORD_DB_PATH")
+    if override:
+        return Path(override)
+
+    mode = os.getenv("LKS_WORD_DB_MODE", "legacy").strip().lower()
+    if mode == "generated":
+        return GENERATED_WORD_DB_PATH
+    return WORD_DB_PATH
+
+
+def get_active_word_keypoint_db_path() -> Path:
+    override = os.getenv("LKS_WORD_KEYPOINT_DB_PATH")
+    if override:
+        return Path(override)
+    return GENERATED_WORD_KEYPOINT_DB_PATH

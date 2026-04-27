@@ -1,6 +1,9 @@
 """
 Inference-only T5 translator shared by runtime and research code.
 """
+
+from __future__ import annotations
+
 from pathlib import Path
 from typing import List, Optional
 
@@ -21,8 +24,8 @@ class GlossTranslator:
         model_dir = model_dir or (SEQ2SEQ_MODEL_DIR / "best")
         if not model_dir.exists():
             raise FileNotFoundError(
-                f"학습된 seq2seq 모델이 없습니다: {model_dir}\n"
-                "먼저 실행: python -m poc.seq2seq.train"
+                f"Trained seq2seq model not found: {model_dir}\n"
+                "Run: python -m poc.seq2seq.train"
             )
 
         print(f"[GlossTranslator] model load: {model_dir}")
@@ -63,7 +66,7 @@ class GlossTranslator:
     def korean_to_gloss(
         self,
         korean: str,
-        word_db_glosses: Optional[set] = None,
+        word_db_glosses: Optional[set[str]] = None,
     ) -> List[str]:
         raw = self.korean_to_gloss_str(korean)
         tokens = raw.strip().split()
@@ -86,6 +89,5 @@ def gloss_to_korean(gloss_str: str) -> str:
     return _get_translator().gloss_to_korean(gloss_str)
 
 
-def korean_to_gloss(korean: str, word_db_glosses: Optional[set] = None) -> List[str]:
+def korean_to_gloss(korean: str, word_db_glosses: Optional[set[str]] = None) -> List[str]:
     return _get_translator().korean_to_gloss(korean, word_db_glosses)
-

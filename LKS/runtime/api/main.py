@@ -1,3 +1,5 @@
-from runtime.api.app.main import app
+"""Compatibility entrypoint for the legacy runtime package."""
+
+from app.main import app
 
 __all__ = ["app"]
