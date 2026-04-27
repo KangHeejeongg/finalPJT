@@ -176,6 +176,8 @@ AIHub + 말뭉치 전체를 기준으로 대표 clip 후보를 다시 뽑고 새
 - [`data/derived/gloss_candidate_manifest.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/gloss_candidate_manifest.json)
 - [`data/derived/word_clips_generated/`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_clips_generated)
 - [`data/derived/word_db_generated.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_db_generated.json)
+- [`data/derived/word_keypoint_clips_generated/`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_keypoint_clips_generated)
+- [`data/derived/word_keypoint_db_generated.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_keypoint_db_generated.json)
 
 전체 후보 manifest 생성:
 
@@ -204,6 +206,27 @@ python scripts/build_gloss_clips.py --reuse-manifest --extract-limit 30 --max-gl
 conda activate sonpyeonji-ai
 python scripts/build_gloss_inventory.py
 ```
+
+대표 gloss 기준 keypoint clip JSON 생성:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_keypoint_clips.py
+```
+
+샘플 검증:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_keypoint_clips.py --limit 20
+```
+
+출력 예:
+
+- `word_keypoint_clips_generated/나무.json`
+- `word_keypoint_clips_generated/버스.json`
+
+포맷은 말뭉치 `landmarks` 스타일을 따릅니다.
 
 ## seq2seq 학습
 
