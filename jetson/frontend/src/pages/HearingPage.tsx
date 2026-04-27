@@ -1,3 +1,3 @@
 export const HearingPage = () => {
-  return <div>HearingPage</div>;
+  return <div>HearingPage | 청인 페이지</div>;
 };
