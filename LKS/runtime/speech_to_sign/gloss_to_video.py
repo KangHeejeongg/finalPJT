@@ -14,11 +14,8 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from core.config import OUTPUTS_DIR, WORD_CLIPS_DIR, WORD_DB_PATH
+from core.config import OUTPUTS_DIR, WORD_CLIPS_DIR, WORD_DB_PATH, get_active_word_db_path
 from core.data_utils.hangul_utils import text_to_jamo_seq
-
-JAMO_DB_PATH = WORD_DB_PATH.parent / "jamo_db.json"
-
 
 def _resolve_clip_path(raw_path: str | Path) -> Path | None:
     candidate = Path(raw_path)
@@ -52,12 +49,21 @@ def _load_json_mapping(path: Path) -> dict[str, str]:
         return json.load(handle)
 
 
+def _active_word_db_path() -> Path:
+    return get_active_word_db_path()
+
+
+def _active_jamo_db_path() -> Path:
+    return _active_word_db_path().parent / "jamo_db.json"
+
+
 def load_word_db(existing_only: bool = True) -> dict[str, str]:
-    if not WORD_DB_PATH.exists():
-        print("[gloss_to_video] word_db.json is missing.")
+    word_db_path = _active_word_db_path()
+    if not word_db_path.exists():
+        print(f"[gloss_to_video] word_db is missing: {word_db_path}")
         return {}
 
-    raw_db = _load_json_mapping(WORD_DB_PATH)
+    raw_db = _load_json_mapping(word_db_path)
     resolved_db: dict[str, str] = {}
     missing = 0
     for gloss, raw_path in raw_db.items():
@@ -79,7 +85,7 @@ def load_word_db(existing_only: bool = True) -> dict[str, str]:
 
 
 def load_jamo_db(existing_only: bool = True) -> dict[str, str]:
-    raw_db = _load_json_mapping(JAMO_DB_PATH)
+    raw_db = _load_json_mapping(_active_jamo_db_path())
     resolved_db: dict[str, str] = {}
     for token, raw_path in raw_db.items():
         resolved = _resolve_clip_path(raw_path)

@@ -4,7 +4,7 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from core.config import LKS_DIR, TRANSLATION_BACKEND
+from core.config import LKS_DIR, TRANSLATION_BACKEND, get_active_word_db_path
 
 
 def _env_flag(name: str, default: bool) -> bool:
@@ -57,6 +57,7 @@ class AppSettings:
     translation_backend: str = field(default_factory=lambda: os.getenv("LKS_TRANSLATION_BACKEND", TRANSLATION_BACKEND))
     public_static_prefix: str = field(default_factory=lambda: os.getenv("LKS_STATIC_PREFIX", "/static"))
     static_dir: Path = field(default_factory=lambda: LKS_DIR / "app" / "static")
+    word_db_path: Path = field(default_factory=get_active_word_db_path)
     preload_models: bool = field(init=False)
     enable_tts: bool = field(init=False)
     enable_stt: bool = field(init=False)
@@ -78,4 +79,3 @@ def load_settings() -> AppSettings:
     profile_name = os.getenv("LKS_PROFILE", "local").strip().lower()
     profile = PROFILES.get(profile_name, PROFILES["local"])
     return AppSettings(profile=profile)
-

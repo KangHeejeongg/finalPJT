@@ -32,7 +32,7 @@ from core.config import (
     MALMOONGCHI_DIR,
     SEQ2SEQ_DATA_PATH,
     SEQ2SEQ_REPORT_PATH,
-    WORD_DB_PATH,
+    get_active_word_db_path,
 )
 
 GLOSS_COL = "Gloss level Korean Sign Language (GKSL) sentence"
@@ -121,7 +121,8 @@ def normalize_gloss_string(text: str) -> str:
     return " ".join(normalize_gloss_tokens(text.split()))
 
 
-def load_word_db_vocab(word_db_path: Path = WORD_DB_PATH) -> set[str]:
+def load_word_db_vocab(word_db_path: Path | None = None) -> set[str]:
+    word_db_path = word_db_path or get_active_word_db_path()
     if not word_db_path.exists():
         return set()
     with open(word_db_path, encoding="utf-8") as handle:

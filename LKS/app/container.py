@@ -38,10 +38,11 @@ class RuntimeContainer:
 
         elapsed = time.perf_counter() - started
         print(
-            "[startup] profile={profile} backend={backend} clips={clips} preload={preload} elapsed={elapsed:.2f}s".format(
+            "[startup] profile={profile} backend={backend} clips={clips} word_db={word_db} preload={preload} elapsed={elapsed:.2f}s".format(
                 profile=self.settings.profile.name,
                 backend=self.settings.translation_backend,
                 clips=len(self.word_db),
+                word_db=self.settings.word_db_path.name,
                 preload=self.settings.preload_models,
                 elapsed=elapsed,
             )
@@ -107,6 +108,7 @@ class RuntimeContainer:
             "ctc_ready": self.ctc_model is not None,
             "stt_ready": self.stt_model is not None,
             "word_db_entries": len(self.word_db),
+            "word_db_path": str(self.settings.word_db_path),
             "label_index_entries": len(self.label_index),
         }
 
@@ -121,4 +123,3 @@ class RuntimeContainer:
                     stem = Path(row["Filename"]).stem
                     label_index[stem] = row["Kor"]
         return label_index
-

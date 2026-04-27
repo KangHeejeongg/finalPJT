@@ -118,8 +118,18 @@ uvicorn app.main:app --host 0.0.0.0 --port 8000
 - `LKS_PRELOAD_MODELS=0|1`
 - `LKS_ENABLE_TTS=0|1`
 - `LKS_ENABLE_STT=0|1`
+- `LKS_WORD_DB_MODE=legacy|generated`
+- `LKS_WORD_DB_PATH=/absolute/path/to/word_db.json`
 - `LKS_HOST`
 - `LKS_PORT`
+
+생성한 대표 clip 사전으로 서버를 띄우려면:
+
+```powershell
+conda activate sonpyeonji-ai
+$env:LKS_WORD_DB_MODE="generated"
+uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
 
 ## 바로 해볼 테스트
 
@@ -234,6 +244,7 @@ python scripts/build_gloss_keypoint_clips.py --limit 20
 
 ```powershell
 conda activate sonpyeonji-ai
+$env:LKS_WORD_DB_MODE="generated"
 python -m poc.seq2seq.train --epochs 10 --batch-size 16
 ```
 
