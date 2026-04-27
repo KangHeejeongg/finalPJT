@@ -57,38 +57,20 @@ class ConnectionManager:
         await self._safe_send(peer, message)
         return True
 
-    async def send_processing(
-        self,
-        role: str,
-        request_id: str | None,
-        pipeline: str,
-    ) -> None:
+    async def send_processing(self, role: str, pipeline: str) -> None:
         websocket = self._get(role)
         if websocket is not None:
             await self._safe_send(
                 websocket,
-                {
-                    "type": "processing",
-                    "request_id": request_id,
-                    "pipeline": pipeline,
-                },
+                {"type": "processing", "pipeline": pipeline},
             )
 
-    async def send_error(
-        self,
-        role: str,
-        request_id: str | None,
-        message: str,
-    ) -> None:
+    async def send_error(self, role: str, message: str) -> None:
         websocket = self._get(role)
         if websocket is not None:
             await self._safe_send(
                 websocket,
-                {
-                    "type": "error",
-                    "request_id": request_id,
-                    "message": message,
-                },
+                {"type": "error", "message": message},
             )
 
     def _get(self, role: str) -> WebSocket | None:
