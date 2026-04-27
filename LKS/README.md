@@ -160,6 +160,9 @@ conda activate sonpyeonji-ai
 python -m poc.seq2seq.data_builder --stats
 ```
 
+기본값은 `full gloss` 학습 데이터입니다.
+즉 학습용 target은 말뭉치 원래 gloss를 유지하고, runtime 사전 투영은 별도 필드로 같이 저장합니다.
+
 옵션 예시:
 
 ```powershell
@@ -167,7 +170,7 @@ conda activate sonpyeonji-ai
 python -m poc.seq2seq.data_builder --limit-malmoongchi-files 200 --stats
 python -m poc.seq2seq.data_builder --gksl-only --stats
 python -m poc.seq2seq.data_builder --malmoongchi-only --stats
-python -m poc.seq2seq.data_builder --no-filter-word-db --stats
+python -m poc.seq2seq.data_builder --filter-word-db --stats
 ```
 
 현재 구현 기준 누수 검사:

@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-from core.config import SEQ2SEQ_DATA_PATH, SEQ2SEQ_MODEL_DIR, WORD_DB_PATH
+from core.config import SEQ2SEQ_DATA_PATH, SEQ2SEQ_MODEL_DIR, get_active_word_db_path
 
 
 def load_examples(
@@ -37,9 +37,10 @@ def load_examples(
 
 
 def load_word_db_glosses() -> set[str]:
-    if not WORD_DB_PATH.exists():
+    word_db_path = get_active_word_db_path()
+    if not word_db_path.exists():
         return set()
-    with open(WORD_DB_PATH, encoding="utf-8") as handle:
+    with open(word_db_path, encoding="utf-8") as handle:
         return set(json.load(handle).keys())
 
 

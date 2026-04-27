@@ -23,7 +23,7 @@ import zipfile
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Dict, Iterable, Iterator, List, Sequence
+from typing import Dict, Iterable, List, Sequence
 
 import pandas as pd
 
@@ -127,6 +127,12 @@ def load_word_db_vocab(word_db_path: Path | None = None) -> set[str]:
         return set()
     with open(word_db_path, encoding="utf-8") as handle:
         return set(json.load(handle).keys())
+
+
+def project_gloss_to_runtime(tokens: Sequence[str], word_db_vocab: set[str]) -> list[str]:
+    if not word_db_vocab:
+        return list(tokens)
+    return [token for token in tokens if token in word_db_vocab]
 
 
 def _read_json_from_zip(zf: zipfile.ZipFile, member: str) -> Dict[str, object]:
@@ -237,7 +243,7 @@ def collect_raw_records(
 
 def deduplicate_records(
     raw_records: Sequence[RawRecord],
-    filter_to_word_db: bool = True,
+    filter_to_word_db: bool = False,
     word_db_vocab: set[str] | None = None,
 ) -> List[Dict[str, object]]:
     word_db_vocab = word_db_vocab or set()
@@ -245,20 +251,25 @@ def deduplicate_records(
 
     for raw in raw_records:
         raw_tokens = raw.gloss.split()
-        service_tokens = [token for token in raw_tokens if token in word_db_vocab] if filter_to_word_db and word_db_vocab else raw_tokens
-        service_gloss = " ".join(service_tokens).strip()
-        if not service_gloss:
+        full_gloss = " ".join(raw_tokens).strip()
+        runtime_tokens = project_gloss_to_runtime(raw_tokens, word_db_vocab)
+        runtime_gloss = " ".join(runtime_tokens).strip()
+        if not full_gloss:
+            continue
+        if filter_to_word_db and not runtime_gloss:
             continue
 
-        pair_key = f"{raw.korean}|||{service_gloss}"
+        pair_key = f"{raw.korean}|||{full_gloss}"
         current = merged.get(pair_key)
         if current is None:
             merged[pair_key] = {
                 "record_id": raw.record_id,
                 "pair_key": pair_key,
                 "korean": raw.korean,
-                "gloss": service_gloss,
+                "gloss": full_gloss,
                 "raw_gloss": raw.gloss,
+                "runtime_gloss": runtime_gloss,
+                "runtime_gloss_tokens": runtime_tokens,
                 "sources": [raw.source],
                 "meta": [raw.meta],
             }
@@ -270,6 +281,8 @@ def deduplicate_records(
         current["meta"].append(raw.meta)
         if len(raw.gloss.split()) > len(str(current["raw_gloss"]).split()):
             current["raw_gloss"] = raw.gloss
+            current["runtime_gloss"] = runtime_gloss
+            current["runtime_gloss_tokens"] = runtime_tokens
 
     return list(merged.values())
 
@@ -336,6 +349,8 @@ def build_task_examples(records_by_split: Dict[str, List[Dict[str, object]]]) ->
                     "component_id": record["component_id"],
                     "input": GLOSS_TO_KO_PREFIX + str(record["gloss"]),
                     "target": record["korean"],
+                    "gloss_full": record["gloss"],
+                    "gloss_runtime": record.get("runtime_gloss", ""),
                     "source": sorted(record["sources"]),
                 }
             )
@@ -346,6 +361,8 @@ def build_task_examples(records_by_split: Dict[str, List[Dict[str, object]]]) ->
                     "component_id": record["component_id"],
                     "input": KO_TO_GLOSS_PREFIX + str(record["korean"]),
                     "target": record["gloss"],
+                    "gloss_full": record["gloss"],
+                    "gloss_runtime": record.get("runtime_gloss", ""),
                     "source": sorted(record["sources"]),
                 }
             )
@@ -395,9 +412,15 @@ def build_audit_report(records_by_split: Dict[str, List[Dict[str, object]]]) -> 
 def print_stats(records: Sequence[Dict[str, object]], audit: Dict[str, object]) -> None:
     source_counter = Counter()
     gloss_lengths: List[int] = []
+    runtime_lengths: List[int] = []
+    runtime_covered = 0
     for record in records:
         source_counter.update(record["sources"])
         gloss_lengths.append(len(str(record["gloss"]).split()))
+        runtime_gloss = str(record.get("runtime_gloss", "")).strip()
+        runtime_lengths.append(len(runtime_gloss.split()) if runtime_gloss else 0)
+        if runtime_gloss:
+            runtime_covered += 1
 
     print("[data_builder] records:", len(records))
     print("[data_builder] sources:", dict(sorted(source_counter.items())))
@@ -408,6 +431,13 @@ def print_stats(records: Sequence[Dict[str, object]], audit: Dict[str, object]) 
                 max(gloss_lengths),
             )
         )
+        print(
+            "[data_builder] runtime tokens: mean={:.2f} covered={}/{}".format(
+                sum(runtime_lengths) / len(runtime_lengths),
+                runtime_covered,
+                len(runtime_lengths),
+            )
+        )
     print("[data_builder] leakage clean:", audit["clean"])
     print("[data_builder] split counts:", audit["split_counts"])
 
@@ -416,7 +446,7 @@ def build_dataset(
     include_gksl: bool = True,
     include_malmoongchi: bool = True,
     limit_malmoongchi_files: int | None = None,
-    filter_to_word_db: bool = True,
+    filter_to_word_db: bool = False,
     train_ratio: float = DEFAULT_TRAIN_RATIO,
     val_ratio: float = DEFAULT_VAL_RATIO,
     test_ratio: float = DEFAULT_TEST_RATIO,
@@ -449,9 +479,12 @@ def build_dataset(
             "include_gksl": include_gksl,
             "include_malmoongchi": include_malmoongchi,
             "filter_to_word_db": filter_to_word_db,
+            "task_gloss_mode": "full_gloss",
             "limit_malmoongchi_files": limit_malmoongchi_files,
             "seed": seed,
             "ratios": {"train": train_ratio, "val": val_ratio, "test": test_ratio},
+            "active_word_db_path": str(get_active_word_db_path()),
+            "active_word_db_vocab_size": len(word_db_vocab),
         },
         "audit": audit,
     }
@@ -487,7 +520,7 @@ def main() -> None:
     parser.add_argument("--limit-malmoongchi-files", type=int, default=None)
     parser.add_argument("--gksl-only", action="store_true")
     parser.add_argument("--malmoongchi-only", action="store_true")
-    parser.add_argument("--no-filter-word-db", action="store_true")
+    parser.add_argument("--filter-word-db", action="store_true")
     args = parser.parse_args()
 
     include_gksl = not args.malmoongchi_only
@@ -497,7 +530,7 @@ def main() -> None:
         include_gksl=include_gksl,
         include_malmoongchi=include_malmoongchi,
         limit_malmoongchi_files=args.limit_malmoongchi_files,
-        filter_to_word_db=not args.no_filter_word_db,
+        filter_to_word_db=args.filter_word_db,
         train_ratio=args.train_ratio,
         val_ratio=args.val_ratio,
         test_ratio=args.test_ratio,

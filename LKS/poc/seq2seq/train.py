@@ -64,11 +64,26 @@ class PairDataset(TorchDataset):
 
 
 def load_split_examples(data_path: Path = SEQ2SEQ_DATA_PATH) -> Dict[str, List[Dict[str, object]]]:
+    rebuild_required = False
     if not data_path.exists():
         print("[train] dataset missing, rebuilding first")
-        build_dataset()
-    with open(data_path, encoding="utf-8") as handle:
-        data = json.load(handle)
+        rebuild_required = True
+    else:
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        meta = data.get("meta", {})
+        if meta.get("task_gloss_mode") != "full_gloss":
+            print("[train] dataset uses legacy filtered gloss mode, rebuilding for full gloss")
+            rebuild_required = True
+        elif meta.get("filter_to_word_db") is True:
+            print("[train] dataset still filters to word_db, rebuilding without filter")
+            rebuild_required = True
+
+    if rebuild_required:
+        build_dataset(filter_to_word_db=False)
+        with open(data_path, encoding="utf-8") as handle:
+            data = json.load(handle)
+
     return {
         "train": list(data.get("train", [])),
         "val": list(data.get("val", [])),
