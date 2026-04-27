@@ -1,5 +1,6 @@
 package com.ssafy.backend;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestTemplate;
@@ -7,10 +8,12 @@ import org.springframework.web.client.RestTemplate;
 @RestController
 public class TestController {
 
+    @Value("${sign2speech.fastapi.base-url}")
+    private String fastapiBaseUrl;
+
     @GetMapping("/test-ai")
     public String testAI() {
         RestTemplate restTemplate = new RestTemplate();
-        String fastapiUrl = "https://wizn9gt21ymqia-64410d6c-8000.proxy.runpod.net/health";
-        return restTemplate.getForObject(fastapiUrl, String.class);
+        return restTemplate.getForObject(fastapiBaseUrl + "/health", String.class);
     }
 }
