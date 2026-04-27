@@ -167,6 +167,44 @@ python -m poc.seq2seq.data_builder --no-filter-word-db --stats
 - `gloss_overlap == 0`
 - `pair_overlap == 0`
 
+## gloss clip 재생성
+
+AIHub + 말뭉치 전체를 기준으로 대표 clip 후보를 다시 뽑고 새 사전을 만들 수 있습니다.
+
+산출물:
+
+- [`data/derived/gloss_candidate_manifest.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/gloss_candidate_manifest.json)
+- [`data/derived/word_clips_generated/`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_clips_generated)
+- [`data/derived/word_db_generated.json`](/C:/SSAFY/E104/S14P31E104/LKS/data/derived/word_db_generated.json)
+
+전체 후보 manifest 생성:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_clips.py --scan-only
+```
+
+기존 manifest 재사용해서 clip 추출:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_clips.py --reuse-manifest
+```
+
+샘플 검증용 소량 추출:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_clips.py --reuse-manifest --extract-limit 30 --max-glosses 30
+```
+
+말뭉치 전체 gloss inventory 생성:
+
+```powershell
+conda activate sonpyeonji-ai
+python scripts/build_gloss_inventory.py
+```
+
 ## seq2seq 학습
 
 운영용 전체 학습:
