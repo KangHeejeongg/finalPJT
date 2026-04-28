@@ -11,7 +11,7 @@ export const PageLayout = ({ header, footer, children }: PageLayoutProps) => {
     <div className="flex h-screen w-screen flex-col bg-surface-page">
         {header && <div className="flex-shrink-0">{header}</div>}
         <main className="flex-1 overflow-auto">{children}</main>
-        {footer && <div className="flex-shrink-0"></div>}
+        {footer && <div className="flex-shrink-0">{footer}</div>}
     </div>
   )
 }
