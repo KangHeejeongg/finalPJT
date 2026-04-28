@@ -2,59 +2,72 @@
 @import 'tailwindcss';
 
 @theme {
-  /* === Pink scale (브랜드 = 핑크 단일) === */
-  --color-pink-50: #fff6f7;
-  --color-pink-100: #ffe7eb;
-  --color-pink-300: #ffc8cf;
-  --color-pink-500: #e86575;
-  --color-pink-700: #b23e4e;
-  --color-pink-900: #6f2734;
-
-  /* === Neutral (웜 톤) === */
-  --color-neutral-0: #ffffff;
-  --color-neutral-50: #fafafa;
+  /* === Neutral (공통 배경 & 텍스트) === */
+  --color-neutral-0: #ffffff; /* 순백색 - 카드/박스 내부 */
+  --color-neutral-bg: #faf8f8; /* 웜 화이트 - 앱 전체 배경 */
   --color-neutral-100: #f5f2f2;
   --color-neutral-200: #ede3e3;
   --color-neutral-400: #b7b0ae;
-  --color-neutral-600: #7a6e6b;
-  --color-neutral-900: #3d3533;
-  --color-neutral-bg: #faf8f8;
+  --color-neutral-600: #7a6e6b; /* 서브 텍스트 (중간 회색) */
+  --color-neutral-900: #3d3533; /* 메인 텍스트 (검회색) */
+
+  /* === Purple scale (청인 / Hearing) === */
+  --color-purple-50: #faf3fb; /* 가장 옅음 - subtle tint */
+  --color-purple-100: #f3e8f5; /* 연한 보라 - 헤더 배경 */
+  --color-purple-300: #e2cce5; /* 중간 - border, divider */
+  --color-purple-500: #cfb1d4; /* 메인 보라 - 액션 버튼, 상태 점 */
+  --color-purple-700: #a389a8; /* 진한 보라 - 호버, 강조 */
+
+  /* === Pink scale (농인 / Signer) === */
+  --color-pink-50: #fff8f9; /* 가장 옅음 - subtle tint */
+  --color-pink-100: #feeff1; /* 연한 핑크 - 헤더 배경 */
+  --color-pink-300: #fbcfd8; /* 중간 - border, divider */
+  --color-pink-500: #f5aebc; /* 메인 핑크 - 액션 버튼, 상태 점 */
+  --color-pink-700: #d68798; /* 진한 핑크 - 호버, 강조 */
 
   /* === Red (에러 전용) === */
   --color-red-100: #fce4e6;
   --color-red-500: #d9525e;
   --color-red-700: #8c4148;
 
-  /* === Semantic — Action === */
-  --color-action-primary: var(--color-pink-700);
-  --color-action-primary-hover: var(--color-pink-900);
-  --color-action-primary-bg: var(--color-pink-100);
-  --color-action-primary-border: var(--color-pink-300);
-  --color-action-primary-fg: var(--color-neutral-0);
-
   /* === Semantic — Surface === */
   --color-surface-page: var(--color-neutral-bg);
   --color-surface-screen: var(--color-neutral-0);
-  --color-surface-card: var(--color-neutral-50);
-  --color-surface-tint: var(--color-pink-50);
+  --color-surface-card: var(--color-neutral-0);
 
   /* === Semantic — Text === */
   --color-text-primary: var(--color-neutral-900);
   --color-text-secondary: var(--color-neutral-600);
   --color-text-muted: var(--color-neutral-400);
+  --color-text-on-accent: var(--color-neutral-0);
 
   /* === Semantic — Border === */
   --color-border-light: var(--color-neutral-100);
   --color-border-default: var(--color-neutral-200);
 
-  /* === Role — 두 화면 구분 (핑크 농도로) === */
-  --color-role-hearing-bg: var(--color-pink-50);
-  --color-role-hearing-text: var(--color-neutral-900);
-  --color-role-hearing-dot: var(--color-neutral-600);
+  /*
+   * 역할 토큰 — 청인/농인 화면 구분
+   * action-fg: 파스텔 액션 버튼 위 텍스트는 흰색 대신 검회색을 사용해
+   *            WCAG AA 대비비(4.5:1) 통과. (#3d3533 on #cfb1d4 ≈ 5.7:1)
+   */
 
-  --color-role-signer-bg: var(--color-pink-100);
-  --color-role-signer-text: var(--color-pink-700);
-  --color-role-signer-dot: var(--color-pink-500);
+  /* === Role — 청인 (Hearing / Purple) === */
+  --color-hearing-bg: var(--color-purple-100);
+  --color-hearing-border: var(--color-purple-300);
+  --color-hearing-action: var(--color-purple-500);
+  --color-hearing-action-hover: var(--color-purple-700);
+  --color-hearing-action-fg: var(--color-text-primary);
+  --color-hearing-dot: var(--color-purple-500);
+  --color-hearing-focus-ring: var(--color-purple-700);
+
+  /* === Role — 농인 (Signer / Pink) === */
+  --color-signer-bg: var(--color-pink-100);
+  --color-signer-border: var(--color-pink-300);
+  --color-signer-action: var(--color-pink-500);
+  --color-signer-action-hover: var(--color-pink-700);
+  --color-signer-action-fg: var(--color-text-primary);
+  --color-signer-dot: var(--color-pink-500);
+  --color-signer-focus-ring: var(--color-pink-700);
 
   /* === Status === */
   --color-status-info-bg: var(--color-neutral-100);
@@ -65,10 +78,6 @@
   --color-status-error-text: var(--color-red-700);
   --color-status-error-dot: var(--color-red-500);
   --color-status-error-border: #f2c5ca;
-
-  --color-status-done-bg: var(--color-neutral-100);
-  --color-status-done-text: var(--color-neutral-900);
-  --color-status-done-dot: var(--color-pink-500);
 
   /* === Typography === */
   --font-sans: 'Pretendard Variable', -apple-system, 'Apple SD Gothic Neo',
