@@ -9,7 +9,7 @@
 | 역할 | 주소 |
 |---|---|
 | 청인 (상담원) | `ws://host:8000/ws/hearing` |
-| 농인 | `ws://host:8000/ws/deaf` |
+| 수어 사용자 | `ws://host:8000/ws/signer` |
 
 - 각 역할당 **동시 접속 1개**만 유지됩니다.
 - 같은 역할로 새 연결이 들어오면 기존 연결은 자동으로 끊깁니다.
@@ -23,17 +23,17 @@
       ↓
 서버 → { type: "connected", role: "hearing" }        ← 내 역할 확인
       ↓ (상대방이 이미 접속 중이면)
-서버 → { type: "peer_connected", role: "deaf" }       ← 상대방 접속 상태 확인
+서버 → { type: "peer_connected", role: "signer" }       ← 상대방 접속 상태 확인
 ```
 
 상대방이 나중에 접속하면:
 ```
-서버 → { type: "peer_connected", role: "deaf" }
+서버 → { type: "peer_connected", role: "signer" }
 ```
 
 상대방이 끊기면:
 ```
-서버 → { type: "peer_disconnected", role: "deaf" }
+서버 → { type: "peer_disconnected", role: "signer" }
 ```
 
 ---
@@ -80,8 +80,8 @@
 ```json
 {
   "type": "sign_to_speech_result",
-  "source": "deaf",
-  "gloss": "병원 어디",
+  "source": "signer",
+  "glosses": ["병원", "어디"],
   "korean": "병원이 어디에 있나요?",
   "audio": {
     "format": "mp3",
@@ -92,6 +92,10 @@
   }
 }
 ```
+
+- `glosses`: 수어 인식 결과 글로스 배열
+- `korean`: 청인 화면에 표시할 최종 한국어 문장
+- `audio`: 청인 화면에서 반복 재생할 MP3 음성 데이터
 
 오디오 재생 예시 (JavaScript):
 ```js
@@ -104,23 +108,39 @@ new Audio(URL.createObjectURL(blob)).play();
 
 ---
 
-## 농인 클라이언트
+## 수어 사용자 클라이언트
 
 ### 송신 메시지
 
 #### 수어 키포인트 전송
 ```json
 {
-  "type": "deaf_keypoints",
-  "keypoints": [
-    { "x": 0.10, "y": 0.25, "z": 0.0 },
-    { "x": 0.15, "y": 0.30, "z": 0.0 }
+  "type": "signer_keypoints",
+  "frames": [
+    {
+      "poseLandmarks": [
+        { "x": 0.10, "y": 0.25, "z": 0.0, "visibility": 0.99 }
+      ],
+      "leftHandLandmarks": [
+        { "x": 0.20, "y": 0.35, "z": 0.0, "visibility": 0.0 }
+      ],
+      "rightHandLandmarks": [
+        { "x": 0.30, "y": 0.45, "z": 0.0, "visibility": 0.0 }
+      ],
+      "faceLandmarks": [
+        { "x": 0.40, "y": 0.15, "z": 0.0, "visibility": 0.0 }
+      ],
+      "videoWidth": 640,
+      "videoHeight": 360
+    }
   ]
 }
 ```
 
-- `keypoints`: MediaPipe로 추출한 좌표 배열
-- 각 원소는 `{ x: float, y: float, z: float }` (정규화 좌표, 0.0 ~ 1.0)
+- `frames`: 녹화 종료 후 전송하는 MediaPipe 프레임 시퀀스
+- 각 프레임은 `poseLandmarks`, `leftHandLandmarks`, `rightHandLandmarks`, `faceLandmarks`, `videoWidth`, `videoHeight`를 포함합니다
+- 각 landmark 원소는 `{ x: float, y: float, z: float, visibility: float }` 형식이며, `x`, `y`는 정규화 좌표입니다
+- `frames`가 비어 있거나 필수 필드가 누락되면 서버는 `error` 메시지로 요청을 거절합니다
 
 #### Ping (연결 확인)
 ```json
@@ -177,13 +197,16 @@ new Audio(URL.createObjectURL(blob)).play();
 AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를 표시할 때 활용하세요.
 
 - `pipeline` 값: `"speech_to_sign"` / `"sign_to_speech"`
+- 이 메시지는 요청을 보낸 클라이언트 본인에게 전달됩니다
+- `speech_to_sign`: 청인 화면에 로딩 UI 표시
+- `sign_to_speech`: 수어 사용자 화면에 로딩 UI 표시
 
 #### 상대방 미접속
 ```json
 {
   "type": "peer_unavailable",
-  "target": "deaf",
-  "message": "deaf client is not connected"
+  "target": "signer",
+  "message": "signer client is not connected"
 }
 ```
 메시지를 보냈는데 상대방이 연결되어 있지 않을 때 수신합니다.
@@ -195,6 +218,15 @@ AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를
   "message": "unknown message type: foo"
 }
 ```
+
+수어 입력 흐름에서는 아래와 같은 에러 메시지를 받을 수 있습니다.
+
+- `invalid JSON payload`
+- `'frames' must be a list`
+- `'frames' must include at least one frame`
+- `invalid sign_to_speech result payload`
+- `sign_to_speech pipeline failed`
+- `unexpected signer websocket error`
 
 #### Pong
 ```json
@@ -216,21 +248,21 @@ AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를
 | type | 설명 |
 |---|---|
 | `connected` | 접속 성공 |
-| `peer_connected` | 농인 접속 |
-| `peer_disconnected` | 농인 연결 끊김 |
-| `peer_unavailable` | 농인 미접속 상태에서 메시지 전송 시 |
+| `peer_connected` | 수어 사용자 접속 |
+| `peer_disconnected` | 수어 사용자 연결 끊김 |
+| `peer_unavailable` | 수어 사용자 미접속 상태에서 메시지 전송 시 |
 | `processing` | AI 처리 중 |
-| `sign_to_speech_result` | 농인 수어 → 음성 변환 결과 |
+| `sign_to_speech_result` | 수어 사용자 수어 → 음성 변환 결과 |
 | `error` | 에러 |
 | `pong` | Ping 응답 |
 
-### 농인 송신
+### 수어 사용자 송신
 | type | 설명 |
 |---|---|
-| `deaf_keypoints` | 수어 키포인트 전송 |
+| `signer_keypoints` | 수어 MediaPipe 프레임 시퀀스 전송 |
 | `ping` | 연결 확인 |
 
-### 농인 수신
+### 수어 사용자 수신
 | type | 설명 |
 |---|---|
 | `connected` | 접속 성공 |

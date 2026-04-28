@@ -16,11 +16,11 @@ Jetson Nano 위에서 동작하는 것을 목표로 합니다.
         |
         |  WebSocket
         |
-농인 클라이언트 (/ws/deaf)
+수어 사용자 클라이언트 (/ws/signer)
 ```
 
-- 청인이 텍스트 또는 음성을 입력하면 서버가 수어(글로스 + 영상)로 변환해 농인에게 전달합니다.
-- 농인이 수어 키포인트 또는 영상을 전송하면 서버가 한국어 텍스트 + 음성으로 변환해 청인에게 전달합니다.
+- 청인이 텍스트 또는 음성을 입력하면 서버가 수어(글로스 + 영상)로 변환해 수어 사용자에게 전달합니다.
+- 수어 사용자가 수어 키포인트 또는 영상을 전송하면 서버가 한국어 텍스트 + 음성으로 변환해 청인에게 전달합니다.
 - 현재는 Mock 함수로 고정 응답을 반환하며, 실제 AI 모델 연동 시 `mock_translation.py`만 교체하면 됩니다.
 
 ---
@@ -31,7 +31,7 @@ Jetson Nano 위에서 동작하는 것을 목표로 합니다.
 app/
 ├── main.py                      # FastAPI 앱 생성, CORS, 라우터 등록, /health
 ├── routers/
-│   └── ws.py                    # /ws/hearing, /ws/deaf WebSocket 엔드포인트 정의
+│   └── ws.py                    # /ws/hearing, /ws/signer WebSocket 엔드포인트 정의
 ├── websocket/
 │   ├── manager.py               # ConnectionManager: 연결 관리 및 피어 메시지 전달
 │   └── handlers.py              # 메시지 타입별 비즈니스 로직
@@ -59,7 +59,7 @@ docs/
 | 엔드포인트 | 대상 |
 |---|---|
 | `ws://host:8000/ws/hearing` | 청인(상담원) 클라이언트 |
-| `ws://host:8000/ws/deaf` | 농인 클라이언트 |
+| `ws://host:8000/ws/signer` | 수어 사용자 클라이언트 |
 
 1:1 구조로 각 역할당 1개의 연결만 유지합니다. 새 연결이 들어오면 기존 연결은 자동으로 종료됩니다.
 
@@ -85,14 +85,14 @@ docs/
 농인: { type: "speech_to_sign_result", korean: "...", glosses: [...], keypoint_sequence: [...] }
 ```
 
-### 농인 → 청인 (Sign to Speech)
+### 수어 사용자 → 청인 (Sign to Speech)
 
 ```
-농인: { type: "deaf_keypoints", keypoints: [...] }
+수어 사용자: { type: "signer_keypoints", frames: [...] }
                     ↓
       서버: mock_keypoints_to_speech() 호출
                     ↓
-청인: { type: "sign_to_speech_result", gloss: "...", korean: "...", audio: { data: "..." } }
+청인: { type: "sign_to_speech_result", glosses: [...], korean: "...", audio: { data: "..." } }
 ```
 
 ---

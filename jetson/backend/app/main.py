@@ -8,7 +8,7 @@ from app.routers import ws
 """서버 앱 만들기"""
 app = FastAPI(
     title="Jetson WebSocket Backend",
-    description="1:1 hearing/deaf WebSocket skeleton with mock translation handlers.",
+    description="1:1 hearing/signer WebSocket skeleton with mock translation handlers.",
     version="0.1.0",
 )
 
