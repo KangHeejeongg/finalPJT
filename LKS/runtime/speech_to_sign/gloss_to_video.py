@@ -14,31 +14,43 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from core.config import OUTPUTS_DIR, WORD_CLIPS_DIR, WORD_DB_PATH, get_active_word_db_path
+from core.config import GENERATED_WORD_CLIPS_DIR, OUTPUTS_DIR, WORD_CLIPS_DIR, WORD_DB_PATH, get_active_word_db_path
 from core.data_utils.hangul_utils import text_to_jamo_seq
 
+# Maps lowercase directory-segment names to their local base paths.
+_CLIP_DIR_MAP = {
+    "word_clips_generated": GENERATED_WORD_CLIPS_DIR,
+    "word_clips": WORD_CLIPS_DIR,
+}
+
+
 def _resolve_clip_path(raw_path: str | Path) -> Path | None:
-    candidate = Path(raw_path)
+    # Normalize Windows backslash paths before constructing a Path object.
+    normalized_str = str(raw_path).replace("\\", "/")
+    candidate = Path(normalized_str)
     candidates = [candidate]
 
+    # Try the filename alone under every known clips directory.
     if candidate.name:
-        candidates.append(WORD_CLIPS_DIR / candidate.name)
+        for base_dir in _CLIP_DIR_MAP.values():
+            candidates.append(base_dir / candidate.name)
 
+    # Walk the path parts and re-root at the matching local directory.
     parts = [part.lower() for part in candidate.parts]
-    if "word_clips" in parts:
-        idx = parts.index("word_clips")
-        remainder = Path(*candidate.parts[idx + 1 :])
-        candidates.append(WORD_CLIPS_DIR / remainder)
+    for segment, base_dir in _CLIP_DIR_MAP.items():
+        if segment in parts:
+            idx = parts.index(segment)
+            remainder = Path(*candidate.parts[idx + 1 :])
+            candidates.append(base_dir / remainder)
 
     seen: set[str] = set()
     for path in candidates:
-        normalized = Path(path)
-        key = str(normalized).lower()
+        key = str(path).lower()
         if key in seen:
             continue
         seen.add(key)
-        if normalized.exists():
-            return normalized
+        if path.exists():
+            return path
     return None
 
 

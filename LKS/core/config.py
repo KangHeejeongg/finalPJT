@@ -75,6 +75,7 @@ GENERATED_WORD_KEYPOINT_CLIPS_DIR = DERIVED_DATA_DIR / "word_keypoint_clips_gene
 GENERATED_WORD_KEYPOINT_DB_PATH = DERIVED_DATA_DIR / "word_keypoint_db_generated.json"
 GLOSS_CANDIDATE_MANIFEST_PATH = DERIVED_DATA_DIR / "gloss_candidate_manifest.json"
 GLOSS_SELECTION_REPORT_PATH = DERIVED_DATA_DIR / "gloss_selection_report.json"
+GLOSS_PROJECTION_MAP_PATH = DERIVED_DATA_DIR / "gloss_projection_map.json"
 SEQ2SEQ_DATA_DIR    = DERIVED_DATA_DIR / "seq2seq"
 SEQ2SEQ_DATA_PATH   = SEQ2SEQ_DATA_DIR / "dataset.json"
 SEQ2SEQ_REPORT_PATH = SEQ2SEQ_DATA_DIR / "dataset_report.json"
@@ -130,8 +131,14 @@ def get_active_word_db_path() -> Path:
     if override:
         return Path(override)
 
-    mode = os.getenv("LKS_WORD_DB_MODE", "legacy").strip().lower()
+    mode = os.getenv("LKS_WORD_DB_MODE", "").strip().lower()
+    if mode == "legacy":
+        return WORD_DB_PATH
     if mode == "generated":
+        return GENERATED_WORD_DB_PATH
+
+    # Default behavior: prefer generated assets when available.
+    if GENERATED_WORD_DB_PATH.exists():
         return GENERATED_WORD_DB_PATH
     return WORD_DB_PATH
 
