@@ -21,6 +21,7 @@ FRAME_REQUIRED_KEYS = (
 
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
 SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
+INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
 
 
 async def handle_hearing_message(data: dict) -> None:
@@ -99,7 +100,13 @@ async def handle_signer_keypoints(data: dict) -> None:
         await manager.send_error("signer", "sign_to_speech pipeline failed")
         return
 
-    delivered = await send_sign_to_speech_result(result)
+    try:
+        delivered = await send_sign_to_speech_result(result)
+    except ValueError as exc:
+        logger.warning("Rejected sign_to_speech result payload: %s", exc)
+        await manager.send_error("signer", INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE)
+        return
+
     if not delivered:
         logger.info("sign_to_speech result not delivered because hearing peer is unavailable")
 
