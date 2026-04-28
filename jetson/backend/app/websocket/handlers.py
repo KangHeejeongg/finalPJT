@@ -21,7 +21,9 @@ FRAME_REQUIRED_KEYS = (
 
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
 SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
+SPEECH_TO_SIGN_RESULT_KEYS = ("korean", "glosses", "gloss_str", "keypoint_sequence")
 INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
+INVALID_SPEECH_TO_SIGN_RESULT_MESSAGE = "invalid speech_to_sign result payload"
 SUPPORTED_HEARING_AUDIO_FORMATS = {"webm", "wav"}
 
 
@@ -35,39 +37,11 @@ async def handle_hearing_message(data: dict) -> None:
         return
 
     if msg_type == "hearing_text":
-        korean = data.get("text", "")
-        await manager.send_processing("hearing", "speech_to_sign")
-        result = await mock_speech_to_sign(korean)
-        await manager.send_to_peer(
-            "hearing",
-            {
-                "type": "speech_to_sign_result",
-                "source": "hearing",
-                **result,
-            },
-        )
+        await handle_hearing_text(data)
         return
 
     if msg_type == "hearing_audio":
-        audio_base64 = data.get("audio_base64", "")
-        audio_format = data.get("format")
-        error = validate_hearing_audio_payload(audio_base64, audio_format)
-        if error is not None:
-            logger.warning("Rejected hearing_audio payload: %s", error)
-            await manager.send_error("hearing", error)
-            return
-        audio_format = audio_format.strip().lower()
-        await manager.send_processing("hearing", "speech_to_sign")
-        korean = await mock_audio_to_text(audio_base64, audio_format)
-        result = await mock_speech_to_sign(korean)
-        await manager.send_to_peer(
-            "hearing",
-            {
-                "type": "speech_to_sign_result",
-                "source": "hearing",
-                **result,
-            },
-        )
+        await handle_hearing_audio(data)
         return
 
     await manager.send_error("hearing", f"unknown message type: {msg_type}")
@@ -87,6 +61,68 @@ async def handle_signer_message(data: dict) -> None:
         return
 
     await manager.send_error("signer", f"unknown message type: {msg_type}")
+
+
+async def handle_hearing_text(data: dict) -> None:
+    korean = data.get("text", "")
+    error = validate_hearing_text_payload(korean)
+    if error is not None:
+        logger.warning("Rejected hearing_text payload: %s", error)
+        await manager.send_error("hearing", error)
+        return
+
+    korean = korean.strip()
+    logger.info("Received hearing_text payload")
+    await manager.send_processing("hearing", "speech_to_sign")
+
+    try:
+        result = await mock_speech_to_sign(korean)
+    except Exception:
+        logger.exception("speech_to_sign pipeline failed")
+        await manager.send_error("hearing", "speech_to_sign pipeline failed")
+        return
+
+    try:
+        delivered = await send_speech_to_sign_result(result)
+    except ValueError as exc:
+        logger.warning("Rejected speech_to_sign result payload: %s", exc)
+        await manager.send_error("hearing", INVALID_SPEECH_TO_SIGN_RESULT_MESSAGE)
+        return
+
+    if not delivered:
+        logger.info("speech_to_sign result not delivered because signer peer is unavailable")
+
+
+async def handle_hearing_audio(data: dict) -> None:
+    audio_base64 = data.get("audio_base64", "")
+    audio_format = data.get("format")
+    error = validate_hearing_audio_payload(audio_base64, audio_format)
+    if error is not None:
+        logger.warning("Rejected hearing_audio payload: %s", error)
+        await manager.send_error("hearing", error)
+        return
+
+    audio_format = audio_format.strip().lower()
+    logger.info("Received hearing_audio payload with format=%s", audio_format)
+    await manager.send_processing("hearing", "speech_to_sign")
+
+    try:
+        korean = await mock_audio_to_text(audio_base64, audio_format)
+        result = await mock_speech_to_sign(korean)
+    except Exception:
+        logger.exception("speech_to_sign pipeline failed")
+        await manager.send_error("hearing", "speech_to_sign pipeline failed")
+        return
+
+    try:
+        delivered = await send_speech_to_sign_result(result)
+    except ValueError as exc:
+        logger.warning("Rejected speech_to_sign result payload: %s", exc)
+        await manager.send_error("hearing", INVALID_SPEECH_TO_SIGN_RESULT_MESSAGE)
+        return
+
+    if not delivered:
+        logger.info("speech_to_sign result not delivered because signer peer is unavailable")
 
 
 async def handle_signer_keypoints(data: dict) -> None:
@@ -118,6 +154,18 @@ async def handle_signer_keypoints(data: dict) -> None:
         logger.info("sign_to_speech result not delivered because hearing peer is unavailable")
 
 
+async def send_speech_to_sign_result(result: dict) -> bool:
+    payload = normalize_speech_to_sign_result(result)
+    return await manager.send_to_peer(
+        "hearing",
+        {
+            "type": "speech_to_sign_result",
+            "source": "hearing",
+            **payload,
+        },
+    )
+
+
 async def send_sign_to_speech_result(result: dict) -> bool:
     payload = normalize_sign_to_speech_result(result)
     audio_bytes = payload["audio_bytes"]
@@ -138,6 +186,45 @@ async def send_sign_to_speech_result(result: dict) -> bool:
             },
         },
     )
+
+
+def normalize_speech_to_sign_result(result: object) -> dict:
+    if not isinstance(result, dict):
+        raise ValueError("speech_to_sign result must be an object")
+
+    for key in SPEECH_TO_SIGN_RESULT_KEYS:
+        if key not in result:
+            raise ValueError(f"speech_to_sign result is missing '{key}'")
+
+    korean = result["korean"]
+    if not isinstance(korean, str) or not korean.strip():
+        raise ValueError("'korean' must be a non-empty string")
+
+    glosses = result["glosses"]
+    if not isinstance(glosses, list) or not glosses:
+        raise ValueError("'glosses' must be a non-empty list")
+    if not all(isinstance(gloss, str) and gloss.strip() for gloss in glosses):
+        raise ValueError("'glosses' must contain non-empty strings")
+
+    gloss_str = result["gloss_str"]
+    if not isinstance(gloss_str, str) or not gloss_str.strip():
+        raise ValueError("'gloss_str' must be a non-empty string")
+
+    keypoint_sequence = result["keypoint_sequence"]
+    if not isinstance(keypoint_sequence, list) or not keypoint_sequence:
+        raise ValueError("'keypoint_sequence' must be a non-empty list")
+
+    for index, frame in enumerate(keypoint_sequence):
+        error = validate_keypoint_sequence_frame(frame, index)
+        if error is not None:
+            raise ValueError(error)
+
+    return {
+        "korean": korean.strip(),
+        "glosses": [gloss.strip() for gloss in glosses],
+        "gloss_str": gloss_str.strip(),
+        "keypoint_sequence": keypoint_sequence,
+    }
 
 
 def normalize_sign_to_speech_result(result: object) -> dict:
@@ -182,6 +269,12 @@ def validate_signer_frames(frames: object) -> str | None:
     return None
 
 
+def validate_hearing_text_payload(text: object) -> str | None:
+    if not isinstance(text, str) or not text.strip():
+        return "'text' must be a non-empty string"
+    return None
+
+
 def validate_hearing_audio_payload(audio_base64: object, audio_format: object) -> str | None:
     if not isinstance(audio_base64, str) or not audio_base64.strip():
         return "'audio_base64' must be a non-empty string"
@@ -193,6 +286,42 @@ def validate_hearing_audio_payload(audio_base64: object, audio_format: object) -
     if normalized_format not in SUPPORTED_HEARING_AUDIO_FORMATS:
         allowed_formats = ", ".join(sorted(SUPPORTED_HEARING_AUDIO_FORMATS))
         return f"'format' must be one of: {allowed_formats}"
+
+    return None
+
+
+def validate_keypoint_sequence_frame(frame: object, index: int) -> str | None:
+    if not isinstance(frame, dict):
+        return f"keypoint_sequence[{index}] must be an object"
+
+    required_keys = ("frame_index", "pose", "left_hand", "right_hand")
+    for key in required_keys:
+        if key not in frame:
+            return f"keypoint_sequence[{index}] is missing '{key}'"
+
+    if not isinstance(frame["frame_index"], int) or frame["frame_index"] < 0:
+        return f"keypoint_sequence[{index}].frame_index must be a non-negative integer"
+
+    for key in ("pose", "left_hand", "right_hand"):
+        if not isinstance(frame[key], list):
+            return f"keypoint_sequence[{index}].{key} must be a list"
+        error = validate_xyz_points(frame[key], index, key)
+        if error is not None:
+            return error
+
+    return None
+
+
+def validate_xyz_points(points: list[object], frame_index: int, field_name: str) -> str | None:
+    for point_index, point in enumerate(points):
+        if not isinstance(point, dict):
+            return f"keypoint_sequence[{frame_index}].{field_name}[{point_index}] must be an object"
+
+        for key in ("x", "y", "z"):
+            if key not in point:
+                return f"keypoint_sequence[{frame_index}].{field_name}[{point_index}] is missing '{key}'"
+            if not isinstance(point[key], (int, float)):
+                return f"keypoint_sequence[{frame_index}].{field_name}[{point_index}].{key} must be numeric"
 
     return None
 

@@ -230,6 +230,17 @@ AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를
 - `sign_to_speech pipeline failed`
 - `unexpected signer websocket error`
 
+청인 입력 흐름에서는 아래와 같은 에러 메시지를 받을 수 있습니다.
+
+- `invalid JSON payload`
+- `'text' must be a non-empty string`
+- `'audio_base64' must be a non-empty string`
+- `'format' must be provided`
+- `'format' must be one of: wav, webm`
+- `invalid speech_to_sign result payload`
+- `speech_to_sign pipeline failed`
+- `unexpected hearing websocket error`
+
 #### Pong
 ```json
 { "type": "pong" }
