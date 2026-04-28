@@ -7,6 +7,17 @@ from app.services.mock_translation import (
 )
 from app.websocket.manager import manager
 
+FRAME_REQUIRED_KEYS = (
+    "poseLandmarks",
+    "leftHandLandmarks",
+    "rightHandLandmarks",
+    "faceLandmarks",
+    "videoWidth",
+    "videoHeight",
+)
+
+LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
+
 
 async def handle_hearing_message(data: dict) -> None:
     msg_type = data.get("type")
@@ -61,6 +72,10 @@ async def handle_signer_message(data: dict) -> None:
 
     if msg_type == "signer_keypoints":
         frames = data.get("frames", [])
+        error = validate_signer_frames(frames)
+        if error is not None:
+            await manager.send_error("signer", error)
+            return
         await manager.send_processing("signer", "sign_to_speech")
         result = await mock_keypoints_to_speech(frames)
         await send_sign_to_speech_result(result)
@@ -88,3 +103,53 @@ async def send_sign_to_speech_result(result: dict) -> None:
             },
         },
     )
+
+
+def validate_signer_frames(frames: object) -> str | None:
+    if not isinstance(frames, list):
+        return "'frames' must be a list"
+    if not frames:
+        return "'frames' must include at least one frame"
+
+    for index, frame in enumerate(frames):
+        error = validate_signer_frame(frame, index)
+        if error is not None:
+            return error
+    return None
+
+
+def validate_signer_frame(frame: object, index: int) -> str | None:
+    if not isinstance(frame, dict):
+        return f"frame[{index}] must be an object"
+
+    for key in FRAME_REQUIRED_KEYS:
+        if key not in frame:
+            return f"frame[{index}] is missing '{key}'"
+
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+        if not isinstance(frame[key], list):
+            return f"frame[{index}].{key} must be a list"
+
+    if not isinstance(frame["videoWidth"], int) or frame["videoWidth"] <= 0:
+        return f"frame[{index}].videoWidth must be a positive integer"
+    if not isinstance(frame["videoHeight"], int) or frame["videoHeight"] <= 0:
+        return f"frame[{index}].videoHeight must be a positive integer"
+
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+        error = validate_landmarks(frame[key], index, key)
+        if error is not None:
+            return error
+    return None
+
+
+def validate_landmarks(landmarks: list[object], frame_index: int, field_name: str) -> str | None:
+    for landmark_index, landmark in enumerate(landmarks):
+        if not isinstance(landmark, dict):
+            return f"frame[{frame_index}].{field_name}[{landmark_index}] must be an object"
+
+        for key in LANDMARK_REQUIRED_KEYS:
+            if key not in landmark:
+                return f"frame[{frame_index}].{field_name}[{landmark_index}] is missing '{key}'"
+            if not isinstance(landmark[key], (int, float)):
+                return f"frame[{frame_index}].{field_name}[{landmark_index}].{key} must be numeric"
+    return None
