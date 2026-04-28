@@ -20,6 +20,7 @@ FRAME_REQUIRED_KEYS = (
 )
 
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
+SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
 
 
 async def handle_hearing_message(data: dict) -> None:
@@ -104,15 +105,16 @@ async def handle_signer_keypoints(data: dict) -> None:
 
 
 async def send_sign_to_speech_result(result: dict) -> bool:
-    audio_bytes = result["audio_bytes"]
+    payload = normalize_sign_to_speech_result(result)
+    audio_bytes = payload["audio_bytes"]
     audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
     return await manager.send_to_peer(
         "signer",
         {
             "type": "sign_to_speech_result",
             "source": "signer",
-            "glosses": result["glosses"],
-            "korean": result["korean"],
+            "glosses": payload["glosses"],
+            "korean": payload["korean"],
             "audio": {
                 "format": "mp3",
                 "encoding": "base64",
@@ -122,6 +124,35 @@ async def send_sign_to_speech_result(result: dict) -> bool:
             },
         },
     )
+
+
+def normalize_sign_to_speech_result(result: object) -> dict:
+    if not isinstance(result, dict):
+        raise ValueError("sign_to_speech result must be an object")
+
+    for key in SIGN_TO_SPEECH_RESULT_KEYS:
+        if key not in result:
+            raise ValueError(f"sign_to_speech result is missing '{key}'")
+
+    glosses = result["glosses"]
+    if not isinstance(glosses, list) or not glosses:
+        raise ValueError("'glosses' must be a non-empty list")
+    if not all(isinstance(gloss, str) and gloss.strip() for gloss in glosses):
+        raise ValueError("'glosses' must contain non-empty strings")
+
+    korean = result["korean"]
+    if not isinstance(korean, str) or not korean.strip():
+        raise ValueError("'korean' must be a non-empty string")
+
+    audio_bytes = result["audio_bytes"]
+    if not isinstance(audio_bytes, bytes) or not audio_bytes:
+        raise ValueError("'audio_bytes' must be non-empty bytes")
+
+    return {
+        "glosses": [gloss.strip() for gloss in glosses],
+        "korean": korean.strip(),
+        "audio_bytes": audio_bytes,
+    }
 
 
 def validate_signer_frames(frames: object) -> str | None:

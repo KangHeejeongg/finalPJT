@@ -144,6 +144,10 @@ async def mock_keypoints_to_speech(frames: list) -> dict:
 }
 ```
 
+- `glosses`는 비어 있지 않은 문자열 배열이어야 합니다.
+- `korean`은 비어 있지 않은 문장 문자열이어야 합니다.
+- `audio_bytes`는 비어 있지 않은 MP3 bytes 여야 합니다.
+
 **구현 예시:**
 
 ```python
