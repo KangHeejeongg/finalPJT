@@ -81,7 +81,7 @@
 {
   "type": "sign_to_speech_result",
   "source": "signer",
-  "gloss": "병원 어디",
+  "glosses": ["병원", "어디"],
   "korean": "병원이 어디에 있나요?",
   "audio": {
     "format": "mp3",
@@ -92,6 +92,8 @@
   }
 }
 ```
+
+- `glosses`: 수어 인식 결과 글로스 배열
 
 오디오 재생 예시 (JavaScript):
 ```js

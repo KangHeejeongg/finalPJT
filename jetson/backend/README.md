@@ -92,7 +92,7 @@ docs/
                     ↓
       서버: mock_keypoints_to_speech() 호출
                     ↓
-청인: { type: "sign_to_speech_result", gloss: "...", korean: "...", audio: { data: "..." } }
+청인: { type: "sign_to_speech_result", glosses: [...], korean: "...", audio: { data: "..." } }
 ```
 
 ---
