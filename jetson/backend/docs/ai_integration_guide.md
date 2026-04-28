@@ -65,6 +65,13 @@ async def mock_speech_to_sign(korean: str) -> dict:
 }
 ```
 
+- `korean`은 비어 있지 않은 문자열이어야 합니다.
+- `glosses`는 비어 있지 않은 문자열 배열이어야 합니다.
+- `gloss_str`는 비어 있지 않은 문자열이어야 합니다.
+- `keypoint_sequence`는 비어 있지 않은 프레임 배열이어야 합니다.
+- 각 frame은 `frame_index`, `pose`, `left_hand`, `right_hand`를 포함해야 합니다.
+- 각 point는 `{ "x": float, "y": float, "z": float }` 형식이어야 합니다.
+
 **구현 예시:**
 
 ```python
@@ -97,7 +104,7 @@ async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
 | 파라미터 | 타입 | 설명 |
 |---|---|---|
 | `audio_base64` | `str` | Base64 인코딩된 오디오 데이터 |
-| `audio_format` | `str` | 오디오 포맷  예: `"webm"`, `"mp4"`, `"wav"` |
+| `audio_format` | `str` | 오디오 포맷. 현재 `"webm"` 또는 `"wav"` |
 
 **반드시 반환해야 하는 값:**
 

@@ -65,7 +65,9 @@
 }
 ```
 
-- `format`: `"webm"` / `"mp4"` / `"wav"` 등 실제 오디오 포맷
+- `audio_base64`: 녹음 종료 후 전체 오디오 바이너리를 Base64로 인코딩한 문자열
+- `format`: 실제 오디오 포맷. `"webm"` 또는 `"wav"`만 지원합니다
+- 청인 클라이언트는 오디오를 청크로 나누지 않고, 녹음이 끝난 뒤 전체 데이터를 한 번에 전송합니다
 
 #### Ping (연결 확인)
 ```json
@@ -227,6 +229,17 @@ AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를
 - `invalid sign_to_speech result payload`
 - `sign_to_speech pipeline failed`
 - `unexpected signer websocket error`
+
+청인 입력 흐름에서는 아래와 같은 에러 메시지를 받을 수 있습니다.
+
+- `invalid JSON payload`
+- `'text' must be a non-empty string`
+- `'audio_base64' must be a non-empty string`
+- `'format' must be provided`
+- `'format' must be one of: wav, webm`
+- `invalid speech_to_sign result payload`
+- `speech_to_sign pipeline failed`
+- `unexpected hearing websocket error`
 
 #### Pong
 ```json
