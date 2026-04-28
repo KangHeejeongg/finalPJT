@@ -13,8 +13,17 @@ async def hearing_socket(websocket: WebSocket) -> None:
     await manager.connect("hearing", websocket)
     try:
         while True:
-            data = await websocket.receive_json()
-            await handle_hearing_message(data)
+            try:
+                data = await websocket.receive_json()
+            except ValueError:
+                await manager.send_error("hearing", "invalid JSON payload")
+                continue
+
+            try:
+                await handle_hearing_message(data)
+            except Exception:
+                logger.exception("Unhandled hearing websocket error")
+                await manager.send_error("hearing", "unexpected hearing websocket error")
     except WebSocketDisconnect:
         await manager.disconnect("hearing", websocket)
 
