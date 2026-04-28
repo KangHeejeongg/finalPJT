@@ -136,6 +136,7 @@ new Audio(URL.createObjectURL(blob)).play();
 - `frames`: 녹화 종료 후 전송하는 MediaPipe 프레임 시퀀스
 - 각 프레임은 `poseLandmarks`, `leftHandLandmarks`, `rightHandLandmarks`, `faceLandmarks`, `videoWidth`, `videoHeight`를 포함합니다
 - 각 landmark 원소는 `{ x: float, y: float, z: float, visibility: float }` 형식이며, `x`, `y`는 정규화 좌표입니다
+- `frames`가 비어 있거나 필수 필드가 누락되면 서버는 `error` 메시지로 요청을 거절합니다
 
 #### Ping (연결 확인)
 ```json
