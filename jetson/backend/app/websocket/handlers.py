@@ -22,6 +22,7 @@ FRAME_REQUIRED_KEYS = (
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
 SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
 INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
+SUPPORTED_HEARING_AUDIO_FORMATS = {"webm", "wav"}
 
 
 async def handle_hearing_message(data: dict) -> None:
@@ -49,7 +50,13 @@ async def handle_hearing_message(data: dict) -> None:
 
     if msg_type == "hearing_audio":
         audio_base64 = data.get("audio_base64", "")
-        audio_format = data.get("format", "webm")
+        audio_format = data.get("format")
+        error = validate_hearing_audio_payload(audio_base64, audio_format)
+        if error is not None:
+            logger.warning("Rejected hearing_audio payload: %s", error)
+            await manager.send_error("hearing", error)
+            return
+        audio_format = audio_format.strip().lower()
         await manager.send_processing("hearing", "speech_to_sign")
         korean = await mock_audio_to_text(audio_base64, audio_format)
         result = await mock_speech_to_sign(korean)
@@ -172,6 +179,21 @@ def validate_signer_frames(frames: object) -> str | None:
         error = validate_signer_frame(frame, index)
         if error is not None:
             return error
+    return None
+
+
+def validate_hearing_audio_payload(audio_base64: object, audio_format: object) -> str | None:
+    if not isinstance(audio_base64, str) or not audio_base64.strip():
+        return "'audio_base64' must be a non-empty string"
+
+    if not isinstance(audio_format, str) or not audio_format.strip():
+        return "'format' must be provided"
+
+    normalized_format = audio_format.strip().lower()
+    if normalized_format not in SUPPORTED_HEARING_AUDIO_FORMATS:
+        allowed_formats = ", ".join(sorted(SUPPORTED_HEARING_AUDIO_FORMATS))
+        return f"'format' must be one of: {allowed_formats}"
+
     return None
 
 
