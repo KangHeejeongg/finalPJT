@@ -14,7 +14,7 @@ class TransitionSelector:
 
     def __init__(self, max_entries: int = 32) -> None:
         self.max_entries = max_entries
-        self._lru: OrderedDict[tuple[str, str, int], ClipAsset] = OrderedDict()
+        self._lru: OrderedDict[tuple[str, str, int, str, int | None], ClipAsset] = OrderedDict()
 
     def get(
         self,
@@ -22,12 +22,17 @@ class TransitionSelector:
         prev_label: str,
         next_label: str,
         target_fps: int,
+        transition_method: str = "smoothstep",
+        transition_frames: int | None = None,
     ) -> tuple[ClipAsset | None, str]:
-        key = (prev_label, next_label, target_fps)
+        key = (prev_label, next_label, target_fps, transition_method, transition_frames)
         if key in self._lru:
             clip = self._lru.pop(key)
             self._lru[key] = clip
             return clip, "memory"
+
+        if transition_method != "smoothstep" or transition_frames is not None:
+            return None, "miss"
 
         disk_clip = load_prebuilt_transition(asset_root, prev_label, next_label)
         if disk_clip is None:
@@ -42,8 +47,10 @@ class TransitionSelector:
         next_label: str,
         target_fps: int,
         clip: ClipAsset,
+        transition_method: str = "smoothstep",
+        transition_frames: int | None = None,
     ) -> None:
-        key = (prev_label, next_label, target_fps)
+        key = (prev_label, next_label, target_fps, transition_method, transition_frames)
         if key in self._lru:
             self._lru.pop(key)
         self._lru[key] = clip
