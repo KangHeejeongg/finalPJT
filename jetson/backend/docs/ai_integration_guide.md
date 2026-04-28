@@ -122,17 +122,17 @@ async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
 
 ---
 
-### 3. `mock_keypoints_to_speech` — 수어 키포인트 → 음성
+### 3. `mock_keypoints_to_speech` — 수어 MediaPipe 프레임 시퀀스 → 음성
 
-**트리거:** 농인이 MediaPipe 키포인트를 전송했을 때.
+**트리거:** 수어 사용자가 MediaPipe 프레임 시퀀스를 전송했을 때.
 
 ```python
-async def mock_keypoints_to_speech(keypoints: list) -> dict:
+async def mock_keypoints_to_speech(frames: list) -> dict:
 ```
 
 | 파라미터 | 타입 | 설명 |
 |---|---|---|
-| `keypoints` | `list` | 수어 키포인트 배열. 각 원소는 `{"x": float, "y": float, "z": float}` |
+| `frames` | `list` | MediaPipe 프레임 배열. 각 프레임은 `poseLandmarks`, `leftHandLandmarks`, `rightHandLandmarks`, `faceLandmarks`, `videoWidth`, `videoHeight`를 포함 |
 
 **반드시 반환해야 하는 dict:**
 
@@ -147,9 +147,9 @@ async def mock_keypoints_to_speech(keypoints: list) -> dict:
 **구현 예시:**
 
 ```python
-async def mock_keypoints_to_speech(keypoints: list) -> dict:
-    # 1. 키포인트 시퀀스 → 수어 글로스 인식
-    gloss = your_keypoint_model(keypoints)  # str
+async def mock_keypoints_to_speech(frames: list) -> dict:
+    # 1. MediaPipe 프레임 시퀀스 → 수어 글로스 인식
+    gloss = your_keypoint_model(frames)  # str
 
     # 2. 글로스 → 한국어
     korean = your_gloss_to_korean_model(gloss)
@@ -211,11 +211,11 @@ FastAPI는 async 기반입니다. PyTorch 등 동기 모델을 호출할 때 이
 ```python
 import asyncio
 
-async def mock_keypoints_to_speech(keypoints: list) -> dict:
+async def mock_keypoints_to_speech(frames: list) -> dict:
     loop = asyncio.get_event_loop()
 
     # 동기 모델을 별도 스레드에서 실행
-    gloss = await loop.run_in_executor(None, sign_model.predict, keypoints)
+    gloss = await loop.run_in_executor(None, sign_model.predict, frames)
     korean = await loop.run_in_executor(None, gloss_model.translate, gloss)
     audio_bytes = await loop.run_in_executor(None, tts_model.synthesize, korean)
 
