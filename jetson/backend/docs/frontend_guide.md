@@ -193,6 +193,9 @@ new Audio(URL.createObjectURL(blob)).play();
 AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를 표시할 때 활용하세요.
 
 - `pipeline` 값: `"speech_to_sign"` / `"sign_to_speech"`
+- 이 메시지는 요청을 보낸 클라이언트 본인에게 전달됩니다
+- `speech_to_sign`: 청인 화면에 로딩 UI 표시
+- `sign_to_speech`: 수어 사용자 화면에 로딩 UI 표시
 
 #### 상대방 미접속
 ```json
