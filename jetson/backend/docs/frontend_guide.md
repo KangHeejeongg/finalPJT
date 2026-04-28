@@ -219,6 +219,15 @@ AI 파이프라인이 결과를 생성 중일 때 먼저 옵니다. 로딩 UI를
 }
 ```
 
+수어 입력 흐름에서는 아래와 같은 에러 메시지를 받을 수 있습니다.
+
+- `invalid JSON payload`
+- `'frames' must be a list`
+- `'frames' must include at least one frame`
+- `invalid sign_to_speech result payload`
+- `sign_to_speech pipeline failed`
+- `unexpected signer websocket error`
+
 #### Pong
 ```json
 { "type": "pong" }
