@@ -19,7 +19,7 @@ const variantStyles: Record<
     },
     hearing: {
         bg: 'bg-hearing-bg',
-        text: 'text-hearing-actioin-fg',
+        text: 'text-hearing-action-fg',
         dot: 'bg-hearing-dot',
     },
     signer: {

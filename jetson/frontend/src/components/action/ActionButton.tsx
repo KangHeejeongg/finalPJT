@@ -16,16 +16,19 @@ const variantStyles: Record<ActionButtonVariant, string> = {
   neutral: 'bg-neutral-100 text-text-primary border border-border-default',
 };
 
-export const ActionButton =
-  () =>
-  ({ variant, children, className, ...rest }: ActionButtonProps) => {
-    return (
-      <button
-        type="button"
-        className={`rounded-md px-6 py-3 text-base font-semibold transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${variantStyles[variant]} ${className ?? ''}`}
-        {...rest}
-      >
-        {children}
-      </button>
-    );
-  };
+export const ActionButton = ({
+  variant,
+  children,
+  className,
+  ...rest
+}: ActionButtonProps) => {
+  return (
+    <button
+      type="button"
+      className={`rounded-md px-6 py-3 text-base font-semibold transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${variantStyles[variant]} ${className ?? ''}`}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
+};
