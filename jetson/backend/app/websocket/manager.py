@@ -4,7 +4,7 @@ from fastapi import WebSocket
 class ConnectionManager:
     def __init__(self) -> None:
         self.hearing: WebSocket | None = None
-        self.deaf: WebSocket | None = None
+        self.signer: WebSocket | None = None
 
     async def connect(self, role: str, websocket: WebSocket) -> None:
         await websocket.accept()
@@ -76,22 +76,22 @@ class ConnectionManager:
     def _get(self, role: str) -> WebSocket | None:
         if role == "hearing":
             return self.hearing
-        if role == "deaf":
-            return self.deaf
+        if role == "signer":
+            return self.signer
         raise ValueError(f"unknown role: {role}")
 
     def _set(self, role: str, websocket: WebSocket | None) -> None:
         if role == "hearing":
             self.hearing = websocket
             return
-        if role == "deaf":
-            self.deaf = websocket
+        if role == "signer":
+            self.signer = websocket
             return
         raise ValueError(f"unknown role: {role}")
 
     @staticmethod
     def _peer_role(role: str) -> str:
-        return "deaf" if role == "hearing" else "hearing"
+        return "signer" if role == "hearing" else "hearing"
 
     @staticmethod
     async def _safe_send(websocket: WebSocket, message: dict) -> None:

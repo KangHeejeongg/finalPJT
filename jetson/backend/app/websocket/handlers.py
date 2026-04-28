@@ -50,33 +50,33 @@ async def handle_hearing_message(data: dict) -> None:
     await manager.send_error("hearing", f"unknown message type: {msg_type}")
 
 
-async def handle_deaf_message(data: dict) -> None:
+async def handle_signer_message(data: dict) -> None:
     msg_type = data.get("type")
 
     if msg_type == "ping":
-        websocket = manager.deaf
+        websocket = manager.signer
         if websocket is not None:
             await websocket.send_json({"type": "pong"})
         return
 
-    if msg_type == "deaf_keypoints":
-        keypoints = data.get("keypoints", [])
-        await manager.send_processing("deaf", "sign_to_speech")
-        result = await mock_keypoints_to_speech(keypoints)
+    if msg_type == "signer_keypoints":
+        frames = data.get("frames", [])
+        await manager.send_processing("signer", "sign_to_speech")
+        result = await mock_keypoints_to_speech(frames)
         await send_sign_to_speech_result(result)
         return
 
-    await manager.send_error("deaf", f"unknown message type: {msg_type}")
+    await manager.send_error("signer", f"unknown message type: {msg_type}")
 
 
 async def send_sign_to_speech_result(result: dict) -> None:
     audio_bytes = result["audio_bytes"]
     audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
     await manager.send_to_peer(
-        "deaf",
+        "signer",
         {
             "type": "sign_to_speech_result",
-            "source": "deaf",
+            "source": "signer",
             "gloss": result["gloss"],
             "korean": result["korean"],
             "audio": {
