@@ -10,6 +10,10 @@ export function getKeypoint3D(flatArray, index) {
   );
 }
 
+export function getKeypoint3DConfidence(flatArray, index) {
+  return Number(flatArray?.[index * 4 + 3]) || 0;
+}
+
 export function getKeypoint2D(flatArray, index) {
   const base = index * 3;
 

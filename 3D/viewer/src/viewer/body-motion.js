@@ -9,6 +9,7 @@ import {
   createBasis,
   datasetToWorld,
   getKeypoint3D,
+  getKeypoint3DConfidence,
   pointDirection,
   remapClamped,
 } from './keypoint-utils.js';
@@ -18,6 +19,7 @@ export {
   createBasis,
   datasetToWorld,
   getKeypoint3D,
+  getKeypoint3DConfidence,
   pointDirection,
   remapClamped,
 };
@@ -236,14 +238,27 @@ export function createHandRigAppliers({
 
   function applyFingerChainFromFrame(sidePrefix, fingerName, handPoints, indices, options = {}) {
     const smoothing = options.smoothing ?? 1;
+    const minConfidence = options.minConfidence ?? 0.05;
     const bone1 = `${sidePrefix}Hand${fingerName}1`;
     const bone2 = `${sidePrefix}Hand${fingerName}2`;
     const bone3 = `${sidePrefix}Hand${fingerName}3`;
+
+    if (indices.some((index) => getKeypoint3DConfidence(handPoints, index) < minConfidence)) {
+      return;
+    }
 
     const p0 = getKeypoint3D(handPoints, indices[0]);
     const p1 = getKeypoint3D(handPoints, indices[1]);
     const p2 = getKeypoint3D(handPoints, indices[2]);
     const p3 = getKeypoint3D(handPoints, indices[3]);
+
+    if (
+      p0.distanceToSquared(p1) < 1e-8 ||
+      p1.distanceToSquared(p2) < 1e-8 ||
+      p2.distanceToSquared(p3) < 1e-8
+    ) {
+      return;
+    }
 
     setBoneTowardDirection(bone1, bone2, pointDirection(p0, p1), { smoothing });
     scene.updateMatrixWorld(true);

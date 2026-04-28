@@ -9,11 +9,22 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '');
   const dataRoot = env.VITE_VIEWER_DATA_ROOT ?? env.THREE_D_PUBLIC_DATA_ROOT;
   const videoRoot = env.VITE_VIEWER_VIDEO_ROOT ?? env.THREE_D_PUBLIC_VIDEO_ROOT;
+  const sentenceRoot =
+    env.VITE_SENTENCE_DATA_ROOT ??
+    env.THREE_D_SENTENCES_ROOT ??
+    resolve(__dirname, '../sen');
+  const wordRoot =
+    env.VITE_WORD_DATA_ROOT ??
+    env.THREE_D_WORDS_ROOT ??
+    resolve(__dirname, '../data/words');
 
   return {
     plugins: [
       externalStaticPlugin('/data', dataRoot),
       externalStaticPlugin('/videos', videoRoot),
+      externalStaticPlugin('/sen', sentenceRoot),
+      externalStaticPlugin('/words', wordRoot),
+      wordIndexPlugin('/words-index.json', wordRoot),
     ],
     server: {
       fs: {
@@ -21,14 +32,19 @@ export default defineConfig(({ mode }) => {
           __dirname,
           ...(dataRoot ? [dataRoot] : []),
           ...(videoRoot ? [videoRoot] : []),
+          ...(sentenceRoot ? [sentenceRoot] : []),
+          ...(wordRoot ? [wordRoot] : []),
         ],
       },
     },
     build: {
+      emptyOutDir: false,
+      reportCompressedSize: false,
       rollupOptions: {
         input: {
           main: resolve(__dirname, 'index.html'),
           compare: resolve(__dirname, 'compare.html'),
+          sentence: resolve(__dirname, 'sentence.html'),
         },
       },
     },
@@ -71,6 +87,51 @@ function externalStaticPlugin(urlPrefix, rootDir) {
 
           res.setHeader('Content-Type', contentTypeFor(filePath));
           fs.createReadStream(filePath).pipe(res);
+        });
+      });
+    },
+  };
+}
+
+function wordIndexPlugin(urlPath, rootDir) {
+  return {
+    name: 'word-index',
+    configureServer(server) {
+      if (!rootDir) {
+        return;
+      }
+
+      const absoluteRoot = path.resolve(rootDir);
+
+      server.middlewares.use((req, res, next) => {
+        const requestUrl = req.url?.split('?')[0] ?? '';
+
+        if (requestUrl !== urlPath) {
+          next();
+          return;
+        }
+
+        fs.readdir(absoluteRoot, { withFileTypes: true }, (error, entries) => {
+          if (error) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ words: [], error: error.message }));
+            return;
+          }
+
+          const words = entries
+            .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
+            .map((entry) => {
+              const word = entry.name.slice(0, -'.json'.length);
+              return {
+                word,
+                file: entry.name,
+                path: `/words/${encodeURIComponent(word)}.json`,
+              };
+            })
+            .sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ words }));
         });
       });
     },
