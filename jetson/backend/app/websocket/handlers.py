@@ -1,4 +1,5 @@
 import base64
+import logging
 
 from app.services.mock_translation import (
     mock_audio_to_text,
@@ -6,6 +7,21 @@ from app.services.mock_translation import (
     mock_speech_to_sign,
 )
 from app.websocket.manager import manager
+
+logger = logging.getLogger(__name__)
+
+FRAME_REQUIRED_KEYS = (
+    "poseLandmarks",
+    "leftHandLandmarks",
+    "rightHandLandmarks",
+    "faceLandmarks",
+    "videoWidth",
+    "videoHeight",
+)
+
+LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
+SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
+INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
 
 
 async def handle_hearing_message(data: dict) -> None:
@@ -50,35 +66,62 @@ async def handle_hearing_message(data: dict) -> None:
     await manager.send_error("hearing", f"unknown message type: {msg_type}")
 
 
-async def handle_deaf_message(data: dict) -> None:
+async def handle_signer_message(data: dict) -> None:
     msg_type = data.get("type")
 
     if msg_type == "ping":
-        websocket = manager.deaf
+        websocket = manager.signer
         if websocket is not None:
             await websocket.send_json({"type": "pong"})
         return
 
-    if msg_type == "deaf_keypoints":
-        keypoints = data.get("keypoints", [])
-        await manager.send_processing("deaf", "sign_to_speech")
-        result = await mock_keypoints_to_speech(keypoints)
-        await send_sign_to_speech_result(result)
+    if msg_type == "signer_keypoints":
+        await handle_signer_keypoints(data)
         return
 
-    await manager.send_error("deaf", f"unknown message type: {msg_type}")
+    await manager.send_error("signer", f"unknown message type: {msg_type}")
 
 
-async def send_sign_to_speech_result(result: dict) -> None:
-    audio_bytes = result["audio_bytes"]
+async def handle_signer_keypoints(data: dict) -> None:
+    frames = data.get("frames", [])
+    error = validate_signer_frames(frames)
+    if error is not None:
+        logger.warning("Rejected signer_keypoints payload: %s", error)
+        await manager.send_error("signer", error)
+        return
+
+    logger.info("Received signer_keypoints payload with %d frame(s)", len(frames))
+    await manager.send_processing("signer", "sign_to_speech")
+
+    try:
+        result = await mock_keypoints_to_speech(frames)
+    except Exception:
+        logger.exception("sign_to_speech pipeline failed")
+        await manager.send_error("signer", "sign_to_speech pipeline failed")
+        return
+
+    try:
+        delivered = await send_sign_to_speech_result(result)
+    except ValueError as exc:
+        logger.warning("Rejected sign_to_speech result payload: %s", exc)
+        await manager.send_error("signer", INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE)
+        return
+
+    if not delivered:
+        logger.info("sign_to_speech result not delivered because hearing peer is unavailable")
+
+
+async def send_sign_to_speech_result(result: dict) -> bool:
+    payload = normalize_sign_to_speech_result(result)
+    audio_bytes = payload["audio_bytes"]
     audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
-    await manager.send_to_peer(
-        "deaf",
+    return await manager.send_to_peer(
+        "signer",
         {
             "type": "sign_to_speech_result",
-            "source": "deaf",
-            "gloss": result["gloss"],
-            "korean": result["korean"],
+            "source": "signer",
+            "glosses": payload["glosses"],
+            "korean": payload["korean"],
             "audio": {
                 "format": "mp3",
                 "encoding": "base64",
@@ -88,3 +131,82 @@ async def send_sign_to_speech_result(result: dict) -> None:
             },
         },
     )
+
+
+def normalize_sign_to_speech_result(result: object) -> dict:
+    if not isinstance(result, dict):
+        raise ValueError("sign_to_speech result must be an object")
+
+    for key in SIGN_TO_SPEECH_RESULT_KEYS:
+        if key not in result:
+            raise ValueError(f"sign_to_speech result is missing '{key}'")
+
+    glosses = result["glosses"]
+    if not isinstance(glosses, list) or not glosses:
+        raise ValueError("'glosses' must be a non-empty list")
+    if not all(isinstance(gloss, str) and gloss.strip() for gloss in glosses):
+        raise ValueError("'glosses' must contain non-empty strings")
+
+    korean = result["korean"]
+    if not isinstance(korean, str) or not korean.strip():
+        raise ValueError("'korean' must be a non-empty string")
+
+    audio_bytes = result["audio_bytes"]
+    if not isinstance(audio_bytes, bytes) or not audio_bytes:
+        raise ValueError("'audio_bytes' must be non-empty bytes")
+
+    return {
+        "glosses": [gloss.strip() for gloss in glosses],
+        "korean": korean.strip(),
+        "audio_bytes": audio_bytes,
+    }
+
+
+def validate_signer_frames(frames: object) -> str | None:
+    if not isinstance(frames, list):
+        return "'frames' must be a list"
+    if not frames:
+        return "'frames' must include at least one frame"
+
+    for index, frame in enumerate(frames):
+        error = validate_signer_frame(frame, index)
+        if error is not None:
+            return error
+    return None
+
+
+def validate_signer_frame(frame: object, index: int) -> str | None:
+    if not isinstance(frame, dict):
+        return f"frame[{index}] must be an object"
+
+    for key in FRAME_REQUIRED_KEYS:
+        if key not in frame:
+            return f"frame[{index}] is missing '{key}'"
+
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+        if not isinstance(frame[key], list):
+            return f"frame[{index}].{key} must be a list"
+
+    if not isinstance(frame["videoWidth"], int) or frame["videoWidth"] <= 0:
+        return f"frame[{index}].videoWidth must be a positive integer"
+    if not isinstance(frame["videoHeight"], int) or frame["videoHeight"] <= 0:
+        return f"frame[{index}].videoHeight must be a positive integer"
+
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+        error = validate_landmarks(frame[key], index, key)
+        if error is not None:
+            return error
+    return None
+
+
+def validate_landmarks(landmarks: list[object], frame_index: int, field_name: str) -> str | None:
+    for landmark_index, landmark in enumerate(landmarks):
+        if not isinstance(landmark, dict):
+            return f"frame[{frame_index}].{field_name}[{landmark_index}] must be an object"
+
+        for key in LANDMARK_REQUIRED_KEYS:
+            if key not in landmark:
+                return f"frame[{frame_index}].{field_name}[{landmark_index}] is missing '{key}'"
+            if not isinstance(landmark[key], (int, float)):
+                return f"frame[{frame_index}].{field_name}[{landmark_index}].{key} must be numeric"
+    return None

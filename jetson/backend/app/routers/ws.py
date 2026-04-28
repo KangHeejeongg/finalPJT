@@ -1,9 +1,11 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+import logging
 
-from app.websocket.handlers import handle_deaf_message, handle_hearing_message
+from app.websocket.handlers import handle_hearing_message, handle_signer_message
 from app.websocket.manager import manager
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 """청인 client 입구"""
 @router.websocket("/hearing")
@@ -17,13 +19,22 @@ async def hearing_socket(websocket: WebSocket) -> None:
         await manager.disconnect("hearing", websocket)
 
 
-"""농인 client 입구"""
-@router.websocket("/deaf")
-async def deaf_socket(websocket: WebSocket) -> None:
-    await manager.connect("deaf", websocket)
+"""수어 사용자 client 입구"""
+@router.websocket("/signer")
+async def signer_socket(websocket: WebSocket) -> None:
+    await manager.connect("signer", websocket)
     try:
         while True:
-            data = await websocket.receive_json()
-            await handle_deaf_message(data)
+            try:
+                data = await websocket.receive_json()
+            except ValueError:
+                await manager.send_error("signer", "invalid JSON payload")
+                continue
+
+            try:
+                await handle_signer_message(data)
+            except Exception:
+                logger.exception("Unhandled signer websocket error")
+                await manager.send_error("signer", "unexpected signer websocket error")
     except WebSocketDisconnect:
-        await manager.disconnect("deaf", websocket)
+        await manager.disconnect("signer", websocket)

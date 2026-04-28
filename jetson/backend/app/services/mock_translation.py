@@ -31,10 +31,10 @@ async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
     return "안녕하세요."
 
 
-async def mock_keypoints_to_speech(keypoints: list) -> dict:
-    _ = keypoints
+async def mock_keypoints_to_speech(frames: list) -> dict:
+    _ = frames
     return {
-        "gloss": "감사",
+        "glosses": ["감사"],
         "korean": "감사합니다.",
-        "audio_bytes": b"mock mp3 bytes for deaf_keypoints",
+        "audio_bytes": b"mock mp3 bytes for signer_keypoints",
     }
