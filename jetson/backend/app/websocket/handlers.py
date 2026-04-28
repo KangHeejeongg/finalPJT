@@ -111,7 +111,7 @@ async def send_sign_to_speech_result(result: dict) -> bool:
         {
             "type": "sign_to_speech_result",
             "source": "signer",
-            "gloss": result["gloss"],
+            "glosses": result["glosses"],
             "korean": result["korean"],
             "audio": {
                 "format": "mp3",

@@ -138,7 +138,7 @@ async def mock_keypoints_to_speech(frames: list) -> dict:
 
 ```python
 {
-    "gloss":       str,
+    "glosses":     list[str],
     "korean":      str,
     "audio_bytes": bytes,  # MP3 bytes
 }
@@ -149,16 +149,16 @@ async def mock_keypoints_to_speech(frames: list) -> dict:
 ```python
 async def mock_keypoints_to_speech(frames: list) -> dict:
     # 1. MediaPipe 프레임 시퀀스 → 수어 글로스 인식
-    gloss = your_keypoint_model(frames)  # str
+    glosses = your_keypoint_model(frames)  # list[str]
 
     # 2. 글로스 → 한국어
-    korean = your_gloss_to_korean_model(gloss)
+    korean = your_gloss_to_korean_model(glosses)
 
     # 3. 한국어 → TTS
     audio_bytes = your_tts_model(korean)
 
     return {
-        "gloss":       gloss,
+        "glosses":     glosses,
         "korean":      korean,
         "audio_bytes": audio_bytes,
     }
@@ -215,11 +215,11 @@ async def mock_keypoints_to_speech(frames: list) -> dict:
     loop = asyncio.get_event_loop()
 
     # 동기 모델을 별도 스레드에서 실행
-    gloss = await loop.run_in_executor(None, sign_model.predict, frames)
-    korean = await loop.run_in_executor(None, gloss_model.translate, gloss)
+    glosses = await loop.run_in_executor(None, sign_model.predict, frames)
+    korean = await loop.run_in_executor(None, gloss_model.translate, glosses)
     audio_bytes = await loop.run_in_executor(None, tts_model.synthesize, korean)
 
-    return {"gloss": gloss, "korean": korean, "audio_bytes": audio_bytes}
+    return {"glosses": glosses, "korean": korean, "audio_bytes": audio_bytes}
 ```
 
 ---
