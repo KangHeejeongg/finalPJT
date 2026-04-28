@@ -30,10 +30,18 @@ const loadButton = document.querySelector('#load-sentence');
 const playButton = document.querySelector('#play-sentence');
 const stopButton = document.querySelector('#stop-sentence');
 const showFrameButton = document.querySelector('#show-sentence-frame');
+const interpolationTestNameInput = document.querySelector('#interpolation-test-name');
+const interpolationWordsInput = document.querySelector('#interpolation-words');
+const interpolationFramesInput = document.querySelector('#interpolation-frames');
+const runInterpolationButton = document.querySelector('#run-interpolation-test');
+const interpolationMethodContainer = document.querySelector('#interpolation-methods');
+const interpolationReportButton = document.querySelector('#load-interpolation-report');
+const interpolationReportEl = document.querySelector('#interpolation-report');
 
 const urlParams = new URLSearchParams(window.location.search);
 const initialSentencePath = urlParams.get('src') || '/sen/sentence.json';
 const autoplayOnReady = urlParams.get('autoplay') === '1';
+const interpolationMethods = ['linear', 'smoothstep', 'hermite', 'catmull_rom', 'bezier'];
 pathInput.value = initialSentencePath;
 
 const {
@@ -178,6 +186,10 @@ function setStatus(message) {
   frameLabelEl.textContent = message;
 }
 
+function setInterpolationReport(message) {
+  interpolationReportEl.textContent = message;
+}
+
 async function fetchJson(url) {
   const response = await fetch(url);
 
@@ -219,6 +231,102 @@ async function loadSentence(path = pathInput.value) {
   if (autoplayOnReady) {
     playSentence();
   }
+}
+
+function interpolationTestName() {
+  return String(interpolationTestNameInput.value || 'default')
+    .trim()
+    .replace(/[^A-Za-z0-9_.-]/g, '-')
+    || 'default';
+}
+
+function interpolationSentencePath(method) {
+  return `/sen/interpolation-tests/${encodeURIComponent(interpolationTestName())}/${method}.json`;
+}
+
+function interpolationReportPath() {
+  return `/sen/interpolation-tests/${encodeURIComponent(interpolationTestName())}/report.json`;
+}
+
+function markActiveInterpolationMethod(method) {
+  interpolationMethodContainer.querySelectorAll('[data-method]').forEach((button) => {
+    button.classList.toggle('is-active', button.dataset.method === method);
+  });
+}
+
+function wordsForInterpolation() {
+  return String(interpolationWordsInput.value || '')
+    .split(/[,\s]+/)
+    .map((word) => word.trim())
+    .filter(Boolean);
+}
+
+async function runInterpolationTest() {
+  const words = wordsForInterpolation();
+  if (!words.length) {
+    throw new Error('Enter at least one word.');
+  }
+
+  const transitionFrames = Math.max(1, Math.floor(Number(interpolationFramesInput.value) || 12));
+  const testName = interpolationTestName();
+  runInterpolationButton.disabled = true;
+  setInterpolationReport('Running...');
+  setStatus(`Generating interpolation test: ${testName}`);
+
+  try {
+    const response = await fetch('/api/interpolation-tests/run', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        testName,
+        words,
+        transitionFrames,
+      }),
+    });
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(payload.error || `Failed to run interpolation test: ${response.status}`);
+    }
+    renderInterpolationReport(payload.report);
+    await loadInterpolationMethod('smoothstep');
+  } finally {
+    runInterpolationButton.disabled = false;
+  }
+}
+
+function renderInterpolationReport(report) {
+  if (!report?.methods) {
+    setInterpolationReport('Report unavailable.');
+    return;
+  }
+
+  const lines = Object.entries(report.methods).map(([method, summary]) => {
+    const speed = Number(summary.max_speed_ratio || 0).toFixed(2);
+    const terminal = Number(summary.terminal_discontinuity || 0).toFixed(3);
+    const overshoot = Number(summary.max_overshoot || 0).toFixed(3);
+    return `${method}: frames ${summary.frame_count}, transition ${summary.transition_frame_count_max}, speed ${speed}, terminal ${terminal}, overshoot ${overshoot}`;
+  });
+  const warnings = Array.isArray(report.failed_or_warning_methods) && report.failed_or_warning_methods.length
+    ? `Warnings: ${report.failed_or_warning_methods.join(', ')}`
+    : 'Warnings: -';
+  setInterpolationReport(`${warnings}\n${lines.join('\n')}`);
+}
+
+async function loadInterpolationReport() {
+  const report = await fetchJson(interpolationReportPath());
+  renderInterpolationReport(report);
+}
+
+async function loadInterpolationMethod(method) {
+  if (!interpolationMethods.includes(method)) {
+    throw new Error(`Unknown interpolation method: ${method}`);
+  }
+  const path = interpolationSentencePath(method);
+  pathInput.value = path;
+  markActiveInterpolationMethod(method);
+  await loadSentence(path);
 }
 
 function applyHeadPose(headPose, smoothing = 1) {
@@ -504,6 +612,36 @@ function setupUi() {
   pathInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       loadButton.click();
+    }
+  });
+  runInterpolationButton.addEventListener('click', async () => {
+    try {
+      await runInterpolationTest();
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message);
+      setInterpolationReport(error.message);
+    }
+  });
+  interpolationMethodContainer.addEventListener('click', async (event) => {
+    const method = event.target?.dataset?.method;
+    if (!method) {
+      return;
+    }
+    try {
+      await loadInterpolationMethod(method);
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message);
+    }
+  });
+  interpolationReportButton.addEventListener('click', async () => {
+    try {
+      await loadInterpolationReport();
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message);
+      setInterpolationReport(error.message);
     }
   });
 }

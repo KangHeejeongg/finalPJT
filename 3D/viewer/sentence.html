@@ -50,6 +50,43 @@
             />
             <button type="button" class="action-button action-button--small" id="show-sentence-frame">Show</button>
           </div>
+          <div class="interpolation-panel">
+            <div class="interpolation-config-grid">
+              <input
+                id="interpolation-test-name"
+                class="frame-input"
+                type="text"
+                value="default"
+                aria-label="Interpolation Test Name"
+              />
+              <input
+                id="interpolation-words"
+                class="frame-input"
+                type="text"
+                value="1 시간_10분 해결"
+                aria-label="Interpolation Words"
+              />
+              <input
+                id="interpolation-frames"
+                class="frame-input"
+                type="number"
+                min="1"
+                step="1"
+                value="12"
+                aria-label="Transition Frames"
+              />
+              <button type="button" class="action-button action-button--small" id="run-interpolation-test">Run</button>
+            </div>
+            <div class="interpolation-method-grid" id="interpolation-methods">
+              <button type="button" class="action-button action-button--small" data-method="linear">Linear</button>
+              <button type="button" class="action-button action-button--small" data-method="smoothstep">Smoothstep</button>
+              <button type="button" class="action-button action-button--small" data-method="hermite">Hermite</button>
+              <button type="button" class="action-button action-button--small" data-method="catmull_rom">Catmull</button>
+              <button type="button" class="action-button action-button--small" data-method="bezier">Bezier</button>
+              <button type="button" class="action-button action-button--small" id="load-interpolation-report">Report</button>
+            </div>
+            <pre id="interpolation-report" class="interpolation-report"></pre>
+          </div>
         </div>
       </section>
     </div>
