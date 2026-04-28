@@ -1,4 +1,5 @@
 import base64
+import logging
 
 from app.services.mock_translation import (
     mock_audio_to_text,
@@ -6,6 +7,8 @@ from app.services.mock_translation import (
     mock_speech_to_sign,
 )
 from app.websocket.manager import manager
+
+logger = logging.getLogger(__name__)
 
 FRAME_REQUIRED_KEYS = (
     "poseLandmarks",
@@ -71,23 +74,39 @@ async def handle_signer_message(data: dict) -> None:
         return
 
     if msg_type == "signer_keypoints":
-        frames = data.get("frames", [])
-        error = validate_signer_frames(frames)
-        if error is not None:
-            await manager.send_error("signer", error)
-            return
-        await manager.send_processing("signer", "sign_to_speech")
-        result = await mock_keypoints_to_speech(frames)
-        await send_sign_to_speech_result(result)
+        await handle_signer_keypoints(data)
         return
 
     await manager.send_error("signer", f"unknown message type: {msg_type}")
 
 
-async def send_sign_to_speech_result(result: dict) -> None:
+async def handle_signer_keypoints(data: dict) -> None:
+    frames = data.get("frames", [])
+    error = validate_signer_frames(frames)
+    if error is not None:
+        logger.warning("Rejected signer_keypoints payload: %s", error)
+        await manager.send_error("signer", error)
+        return
+
+    logger.info("Received signer_keypoints payload with %d frame(s)", len(frames))
+    await manager.send_processing("signer", "sign_to_speech")
+
+    try:
+        result = await mock_keypoints_to_speech(frames)
+    except Exception:
+        logger.exception("sign_to_speech pipeline failed")
+        await manager.send_error("signer", "sign_to_speech pipeline failed")
+        return
+
+    delivered = await send_sign_to_speech_result(result)
+    if not delivered:
+        logger.info("sign_to_speech result not delivered because hearing peer is unavailable")
+
+
+async def send_sign_to_speech_result(result: dict) -> bool:
     audio_bytes = result["audio_bytes"]
     audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
-    await manager.send_to_peer(
+    return await manager.send_to_peer(
         "signer",
         {
             "type": "sign_to_speech_result",
