@@ -23,7 +23,7 @@ const signerReducer = (state: SignerState, action: SignerAction): SignerState =>
     case 'DELIVERED':
       return state === 'loading' ? 'delivered' : state;
     case 'RECEIVE_REPLY':
-      return state === 'delivered' ? 'result' : state;
+      return state === 'loading' || state === 'delivered' ? 'result' : state;
     case 'ANSWER':
       return state === 'result' ? 'recording' : state;
     case 'REPLAY':

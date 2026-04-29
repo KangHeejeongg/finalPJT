@@ -1,19 +1,103 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-// todo: 실오디오 연동 후 교체. 현재는 화면 구현만 함. (props로 audioUrl, duration 등 받을 자리)
-const DUMMY_PROGRESS_PCT = 35;
-const DUMMY_CURRENT = '0:01';
-const DUMMY_DURATION = '0:03';
+import type { AudioPayload } from '@/types/ws';
 
-export const VoicePlayer = () => {
+type VoicePlayerProps = {
+  audio: AudioPayload | null;
+  playbackSpeed?: number;
+};
+
+const formatTime = (seconds: number) => {
+  if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+};
+
+export const VoicePlayer = ({ audio, playbackSpeed = 1 }: VoicePlayerProps) => {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  // base64 -> Blob URL -> audio element. cleanup 시 URL revoke
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl || !audio) return;
+
+    const bytes = atob(audio.data);
+    const arr = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+    const blob = new Blob([arr], { type: audio.content_type });
+    const url = URL.createObjectURL(blob);
+    audioEl.src = url;
+
+    return () => {
+      URL.revokeObjectURL(url);
+      audioEl.removeAttribute('src');
+      audioEl.load();
+    };
+  }, [audio]);
+
+  // 재생/시간/duration 이벤트 리스너 등록 (브라우저 이벤트 콜백이라 set-state-in-effect 룰 통과)
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+
+    const handlePlay = () => setPlaying(true);
+    const handlePause = () => setPlaying(false);
+    const handleTimeUpdate = () => setCurrentTime(audioEl.currentTime);
+    const handleLoadedMetadata = () => setDuration(audioEl.duration);
+    const handleEnded = () => {
+      setPlaying(false);
+      setCurrentTime(0);
+    };
+
+    audioEl.addEventListener('play', handlePlay);
+    audioEl.addEventListener('pause', handlePause);
+    audioEl.addEventListener('timeupdate', handleTimeUpdate);
+    audioEl.addEventListener('loadedmetadata', handleLoadedMetadata);
+    audioEl.addEventListener('ended', handleEnded);
+
+    return () => {
+      audioEl.removeEventListener('play', handlePlay);
+      audioEl.removeEventListener('pause', handlePause);
+      audioEl.removeEventListener('timeupdate', handleTimeUpdate);
+      audioEl.removeEventListener('loadedmetadata', handleLoadedMetadata);
+      audioEl.removeEventListener('ended', handleEnded);
+    };
+  }, []);
+
+  // SpeedPills에서 변경한 재생속도 반영
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+    audioEl.playbackRate = playbackSpeed;
+  }, [playbackSpeed]);
+
+  const progressPct = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const disabled = !audio;
+
+  const togglePlay = () => {
+    const audioEl = audioRef.current;
+    if (!audioEl || !audio) return;
+    if (playing) {
+      audioEl.pause();
+    } else {
+      void audioEl.play();
+    }
+  };
+
   return (
     <div className="border-border-light bg-surface-screen flex items-center gap-2.5 rounded-md border px-3 py-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
+      <audio ref={audioRef} preload="auto" />
+
       <button
         type="button"
-        onClick={() => setPlaying((p) => !p)}
+        onClick={togglePlay}
+        disabled={disabled}
         aria-label={playing ? '일시정지' : '재생'}
-        className="bg-hearing-action flex size-7 flex-shrink-0 items-center justify-center rounded-full"
+        className="bg-hearing-action flex size-7 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-50"
       >
         {playing ? (
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
@@ -30,12 +114,12 @@ export const VoicePlayer = () => {
       <div className="h-[3px] flex-1 overflow-hidden rounded-sm bg-neutral-200">
         <div
           className="bg-hearing-action h-full rounded-sm"
-          style={{ width: `${DUMMY_PROGRESS_PCT}%` }}
+          style={{ width: `${progressPct}%` }}
         />
       </div>
 
       <span className="text-text-secondary text-xs tabular-nums">
-        {DUMMY_CURRENT} / {DUMMY_DURATION}
+        {formatTime(currentTime)} / {formatTime(duration)}
       </span>
     </div>
   );
