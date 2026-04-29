@@ -6,20 +6,30 @@ import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
 import { StatusBar } from '../components/layout/StatusBar';
 import { HearingProvider } from '../contexts/HearingProvider';
-import { useHearingFlow } from '../hooks/useHearingFlow';
+import { HearingSessionProvider } from '../contexts/HearingSessionProvider';
+import { useHearingSession } from '../hooks/useHearingSession';
+
+// SessionProvider 내부에서만 useHearingSession 호출 가능 — 별도 컴포넌트로 분리
+const HearingPageContent = () => {
+  const { state, dispatch } = useHearingSession();
+
+  return (
+    <PageLayout
+      header={<StatusBar left={<StateBadge state={state} />} right={<TtsToggle />} />}
+      footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
+    >
+      <HearingScreenSwitch state={state} dispatch={dispatch} />
+    </PageLayout>
+  );
+};
 
 export const HearingPage = () => {
-  const { state, dispatch } = useHearingFlow();
-
   return (
     <DeviceFrame>
       <HearingProvider>
-        <PageLayout
-          header={<StatusBar left={<StateBadge state={state} />} right={<TtsToggle />} />}
-          footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
-        >
-          <HearingScreenSwitch state={state} dispatch={dispatch} />
-        </PageLayout>
+        <HearingSessionProvider>
+          <HearingPageContent />
+        </HearingSessionProvider>
       </HearingProvider>
     </DeviceFrame>
   );
