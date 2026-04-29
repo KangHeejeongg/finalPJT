@@ -1,3 +1,4 @@
+import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { HearingDemoPanel } from '../components/hearing/HearingDemoPanel';
 import { HearingScreenSwitch } from '../components/hearing/HearingScreenSwitch';
 import { StateBadge } from '../components/hearing/StateBadge';
@@ -11,11 +12,21 @@ import { useHearingSession } from '../hooks/useHearingSession';
 
 // SessionProvider 내부에서만 useHearingSession 호출 가능 — 별도 컴포넌트로 분리
 const HearingPageContent = () => {
-  const { state, dispatch } = useHearingSession();
+  const { state, dispatch, peerConnected } = useHearingSession();
 
   return (
     <PageLayout
-      header={<StatusBar left={<StateBadge state={state} />} right={<TtsToggle />} />}
+      header={
+        <StatusBar
+          left={<StateBadge state={state} />}
+          right={
+            <>
+              <PeerStatusBadge peerConnected={peerConnected} peerLabel="고객" />
+              <TtsToggle />
+            </>
+          }
+        />
+      }
       footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
     >
       <HearingScreenSwitch state={state} dispatch={dispatch} />
