@@ -1,0 +1,164 @@
+// * 공통 PayLoad
+
+export type Role = 'hearing' | 'signer';
+
+// ? 송신용 (signer_keypoints) - MediaPipe 출력 그대로
+export type Landmark = {
+    x: number;
+    y: number;
+    z: number;
+    visibility: number;
+};
+
+// ? 수신용 (speech_to_sign_result.keypoint_sequence) - visibility 없음
+export type Keypoint = {
+    x: number;
+    y: number;
+    z: number;
+}
+
+// signer_keypoints 송신 시 1프레임 구조
+export type SignerFrame = {
+    poseLandmarks: Landmark[];
+    leftHandLandmarks: Landmark[];
+    rightHandLandmarks: Landmark[];
+    faceLandmarks: Landmark[];
+    videoWidth: number;
+    videoHeight: number;
+};
+
+// speech_to_sign_result.keypoint_sequence 1프레임 구조
+export type KeypointFrame = {
+    frame_index: number;
+    pose: Keypoint[];        // 33개 (MediaPipe Pose)
+    left_hand: Keypoint[];   // 21개
+    right_hand: Keypoint[];  // 21개
+};
+
+// sign_to_speech_result.audio
+export type AudioPayload = {
+    format: 'mp3';
+    encoding: 'base64';
+    content_type: 'audio/mpeg';
+    byte_length: number;
+    data: string; // base64로 인코딩된 mp3
+};
+
+// 청인이 받는 결과 payload (수어 -> 한국어/음성)
+export type SignToSpeechResult = {
+    source: 'signer';
+    glosses: string[];
+    korean: string;
+    audio: AudioPayload;
+};
+
+// 농인이 받는 결과 페이로드 (한국어 -> 수어 골격)
+export type SpeechToSignResult = {
+    source: 'hearing';
+    korean: string;
+    glosses: string[];
+    gloss_str: string;
+    keypoint_sequence: KeypointFrame[];
+};
+
+// * =================================
+// * 공통 수신 메시지 (청인/농인 모두 받음)
+// * =================================
+export type ConnectedMessage = {
+    type: 'connected';
+    role: Role; // 나의 역할
+};
+
+export type PeerConnectedMessage = {
+    type: 'peer_connected';
+    role: Role; // 상대방 역할
+};
+
+export type PeerDisconnectedMessage = {
+    type: 'peer_disconnected';
+    role: Role; // 상대방 역할
+};
+
+export type PeerUnavailableMessage = {
+    type: 'peer_unavailable';
+    target: Role;
+    message: string;
+};
+
+export type ProcessingPipeline = 'speech_to_sign' | 'sign_to_speech';
+
+export type ProcessingMessage = {
+    type: 'processing';
+    pipeline: ProcessingPipeline;
+};
+
+export type ErrorMessage = {
+    type: 'error';
+    message: string;
+}
+
+export type PongMessage = {
+    type: 'pong';
+}
+
+type CommonIncomingMessage =
+| ConnectedMessage
+| PeerConnectedMessage
+| PeerDisconnectedMessage
+| PeerUnavailableMessage
+| ProcessingMessage
+| ErrorMessage
+| PongMessage;
+
+
+// * =================================
+// * 청인(hearing) 송신 / 수신
+// * =================================
+export type HearingTextMessage = {
+    type: 'hearing_text';
+    text: string;
+};
+
+export type AudioFormat = 'webm' | 'wav';
+
+export type HearingAudioMessage = {
+    type: 'hearing_audio';
+    audio_base64: string;
+    format: AudioFormat;
+};
+
+export type PingMessage = {
+    type: 'ping';
+};
+
+export type HearingOutgoingMessage = 
+| HearingTextMessage
+| HearingAudioMessage
+| PingMessage;
+
+export type SignToSpeechResultMessage = {
+    type: 'sign_to_speech_result';
+} & SignToSpeechResult;
+
+export type HearingIncomingMessage = 
+| CommonIncomingMessage
+| SignToSpeechResultMessage;
+
+// * =================================
+// * 농인(Signer) 송신 / 수신
+// * =================================
+
+export type SignerKeypointsMessage = {
+    type: 'signer_keypoints';
+    frames: SignerFrame[];
+};
+
+export type SignerOutgoingMessage = SignerKeypointsMessage | PingMessage;
+
+export type SpeechToSignResultMessage = {
+    type: 'speech_to_sign_result';
+} & SpeechToSignResult;
+
+export type SignerIncomingMessage = 
+| CommonIncomingMessage
+| SpeechToSignResultMessage;
