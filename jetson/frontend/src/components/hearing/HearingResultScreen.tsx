@@ -3,6 +3,8 @@ import type { HearingDispatch } from '@/hooks/useHearingFlow';
 
 import { ActionBar } from '../action/ActionBar';
 import { ActionButton } from '../action/ActionButton';
+import { SpeedPills } from './SpeedPills';
+import { VoicePlayer } from './VoicePlayer';
 
 type HearingResultScreenProps = {
   dispatch: HearingDispatch;
@@ -27,8 +29,12 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
         <div className="text-text-muted text-xs tracking-wider uppercase">음성 재생 (TTS)</div>
 
         {ttsEnabled ? (
-          // Step 6에서 VoicePlayer + SpeedPills 들어갈 자리
-          <div className="text-text-muted text-xs">(음성 플레이어는 다음 단계에서 추가)</div>
+          <div className="flex flex-col gap-2">
+            <VoicePlayer />
+            <div className="flex justify-end">
+              <SpeedPills />
+            </div>
+          </div>
         ) : (
           <div className="border-border-default text-text-muted flex items-center gap-1.5 rounded-md border border-dashed bg-neutral-50 px-3 py-2 text-xs">
             <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">

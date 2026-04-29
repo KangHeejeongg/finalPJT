@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
-import type { HearingContextValue } from './HearingContext';
+import type { HearingContextValue, PlaybackSpeed } from './HearingContext';
 import { HearingContext } from './HearingContext';
 
 type HearingProviderProps = {
@@ -10,17 +10,16 @@ type HearingProviderProps = {
 
 export const HearingProvider = ({ children }: HearingProviderProps) => {
   const [ttsEnabled, setTtsEnabled] = useState(true);
+  const [playbackSpeed, setPlaybackSpeed] = useState<PlaybackSpeed>(1);
 
   const toggleTts = useCallback(() => {
     setTtsEnabled((prev) => !prev);
   }, []);
 
   const value = useMemo<HearingContextValue>(
-    () => ({ ttsEnabled, toggleTts }),
-    [ttsEnabled, toggleTts],
+    () => ({ ttsEnabled, toggleTts, playbackSpeed, setPlaybackSpeed }),
+    [ttsEnabled, toggleTts, playbackSpeed],
   );
 
-  return (
-    <HearingContext.Provider value={value}>{children}</HearingContext.Provider>
-  );
+  return <HearingContext.Provider value={value}>{children}</HearingContext.Provider>;
 };
