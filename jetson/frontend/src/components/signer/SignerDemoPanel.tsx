@@ -1,21 +1,13 @@
 // ! 데모용 임시 패널. WebSocket 연동 후 삭제 예정.
-import type { SignerAction, SignerDispatch, SignerState } from '../../hooks/useSignerFlow';
+// 상태 가드를 우회해 자유 점프할 수 있도록 JUMP_TO 액션을 사용.
+import type { SignerDispatch, SignerState } from '../../hooks/useSignerFlow';
 
 type SignerDemoPanelProps = {
   state: SignerState;
   dispatch: SignerDispatch;
 };
 
-const ALL_ACTIONS: SignerAction['type'][] = [
-  'START_RECORDING',
-  'STOP_RECORDING',
-  'DELIVERED',
-  'RECEIVE_REPLY',
-  'REPLAY',
-  'ANSWER',
-  'CANCEL',
-  'RESET',
-];
+const ALL_STATES: SignerState[] = ['idle', 'recording', 'loading', 'delivered', 'result'];
 
 export const SignerDemoPanel = ({ state, dispatch }: SignerDemoPanelProps) => {
   if (!import.meta.env.DEV) return null;
@@ -25,16 +17,23 @@ export const SignerDemoPanel = ({ state, dispatch }: SignerDemoPanelProps) => {
       <span className="text-text-muted font-semibold tracking-wider uppercase">
         DEMO · state={state}
       </span>
-      {ALL_ACTIONS.map((type) => (
-        <button
-          key={type}
-          type="button"
-          onClick={() => dispatch({ type })}
-          className="border-border-default bg-surface-screen text-text-secondary hover:bg-surface-page rounded-md border px-2 py-1"
-        >
-          {type}
-        </button>
-      ))}
+      {ALL_STATES.map((target) => {
+        const isActive = state === target;
+        return (
+          <button
+            key={target}
+            type="button"
+            onClick={() => dispatch({ type: 'JUMP_TO', target })}
+            className={
+              isActive
+                ? 'border-signer-action bg-signer-bg text-signer-action-hover rounded-md border px-2 py-1 font-semibold'
+                : 'border-border-default bg-surface-screen text-text-secondary hover:bg-surface-page rounded-md border px-2 py-1'
+            }
+          >
+            {target}
+          </button>
+        );
+      })}
     </div>
   );
 };
