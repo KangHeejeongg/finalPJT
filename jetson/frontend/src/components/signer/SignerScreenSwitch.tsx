@@ -17,7 +17,7 @@ export const SignerScreenSwitch = ({ state, dispatch }: SignerScreenSwitchProps)
     case 'recording':
       return <SignerRecordingScreen dispatch={dispatch} />;
     case 'loading':
-      return <SignerLoadingScreen dispatch={dispatch} />;
+      return <SignerLoadingScreen />;
     case 'delivered':
       return <SignerDeliveredScreen dispatch={dispatch} />;
     case 'result':
