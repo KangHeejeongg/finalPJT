@@ -9,10 +9,14 @@ export type ReadyState = 'connecting' | 'open' | 'closing' | 'closed';
 type MinimalIncomingMessage = { type: string };
 type MinimalOutgoingMessage = { type: string };
 
-type UseWebSocketResult<TIn extends MinimalIncomingMessage, TOut extends MinimalOutgoingMessage> = {
+type UseWebSocketOptions<TIn extends MinimalIncomingMessage> = {
+  path: WebSocketPath;
+  onMessage?: (msg: TIn) => void;
+};
+
+type UseWebSocketResult<TOut extends MinimalOutgoingMessage> = {
   readyState: ReadyState;
   peerConnected: boolean;
-  lastMessage: TIn | null;
   send: (msg: TOut) => void;
 };
 
@@ -40,17 +44,23 @@ const isLifecycleMessage = (msg: {
 export const useWebSocket = <
   TIn extends MinimalIncomingMessage,
   TOut extends MinimalOutgoingMessage,
->(
-  path: WebSocketPath,
-): UseWebSocketResult<TIn, TOut> => {
+>({
+  path,
+  onMessage,
+}: UseWebSocketOptions<TIn>): UseWebSocketResult<TOut> => {
   const [readyState, setReadyState] = useState<ReadyState>('connecting');
   const [peerConnected, setPeerConnected] = useState(false);
-  const [lastMessage, setLastMessage] = useState<TIn | null>(null);
 
   const socketRef = useRef<WebSocket | null>(null);
   const reconnectTimerRef = useRef<number | null>(null);
   const reconnectAttemptRef = useRef(0);
   const isUnmountedRef = useRef(false);
+
+  // 최신 onMessage를 ref로 보관 — onMessage 참조가 바뀔 때마다 재연결되지 않도록
+  const onMessageRef = useRef(onMessage);
+  useEffect(() => {
+    onMessageRef.current = onMessage;
+  }, [onMessage]);
 
   useEffect(() => {
     isUnmountedRef.current = false;
@@ -112,7 +122,7 @@ export const useWebSocket = <
           return;
         }
 
-        setLastMessage(parsed);
+        onMessageRef.current?.(parsed);
       };
     };
 
@@ -145,5 +155,5 @@ export const useWebSocket = <
     ws.send(JSON.stringify(msg));
   }, []);
 
-  return { readyState, peerConnected, lastMessage, send };
+  return { readyState, peerConnected, send };
 };
