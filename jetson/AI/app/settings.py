@@ -63,6 +63,7 @@ class AppSettings:
     enable_stt: bool = field(init=False)
     audio_dir: Path = field(init=False)
     video_dir: Path = field(init=False)
+    json_dir: Path = field(init=False)
 
     def __post_init__(self) -> None:
         self.preload_models = _env_flag("LKS_PRELOAD_MODELS", self.profile.preload_models)
@@ -70,9 +71,11 @@ class AppSettings:
         self.enable_stt = _env_flag("LKS_ENABLE_STT", self.profile.enable_stt)
         self.audio_dir = self.static_dir / "audio"
         self.video_dir = self.static_dir / "video"
+        self.json_dir = self.static_dir / "json"
         self.static_dir.mkdir(parents=True, exist_ok=True)
         self.audio_dir.mkdir(parents=True, exist_ok=True)
         self.video_dir.mkdir(parents=True, exist_ok=True)
+        self.json_dir.mkdir(parents=True, exist_ok=True)
 
 
 def load_settings() -> AppSettings:
