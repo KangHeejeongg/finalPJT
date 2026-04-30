@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
+import type { SignerAction, SignerDispatch } from '@/hooks/useSignerFlow';
 import { useSignerFlow } from '@/hooks/useSignerFlow';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import type {
@@ -17,10 +18,27 @@ type SignerSessionProviderProps = {
   children: ReactNode;
 };
 
+const SIGNER_AUTO_CLEAR_ACTIONS: ReadonlySet<SignerAction['type']> = new Set([
+  'START_RECORDING',
+  'CANCEL',
+  'RESET',
+  'ANSWER',
+]);
+
 export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) => {
-  const { state, dispatch } = useSignerFlow();
+  const { state, dispatch: rawDispatch } = useSignerFlow();
   const [lastResult, setLastResult] = useState<SpeechToSignResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const dispatch = useCallback<SignerDispatch>(
+    (action) => {
+      if (SIGNER_AUTO_CLEAR_ACTIONS.has(action.type)) {
+        setErrorMessage(null);
+      }
+      rawDispatch(action);
+    },
+    [rawDispatch],
+  );
 
   const handleMessage = useCallback(
     (msg: SignerIncomingMessage) => {
@@ -93,7 +111,5 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
     ],
   );
 
-  return (
-    <SignerSessionContext.Provider value={value}>{children}</SignerSessionContext.Provider>
-  );
+  return <SignerSessionContext.Provider value={value}>{children}</SignerSessionContext.Provider>;
 };
