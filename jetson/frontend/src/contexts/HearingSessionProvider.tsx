@@ -53,6 +53,14 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           });
           dispatch({ type: 'RECEIVE_REPLY' });
           break;
+        case 'peer_disconnected':
+          // 응답 대기 중에 상대가 끊기면 결과가 못 옴 — RESET 후 에러 표시
+          // dispatch(RESET)이 errorMessage를 자동 clear하므로 setErrorMessage는 그 뒤에 호출해 덮어씀
+          if (state === 'loading' || state === 'delivered') {
+            dispatch({ type: 'RESET' });
+            setErrorMessage('상대방과의 연결이 끊겼습니다');
+          }
+          break;
         case 'peer_unavailable':
           setErrorMessage(msg.message);
           setLastResult(null);
@@ -62,13 +70,15 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           // 상태 유지하고 에러만 노출. UI에서 toast/banner로 처리
           setErrorMessage(msg.message);
           break;
+        case 'connected':
+        case 'peer_connected':
         case 'processing':
         case 'pong':
         default:
           break;
       }
     },
-    [dispatch],
+    [dispatch, state],
   );
 
   const { readyState, peerConnected, send } = useWebSocket<

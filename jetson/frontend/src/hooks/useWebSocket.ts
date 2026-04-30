@@ -119,7 +119,8 @@ export const useWebSocket = <
             setPeerConnected(false);
           }
           // 'connected'는 자체 소비만 (현재 노출 필요 없음)
-          return;
+          // peer_connected/peer_disconnected는 application 레이어 처리도 허용하기 위해 onMessage로 함께 전달
+          if (parsed.type === 'connected') return;
         }
 
         onMessageRef.current?.(parsed);
