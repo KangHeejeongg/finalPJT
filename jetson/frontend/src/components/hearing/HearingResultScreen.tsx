@@ -1,5 +1,6 @@
 import { useHearing } from '@/hooks/useHearing';
 import type { HearingDispatch } from '@/hooks/useHearingFlow';
+import { useHearingSession } from '@/hooks/useHearingSession';
 
 import { ActionBar } from '../action/ActionBar';
 import { ActionButton } from '../action/ActionButton';
@@ -11,7 +12,12 @@ type HearingResultScreenProps = {
 };
 
 export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
-  const { ttsEnabled } = useHearing();
+  const { ttsEnabled, playbackSpeed } = useHearing();
+  const { lastResult } = useHearingSession();
+
+  const korean = lastResult?.korean ?? '(아직 도착한 결과가 없습니다)';
+  const glosses = lastResult?.glosses ?? [];
+  const audio = lastResult?.audio ?? null;
 
   return (
     <div className="flex h-full flex-col">
@@ -21,16 +27,26 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
         </div>
 
         <div className="bg-surface-screen border-hearing-bg flex flex-col items-center gap-1.5 rounded-xl border px-4 py-3 text-center shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
-          <div className="text-text-primary text-xl leading-snug font-medium">
-            필요한 서류가 무엇인가요?
-          </div>
+          <div className="text-text-primary text-xl leading-snug font-medium">{korean}</div>
+          {glosses.length > 0 && (
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              {glosses.map((gloss, idx) => (
+                <span
+                  key={`${gloss}-${idx}`}
+                  className="border-border-default text-text-secondary rounded-full border bg-neutral-50 px-2 py-0.5 text-xs"
+                >
+                  {gloss}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="text-text-muted text-xs tracking-wider uppercase">음성 재생 (TTS)</div>
 
         {ttsEnabled ? (
           <div className="flex flex-col gap-2">
-            <VoicePlayer />
+            <VoicePlayer audio={audio} playbackSpeed={playbackSpeed} />
             <div className="flex justify-end">
               <SpeedPills />
             </div>
