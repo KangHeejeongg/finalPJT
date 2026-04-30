@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
-import { useHearingFlow } from '@/hooks/useHearingFlow';
+import { type HearingAction,type HearingDispatch,useHearingFlow } from '@/hooks/useHearingFlow';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import type {
   AudioFormat,
@@ -17,10 +17,28 @@ type HearingSessionProviderProps = {
   children: ReactNode;
 };
 
+const HEARING_AUTO_CLEAR_ACTIONS: ReadonlySet<HearingAction['type']> = new Set([
+  'START_RECORDING',
+  'CANCEL',
+  'RESET',
+  'ANSWER',
+]);
+
 export const HearingSessionProvider = ({ children }: HearingSessionProviderProps) => {
-  const { state, dispatch } = useHearingFlow();
+  const { state, dispatch: rawDispatch } = useHearingFlow();
   const [lastResult, setLastResult] = useState<SignToSpeechResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // dispatch 래핑: 사용자 전진 액션이면 errorMessage도 자동 clear
+  const dispatch = useCallback<HearingDispatch>(
+    (action) => {
+      if (HEARING_AUTO_CLEAR_ACTIONS.has(action.type)) {
+        setErrorMessage(null);
+      }
+      rawDispatch(action);
+    },
+    [rawDispatch],
+  );
 
   // WS 메시지 -> 상태 머신 액션 라우팅 (이벤트 콜백 — useEffect 본문이 아님)
   const handleMessage = useCallback(
@@ -104,7 +122,5 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
     ],
   );
 
-  return (
-    <HearingSessionContext.Provider value={value}>{children}</HearingSessionContext.Provider>
-  );
+  return <HearingSessionContext.Provider value={value}>{children}</HearingSessionContext.Provider>;
 };
