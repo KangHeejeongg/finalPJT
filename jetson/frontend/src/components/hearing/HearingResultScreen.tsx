@@ -1,3 +1,5 @@
+import { useState } from 'react';
+
 import { useHearing } from '@/hooks/useHearing';
 import type { HearingDispatch } from '@/hooks/useHearingFlow';
 import { useHearingSession } from '@/hooks/useHearingSession';
@@ -14,10 +16,16 @@ type HearingResultScreenProps = {
 export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
   const { ttsEnabled, playbackSpeed } = useHearing();
   const { lastResult } = useHearingSession();
+  const [replayNonce, setReplayNonce] = useState(0);
 
   const korean = lastResult?.korean ?? '(아직 도착한 결과가 없습니다)';
   const glosses = lastResult?.glosses ?? [];
   const audio = lastResult?.audio ?? null;
+
+  const handleReplay = () => {
+    setReplayNonce((n) => n + 1);
+    dispatch({ type: 'REPLAY' });
+  }
 
   return (
     <div className="flex h-full flex-col">
@@ -46,7 +54,7 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
 
         {ttsEnabled ? (
           <div className="flex flex-col gap-2">
-            <VoicePlayer audio={audio} playbackSpeed={playbackSpeed} />
+            <VoicePlayer audio={audio} playbackSpeed={playbackSpeed} replayNonce={replayNonce} />
             <div className="flex justify-end">
               <SpeedPills />
             </div>
@@ -70,7 +78,7 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
         <ActionButton
           variant="neutral"
           className="w-full"
-          onClick={() => dispatch({ type: 'REPLAY' })}
+          onClick={handleReplay}
         >
           반복 재생
         </ActionButton>
