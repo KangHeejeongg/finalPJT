@@ -25,6 +25,17 @@ class SpeechToSignResponse(BaseModel):
     timings: dict[str, float]
 
 
+class SpeechToSignKeypointResponse(BaseModel):
+    korean: str
+    glosses: list[str]
+    gloss_str: str
+    keypoint_payload: dict[str, Any] = Field(default_factory=dict)
+    resolved_glosses: list[str] = Field(default_factory=list)
+    missing_glosses: list[str] = Field(default_factory=list)
+    coverage: float = 0.0
+    timings: dict[str, float]
+
+
 class SignToSpeechResponse(BaseModel):
     gloss: str
     korean: str
