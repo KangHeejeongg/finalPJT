@@ -29,6 +29,8 @@ class SpeechToSignKeypointResponse(BaseModel):
     korean: str
     glosses: list[str]
     gloss_str: str
+    keypoint_url: str | None = None
+    keypoint_path: str | None = None
     keypoint_payload: dict[str, Any] = Field(default_factory=dict)
     resolved_glosses: list[str] = Field(default_factory=list)
     missing_glosses: list[str] = Field(default_factory=list)
