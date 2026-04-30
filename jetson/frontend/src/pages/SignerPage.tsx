@@ -1,3 +1,4 @@
+import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
@@ -9,7 +10,7 @@ import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { useSignerSession } from '../hooks/useSignerSession';
 
 const SignerPageContent = () => {
-  const { state, dispatch, peerConnected } = useSignerSession();
+  const { state, dispatch, peerConnected, errorMessage, clearError } = useSignerSession();
 
   return (
     <PageLayout
@@ -19,6 +20,9 @@ const SignerPageContent = () => {
           right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
           tone="signer"
         />
+      }
+      notification={
+        errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
       }
       footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
     >

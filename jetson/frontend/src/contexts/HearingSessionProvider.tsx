@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useCallback, useMemo, useState } from 'react';
 
-import { useHearingFlow } from '@/hooks/useHearingFlow';
+import { type HearingAction,type HearingDispatch,useHearingFlow } from '@/hooks/useHearingFlow';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import type {
   AudioFormat,
@@ -17,10 +17,28 @@ type HearingSessionProviderProps = {
   children: ReactNode;
 };
 
+const HEARING_AUTO_CLEAR_ACTIONS: ReadonlySet<HearingAction['type']> = new Set([
+  'START_RECORDING',
+  'CANCEL',
+  'RESET',
+  'ANSWER',
+]);
+
 export const HearingSessionProvider = ({ children }: HearingSessionProviderProps) => {
-  const { state, dispatch } = useHearingFlow();
+  const { state, dispatch: rawDispatch } = useHearingFlow();
   const [lastResult, setLastResult] = useState<SignToSpeechResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  // dispatch 래핑: 사용자 전진 액션이면 errorMessage도 자동 clear
+  const dispatch = useCallback<HearingDispatch>(
+    (action) => {
+      if (HEARING_AUTO_CLEAR_ACTIONS.has(action.type)) {
+        setErrorMessage(null);
+      }
+      rawDispatch(action);
+    },
+    [rawDispatch],
+  );
 
   // WS 메시지 -> 상태 머신 액션 라우팅 (이벤트 콜백 — useEffect 본문이 아님)
   const handleMessage = useCallback(
@@ -35,6 +53,14 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           });
           dispatch({ type: 'RECEIVE_REPLY' });
           break;
+        case 'peer_disconnected':
+          // 응답 대기 중에 상대가 끊기면 결과가 못 옴 — RESET 후 에러 표시
+          // dispatch(RESET)이 errorMessage를 자동 clear하므로 setErrorMessage는 그 뒤에 호출해 덮어씀
+          if (state === 'loading' || state === 'delivered') {
+            dispatch({ type: 'RESET' });
+            setErrorMessage('상대방과의 연결이 끊겼습니다');
+          }
+          break;
         case 'peer_unavailable':
           setErrorMessage(msg.message);
           setLastResult(null);
@@ -44,13 +70,15 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           // 상태 유지하고 에러만 노출. UI에서 toast/banner로 처리
           setErrorMessage(msg.message);
           break;
+        case 'connected':
+        case 'peer_connected':
         case 'processing':
         case 'pong':
         default:
           break;
       }
     },
-    [dispatch],
+    [dispatch, state],
   );
 
   const { readyState, peerConnected, send } = useWebSocket<
@@ -104,7 +132,5 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
     ],
   );
 
-  return (
-    <HearingSessionContext.Provider value={value}>{children}</HearingSessionContext.Provider>
-  );
+  return <HearingSessionContext.Provider value={value}>{children}</HearingSessionContext.Provider>;
 };
