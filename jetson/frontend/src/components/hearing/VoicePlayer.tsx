@@ -5,6 +5,8 @@ import type { AudioPayload } from '@/types/ws';
 type VoicePlayerProps = {
   audio: AudioPayload | null;
   playbackSpeed?: number;
+  autoPlay?: boolean;
+  replayNonce?: number;
 };
 
 const formatTime = (seconds: number) => {
@@ -14,7 +16,7 @@ const formatTime = (seconds: number) => {
   return `${m}:${s.toString().padStart(2, '0')}`;
 };
 
-export const VoicePlayer = ({ audio, playbackSpeed = 1 }: VoicePlayerProps) => {
+export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replayNonce }: VoicePlayerProps) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
@@ -38,6 +40,24 @@ export const VoicePlayer = ({ audio, playbackSpeed = 1 }: VoicePlayerProps) => {
       audioEl.load();
     };
   }, [audio]);
+
+  useEffect(() => {
+    const audioEl = audioRef.current;
+    if (!audioEl || !audio || !autoPlay) return;
+    void audioEl.play().catch(() => {});
+  }, [audio, autoPlay]);
+
+  const replayInitializedRef = useRef(false);
+  useEffect(() => {
+    if (!replayInitializedRef.current) {
+      replayInitializedRef.current = true;
+      return;
+    }
+    const audioEl = audioRef.current;
+    if (!audioEl) return;
+    audioEl.currentTime = 0;
+    void audioEl.play().catch(() => {});
+  }, [replayNonce]);
 
   // 재생/시간/duration 이벤트 리스너 등록 (브라우저 이벤트 콜백이라 set-state-in-effect 룰 통과)
   useEffect(() => {
