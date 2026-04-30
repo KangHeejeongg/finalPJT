@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -15,6 +16,10 @@ class SpeechToSignService:
     def text_to_sign(self, text: str) -> dict:
         timer = PipelineTimer("speech_to_sign.text")
         return self._run_pipeline(text, timer)
+
+    def text_to_keypoints(self, text: str) -> dict:
+        timer = PipelineTimer("speech_to_sign.text.keypoints")
+        return self._run_keypoint_pipeline(text, timer)
 
     def audio_to_sign(self, audio_path: Path) -> dict:
         timer = PipelineTimer("speech_to_sign.audio")
@@ -70,6 +75,44 @@ class SpeechToSignService:
             "gloss_str": " ".join(glosses),
             "video_url": self.container.to_public_url(video_path),
             "video_path": str(video_path),
+            "resolved_glosses": resolved,
+            "missing_glosses": missing,
+            "coverage": coverage,
+            "timings": timer.finish(),
+        }
+
+    def _run_keypoint_pipeline(self, korean: str, timer: PipelineTimer) -> dict:
+        from runtime.speech_to_sign.gloss_to_keypoints import glosses_to_keypoint_payload
+        from runtime.speech_to_sign.korean_to_gloss import korean_to_gloss
+
+        if not korean.strip():
+            raise HTTPException(status_code=422, detail="Input text is empty.")
+
+        with timer.step("korean_to_gloss"):
+            glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
+
+        if not glosses:
+            raise HTTPException(status_code=422, detail="No gloss sequence was generated.")
+
+        with timer.step("keypoint_payload"):
+            keypoint_payload = glosses_to_keypoint_payload(glosses)
+
+        keypoint_path = self.container.new_json_path()
+        with timer.step("keypoint_save"):
+            with open(keypoint_path, "w", encoding="utf-8") as handle:
+                json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+
+        resolved: list[str] = []
+        missing = glosses
+        coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
+
+        return {
+            "korean": korean,
+            "glosses": glosses,
+            "gloss_str": " ".join(glosses),
+            "keypoint_url": self.container.to_public_url(keypoint_path),
+            "keypoint_path": str(keypoint_path),
+            "keypoint_payload": keypoint_payload,
             "resolved_glosses": resolved,
             "missing_glosses": missing,
             "coverage": coverage,

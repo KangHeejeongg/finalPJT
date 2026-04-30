@@ -34,6 +34,9 @@ jetson/__pycache__/
 jetson/*.pyc
 jetson/.env
 
+# 3D generated/sample data
+3D/sen/
+
 # IDE
 .idea/
 .vscode/
