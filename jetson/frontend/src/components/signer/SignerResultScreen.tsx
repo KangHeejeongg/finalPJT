@@ -12,14 +12,14 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   const { lastResult } = useSignerSession();
 
   const glosses = lastResult?.glosses ?? [];
+  const keypointSequence = lastResult?.keypoint_sequence;
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시 (팀 합의)
-  // TODO: SignerAvatarStage가 keypoint_sequence를 props로 받아 골격 애니메이션 재생하도록 추후 결선
 
   return (
     <div className="flex h-full flex-col">
       <div className="bg-surface-page flex flex-1 items-center justify-center gap-7 overflow-hidden px-6 py-2.5">
         <div className="aspect-[290/340] h-full max-h-[340px] flex-shrink-0">
-          <SignerAvatarStage />
+          <SignerAvatarStage keypointSequence={keypointSequence} />
         </div>
         <div className="flex max-w-[260px] flex-col gap-2.5">
           <div className="text-signer-action-hover text-xs tracking-wider uppercase">
