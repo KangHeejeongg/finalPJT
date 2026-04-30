@@ -95,6 +95,9 @@ class RuntimeContainer:
     def new_video_path(self, suffix: str = ".mp4") -> Path:
         return self.settings.video_dir / f"{uuid4().hex}{suffix}"
 
+    def new_json_path(self, suffix: str = ".json") -> Path:
+        return self.settings.json_dir / f"{uuid4().hex}{suffix}"
+
     def to_public_url(self, path: Path) -> str:
         relative = path.resolve().relative_to(self.settings.static_dir.resolve())
         parts = "/".join(relative.parts)

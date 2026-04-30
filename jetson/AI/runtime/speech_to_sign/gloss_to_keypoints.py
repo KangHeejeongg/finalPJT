@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-import copy
 import json
 from pathlib import Path
 from typing import Any
 
 
-SCHEMA_VERSION = "sign-sentence-keypoints/v1"
 DEFAULT_DUMMY_FILENAME = "sentence-example.json"
 
+# 현재는 /speech-to-sign/text/keypoints 요청마다 무조건
+# 3D/sen/sentence-example.json 파일 내용을 그대로 반환한다.
+#
 # TODO: 나중에 실제 keypoint 사전을 붙일 때는 gloss_to_video.py가
 # 영상 clip을 찾는 방식과 동일하게 처리한다.
 #
@@ -49,43 +50,6 @@ def _find_default_dummy_path() -> Path | None:
     return None
 
 
-def _empty_people() -> dict[str, Any]:
-    return {
-        "person_id": -1,
-        "pose_keypoints_2d": [0.0] * 75,
-        "pose_keypoints_3d": [0.0] * 100,
-        "hand_left_keypoints_2d": [0.0] * 63,
-        "hand_left_keypoints_3d": [0.0] * 84,
-        "hand_right_keypoints_2d": [0.0] * 63,
-        "hand_right_keypoints_3d": [0.0] * 84,
-        "face_keypoints_2d": [0.0] * 210,
-        "face_keypoints_3d": [0.0] * 280,
-    }
-
-
-def _fallback_payload(frame_count: int = 1) -> dict[str, Any]:
-    frames = [
-        {
-            "version": 1.3,
-            "camparam": {},
-            "people": _empty_people(),
-        }
-        for _ in range(frame_count)
-    ]
-    return {
-        "schema_version": SCHEMA_VERSION,
-        "fps": 30,
-        "frame_count": len(frames),
-        "frames": frames,
-        "segments": [],
-        "stats": {
-            "source_clip_count": 0,
-            "generated_transition_count": 0,
-            "output_frame_count": len(frames),
-        },
-    }
-
-
 def _load_payload(path: Path) -> dict[str, Any]:
     with open(path, encoding="utf-8") as handle:
         payload = json.load(handle)
@@ -94,46 +58,13 @@ def _load_payload(path: Path) -> dict[str, Any]:
     return payload
 
 
-def _with_dummy_metadata(payload: dict[str, Any], source: str) -> dict[str, Any]:
-    result = copy.deepcopy(payload)
-    frames = result.get("frames")
-    if not isinstance(frames, list):
-        frames = []
-        result["frames"] = frames
-
-    result["schema_version"] = result.get("schema_version") or SCHEMA_VERSION
-    result["fps"] = result.get("fps") or 30
-    result["frame_count"] = len(frames)
-
-    stats = result.get("stats")
-    if not isinstance(stats, dict):
-        stats = {}
-        result["stats"] = stats
-    stats["dummy"] = True
-    stats["source"] = source
-    stats["output_frame_count"] = len(frames)
-
-    if not isinstance(result.get("segments"), list):
-        result["segments"] = []
-
-    return result
-
-
 def load_dummy_keypoint_payload(path: Path | None = None) -> dict[str, Any]:
     dummy_path = path or _find_default_dummy_path()
-    if dummy_path is not None and dummy_path.exists():
-        try:
-            return _with_dummy_metadata(_load_payload(dummy_path), dummy_path.name)
-        except Exception as exc:  # noqa: BLE001
-            print(f"[gloss_to_keypoints] failed to load dummy payload: {exc}")
-
-    return _with_dummy_metadata(_fallback_payload(), "generated-fallback")
+    if dummy_path is None:
+        raise FileNotFoundError(f"{DEFAULT_DUMMY_FILENAME} was not found under 3D/sen")
+    return _load_payload(dummy_path)
 
 
 def glosses_to_keypoint_payload(glosses: list[str]) -> dict[str, Any]:
-    payload = load_dummy_keypoint_payload()
-    payload["requested_glosses"] = list(glosses)
-    return payload
-    payload = load_dummy_keypoint_payload()
-    payload["requested_glosses"] = list(glosses)
-    return payload
+    _ = glosses
+    return load_dummy_keypoint_payload()

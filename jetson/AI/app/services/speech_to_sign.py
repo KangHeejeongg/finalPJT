@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from fastapi import HTTPException
@@ -96,6 +97,11 @@ class SpeechToSignService:
         with timer.step("keypoint_payload"):
             keypoint_payload = glosses_to_keypoint_payload(glosses)
 
+        keypoint_path = self.container.new_json_path()
+        with timer.step("keypoint_save"):
+            with open(keypoint_path, "w", encoding="utf-8") as handle:
+                json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+
         resolved: list[str] = []
         missing = glosses
         coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
@@ -104,6 +110,8 @@ class SpeechToSignService:
             "korean": korean,
             "glosses": glosses,
             "gloss_str": " ".join(glosses),
+            "keypoint_url": self.container.to_public_url(keypoint_path),
+            "keypoint_path": str(keypoint_path),
             "keypoint_payload": keypoint_payload,
             "resolved_glosses": resolved,
             "missing_glosses": missing,
