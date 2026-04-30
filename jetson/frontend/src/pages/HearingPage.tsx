@@ -1,3 +1,4 @@
+import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { HearingDemoPanel } from '../components/hearing/HearingDemoPanel';
 import { HearingScreenSwitch } from '../components/hearing/HearingScreenSwitch';
@@ -12,7 +13,7 @@ import { useHearingSession } from '../hooks/useHearingSession';
 
 // SessionProvider 내부에서만 useHearingSession 호출 가능 — 별도 컴포넌트로 분리
 const HearingPageContent = () => {
-  const { state, dispatch, peerConnected } = useHearingSession();
+  const { state, dispatch, peerConnected, errorMessage, clearError } = useHearingSession();
 
   return (
     <PageLayout
@@ -26,6 +27,9 @@ const HearingPageContent = () => {
             </>
           }
         />
+      }
+      notification={
+        errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
       }
       footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
     >
