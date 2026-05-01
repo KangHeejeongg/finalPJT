@@ -34,9 +34,9 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="bg-surface-page flex flex-1 items-center justify-center gap-7 overflow-hidden px-6 py-2.5">
-        <div className="flex flex-col items-center gap-2">
-          <div className="aspect-[290/340] h-full max-h-[340px] flex-shrink-0">
+      <div className="bg-surface-page grid flex-1 grid-cols-2 items-stretch gap-6 overflow-hidden px-6 py-4">
+        <div className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-3">
+          <div className="min-h-0 w-full flex-1">
             <SignerAvatarStage>
               <AvatarVideoPlayer
                 keypointSequence={keypointSequence}
@@ -50,23 +50,23 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
           </div>
           <SignerSpeedPills />
         </div>
-        <div className="flex max-w-[260px] flex-col gap-2.5">
-          <div className="text-signer-action-hover text-xs tracking-wider uppercase">
+        <div className="flex min-w-0 flex-col justify-center gap-5 overflow-y-auto">
+          <div className="text-signer-action-hover text-base font-medium tracking-wider uppercase">
             직원이 보낸 내용
           </div>
           {glosses.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-3">
               {glosses.map((gloss, i) => (
                 <Fragment key={`${gloss}-${i}`}>
-                  {i > 0 && <span className="text-signer-action text-sm">/</span>}
-                  <span className="bg-surface-screen border-signer-bg text-signer-action-hover rounded-md border px-3.5 py-1.5 text-xl font-semibold">
+                  {i > 0 && <span className="text-signer-action text-2xl">/</span>}
+                  <span className="bg-surface-screen border-signer-bg text-signer-action-hover rounded-lg border px-5 py-3 text-3xl font-semibold leading-tight">
                     {gloss}
                   </span>
                 </Fragment>
               ))}
             </div>
           ) : (
-            <div className="text-text-muted text-sm">(아직 도착한 결과가 없습니다)</div>
+            <div className="text-text-muted text-lg">(아직 도착한 결과가 없습니다)</div>
           )}
         </div>
       </div>
