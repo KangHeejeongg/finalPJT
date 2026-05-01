@@ -1,16 +1,20 @@
 import { Fragment, useState } from 'react';
 
+import { useSigner } from '@/hooks/useSigner';
+
 import type { SignerDispatch } from '../../hooks/useSignerFlow';
 import { useSignerSession } from '../../hooks/useSignerSession';
 import { ActionBar } from '../action/ActionBar';
 import { ActionButton } from '../action/ActionButton';
 import { AvatarVideoPlayer } from '../shared/AvatarVideoPlayer';
 import { SignerAvatarStage } from './SignerAvatarStage';
+import { SignerSpeedPills } from './SignerSpeedPills';
 
 type Props = { dispatch: SignerDispatch };
 
 export const SignerResultScreen = ({ dispatch }: Props) => {
   const { lastResult } = useSignerSession();
+  const { playbackSpeed } = useSigner();
   const [replayNonce, setReplayNonce] = useState(0);
 
   const glosses = lastResult?.glosses ?? [];
@@ -25,14 +29,18 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   return (
     <div className="flex h-full flex-col">
       <div className="bg-surface-page flex flex-1 items-center justify-center gap-7 overflow-hidden px-6 py-2.5">
-        <div className="aspect-[290/340] h-full max-h-[340px] flex-shrink-0">
-          <SignerAvatarStage>
-            <AvatarVideoPlayer
-              keypointSequence={keypointSequence}
-              replayNonce={replayNonce}
-              // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
-            />
-          </SignerAvatarStage>
+        <div className="flex flex-col items-center gap-2">
+          <div className="aspect-[290/340] h-full max-h-[340px] flex-shrink-0">
+            <SignerAvatarStage>
+              <AvatarVideoPlayer
+                keypointSequence={keypointSequence}
+                playbackSpeed={playbackSpeed}
+                replayNonce={replayNonce}
+                // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
+              />
+            </SignerAvatarStage>
+          </div>
+          <SignerSpeedPills />
         </div>
         <div className="flex max-w-[260px] flex-col gap-2.5">
           <div className="text-signer-action-hover text-xs tracking-wider uppercase">
