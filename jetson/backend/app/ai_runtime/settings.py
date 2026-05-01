@@ -6,11 +6,17 @@ from pathlib import Path
 
 from app.ai_runtime.core.config import LKS_DIR, TRANSLATION_BACKEND, get_active_word_db_path
 
+"""setting.py: AI runtime 이 어떤 환경에서 어떤 옵션으로 동작할지 정리해서 AppSettings 객체로 만들어주는 파일"""
 
+"""
+- 환경변수 값들을 bool 로 바꿔주는 helper
+"""
 def _env_flag(name: str, default: bool) -> bool:
     raw = os.getenv(name)
     if raw is None:
         return default
+    
+    # 해당 값들 중 하나일 경우 true 반환
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
@@ -40,7 +46,7 @@ PROFILES: dict[str, RuntimeProfile] = {
     ),
     "jetson": RuntimeProfile(
         name="jetson",
-        preload_models=False,
+        preload_models=True,
         enable_tts=True,
         enable_stt=True,
         description="On-device profile for Jetson Orin Nano.",
