@@ -100,8 +100,10 @@ export const useMediaPipeKeypoints = (
           setIsReady(true);
         }
       } catch (err) {
+        // raw 에러는 디버깅용으로 콘솔에만 — 사용자에게는 친화적 문구만 노출
+        console.error('[useMediaPipeKeypoints] 초기화 실패:', err);
         if (mounted) {
-          setErrorMessage(`MediaPipe 초기화 실패: ${(err as Error).message}`);
+          setErrorMessage('수어 인식 준비에 실패했습니다. 페이지를 새로고침해주세요.');
         }
       }
     };
