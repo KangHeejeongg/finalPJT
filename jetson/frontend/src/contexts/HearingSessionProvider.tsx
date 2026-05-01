@@ -24,10 +24,17 @@ const HEARING_AUTO_CLEAR_ACTIONS: ReadonlySet<HearingAction['type']> = new Set([
   'ANSWER',
 ]);
 
+// STT/speech_to_sign 파이프라인 실패 — 사용자에게 음성 인식 실패 모달로 노출
+// (backend/app/websocket/handlers.py 의 send_error 메시지 기준)
+const RECOGNITION_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
+  'speech_to_sign pipeline failed',
+]);
+
 export const HearingSessionProvider = ({ children }: HearingSessionProviderProps) => {
   const { state, dispatch: rawDispatch } = useHearingFlow();
   const [lastResult, setLastResult] = useState<SignToSpeechResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [recognitionError, setRecognitionError] = useState<string | null>(null);
 
   // dispatch 래핑: 사용자 전진 액션이면 errorMessage도 자동 clear
   const dispatch = useCallback<HearingDispatch>(
@@ -67,8 +74,13 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           dispatch({ type: 'RESET' });
           break;
         case 'error':
-          // 상태 유지하고 에러만 노출. UI에서 toast/banner로 처리
-          setErrorMessage(msg.message);
+          // STT/파이프라인 실패는 별도 모달로 노출, 그 외 에러는 inline banner
+          if (RECOGNITION_FAILURE_MESSAGES.has(msg.message)) {
+            setRecognitionError(msg.message);
+            dispatch({ type: 'CANCEL' });
+          } else {
+            setErrorMessage(msg.message);
+          }
           break;
         case 'connected':
         case 'peer_connected':
@@ -90,6 +102,7 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
   });
 
   const clearError = useCallback(() => setErrorMessage(null), []);
+  const clearRecognitionError = useCallback(() => setRecognitionError(null), []);
 
   const sendText = useCallback(
     (text: string) => {
@@ -115,7 +128,9 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
       peerConnected,
       lastResult,
       errorMessage,
+      recognitionError,
       clearError,
+      clearRecognitionError,
       sendText,
       sendAudio,
     }),
@@ -126,7 +141,9 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
       peerConnected,
       lastResult,
       errorMessage,
+      recognitionError,
       clearError,
+      clearRecognitionError,
       sendText,
       sendAudio,
     ],
