@@ -7,8 +7,9 @@ type AvatarVideoPlayerProps = {
   playbackSpeed?: number;
   fps?: number;
   replayNonce?: number;
+  onPlay?: () => void;
   onEnded?: () => void;
-  // three.js AvatarRenderer는 AI 팀에서 결선. 미제공 시 placeholder 노출.
+  // three.js AvatarRenderer는 AI 팀에서 진행. 현재는 미제공이라 placeholder로 둠
   renderFrame?: (frame: KeypointFrame, frameIndex: number) => ReactNode;
 };
 
@@ -17,6 +18,7 @@ export const AvatarVideoPlayer = ({
   playbackSpeed = 1,
   fps = 30,
   replayNonce = 0,
+  onPlay,
   onEnded,
   renderFrame,
 }: AvatarVideoPlayerProps) => {
@@ -27,9 +29,13 @@ export const AvatarVideoPlayer = ({
   const baseTimeRef = useRef(0);
   const accumulatedRef = useRef(0);
   const speedRef = useRef(playbackSpeed);
+  const onPlayRef = useRef(onPlay);
   const onEndedRef = useRef(onEnded);
 
   // ref 업데이트는 effect로 (render 중 ref 수정 금지 룰 통과용)
+  useEffect(() => {
+    onPlayRef.current = onPlay;
+  }, [onPlay]);
   useEffect(() => {
     onEndedRef.current = onEnded;
   }, [onEnded]);
@@ -53,6 +59,7 @@ export const AvatarVideoPlayer = ({
         // 첫 tick에서 인덱스/종료 상태 reset — effect 본문이 아닌 rAF 콜백 컨텍스트
         setFrameIndex(0);
         setEnded(false);
+        onPlayRef.current?.();
         isFirstTick = false;
       }
 

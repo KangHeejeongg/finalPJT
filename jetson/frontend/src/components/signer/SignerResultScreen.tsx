@@ -16,15 +16,21 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   const { lastResult } = useSignerSession();
   const { playbackSpeed } = useSigner();
   const [replayNonce, setReplayNonce] = useState(0);
+  const [isPlaying, setIsPlaying] = useState(false);
 
   const glosses = lastResult?.glosses ?? [];
   const keypointSequence = lastResult?.keypoint_sequence;
-  // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시 (팀 합의)
+  // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시
 
   const handleReplay = () => {
+    if (isPlaying) return;
     setReplayNonce((n) => n + 1);
     dispatch({ type: 'REPLAY' });
   };
+
+  // AvatarVideoPlayer가 rAF 첫 tick / 마지막 tick에서 호출 — 부모는 콜백으로만 isPlaying 추적
+  const handlePlay = () => setIsPlaying(true);
+  const handleEnded = () => setIsPlaying(false);
 
   return (
     <div className="flex h-full flex-col">
@@ -36,6 +42,8 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
                 keypointSequence={keypointSequence}
                 playbackSpeed={playbackSpeed}
                 replayNonce={replayNonce}
+                onPlay={handlePlay}
+                onEnded={handleEnded}
                 // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
               />
             </SignerAvatarStage>
@@ -68,6 +76,7 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
           variant="neutral"
           className="w-full"
           onClick={handleReplay}
+          disabled={isPlaying}
         >
           다시 보기
         </ActionButton>
