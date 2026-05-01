@@ -43,13 +43,14 @@ class SignToSpeechService:
         with timer.step("gloss_to_korean"):
             korean = self._translate_gloss(gloss)
         audio_url = None
+        audio_path = None
         with timer.step("tts"):
-            audio_url = self._synthesize_audio(korean)
+            audio_path, audio_url = self._synthesize_audio(korean)
         return {
             "gloss": gloss,
             "korean": korean,
             "audio_url": audio_url,
-            "audio_path": None,
+            "audio_path": str(audio_path) if audio_path is not None else None,
             "timings": timer.finish(),
             "label": None,
             "label_match": None,
@@ -69,9 +70,9 @@ class SignToSpeechService:
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
             from app.ai_runtime.core.data_utils.keypoint_loader import normalize_sequence
-            from app.ai_runtime.core.data_utils.mediapipe_converter import converter_frames_to_sequence
+            from app.ai_runtime.core.data_utils.mediapipe_converter import mediapipe_frames_to_sequence
 
-            keypoints = converter_frames_to_sequence(frames)
+            keypoints = mediapipe_frames_to_sequence(frames)
             keypoints = normalize_sequence(keypoints)
         result = self._keypoints_to_speech(keypoints, timer=timer)
         result["frame_count"] = len(frames)
@@ -100,14 +101,15 @@ class SignToSpeechService:
             korean = self._translate_gloss(gloss)
 
         audio_url = None
+        audio_path = None
         with timer.step("tts"):
-            audio_url = self._synthesize_audio(korean)
+            audio_path, audio_url = self._synthesize_audio(korean)
 
         return {
             "gloss": gloss,
             "korean": korean,
             "audio_url": audio_url,
-            "audio_path": None,
+            "audio_path": str(audio_path) if audio_path is not None else None,
             "timings": timer.finish(),
             "label": None,
             "label_match": None,
@@ -133,9 +135,9 @@ class SignToSpeechService:
             raise HTTPException(status_code=422, detail="Failed to translate gloss into Korean.")
         return korean
 
-    def _synthesize_audio(self, korean: str) -> str | None:
+    def _synthesize_audio(self, korean: str) -> tuple[Path | None, str | None]:
         if not self.container.settings.enable_tts:
-            return None
+            return None, None
         from app.ai_runtime.runtime.sign_to_speech.tts import speak
 
         audio_path = self.container.new_audio_path()
@@ -143,8 +145,7 @@ class SignToSpeechService:
             result = speak(korean, output_path=audio_path, play=False)
         except Exception as exc:
             print(f"[tts] synthesis failed: {exc}")
-            return None
+            return None, None
         if result is None or not audio_path.exists():
-            return None
-        return self.container.to_public_url(audio_path)
-
+            return None, None
+        return audio_path, self.container.to_public_url(audio_path)
