@@ -122,13 +122,13 @@ export const AvatarVideoPlayer = ({
       {currentFrame && renderFrame ? (
         renderFrame(currentFrame, frameIndex)
       ) : (
-        <div className="text-text-muted flex flex-col items-center gap-3">
-          <div className="border-signer-border bg-surface-screen flex h-56 w-40 items-center justify-center rounded-lg border-2 border-dashed">
-            <span className="text-4xl">🧍</span>
+        <div className="flex h-full w-full items-center justify-center p-3">
+          <div className="border-signer-border bg-surface-screen text-text-muted relative flex h-full w-full items-center justify-center rounded-lg border-2 border-dashed">
+            <span className="text-[clamp(96px,18vh,260px)] leading-none">🧍</span>
+            <span className="text-text-muted absolute right-3 bottom-2 text-xs tracking-wider uppercase opacity-60">
+              {hasSequence ? 'Renderer Slot' : 'Placeholder'}
+            </span>
           </div>
-          <span className="text-xs tracking-wider uppercase">
-            {hasSequence ? 'Avatar Renderer Slot' : 'Avatar Placeholder'}
-          </span>
         </div>
       )}
     </div>
