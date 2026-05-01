@@ -8,7 +8,7 @@ import simpleImportSort from 'eslint-plugin-simple-import-sort';
 import checkFile from 'eslint-plugin-check-file'; //파일명 체크 플러그인 import
 
 export default tseslint.config(
-  { ignores: ['dist'] },
+  { ignores: ['dist', 'public'] },
   {
     extends: [
       js.configs.recommended,
