@@ -6,6 +6,7 @@ import { StatusBar } from '../components/layout/StatusBar';
 import { SignerDemoPanel } from '../components/signer/SignerDemoPanel';
 import { SignerScreenSwitch } from '../components/signer/SignerScreenSwitch';
 import { SignerStateBadge } from '../components/signer/SignerStateBadge';
+import { SignerProvider } from '../contexts/SignerProvider';
 import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { useSignerSession } from '../hooks/useSignerSession';
 
@@ -34,9 +35,11 @@ const SignerPageContent = () => {
 export const SignerPage = () => {
   return (
     <DeviceFrame>
-      <SignerSessionProvider>
-        <SignerPageContent />
-      </SignerSessionProvider>
+      <SignerProvider>
+        <SignerSessionProvider>
+          <SignerPageContent />
+        </SignerSessionProvider>
+      </SignerProvider>
     </DeviceFrame>
   );
 };
