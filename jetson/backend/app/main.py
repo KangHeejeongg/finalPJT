@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 
 """Fast API 앱의 시작점"""
 from app.ai_runtime.container import RuntimeContainer
@@ -11,11 +12,13 @@ from app.ai_runtime.settings import load_settings
 from app.ai_runtime.state import AIRuntimeState, set_ai_runtime_state
 from app.routers import ws
 
+bootstrap_settings = load_settings()
+
 
 """fast api 서버 생명주기 정의하는 함수"""
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    settings = load_settings()
+    settings = bootstrap_settings
     container = RuntimeContainer(settings)
     container.startup()
 
@@ -47,6 +50,12 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+)
+
+app.mount(
+    bootstrap_settings.public_static_prefix,
+    StaticFiles(directory=bootstrap_settings.static_dir),
+    name="static",
 )
 
 """

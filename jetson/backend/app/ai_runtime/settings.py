@@ -62,7 +62,7 @@ class AppSettings:
     app_name: str = field(default_factory=lambda: os.getenv("LKS_APP_NAME", "LKS MVP API"))
     translation_backend: str = field(default_factory=lambda: os.getenv("LKS_TRANSLATION_BACKEND", TRANSLATION_BACKEND))
     public_static_prefix: str = field(default_factory=lambda: os.getenv("LKS_STATIC_PREFIX", "/static"))
-    static_dir: Path = field(default_factory=lambda: LKS_DIR / "app" / "static")
+    static_dir: Path = field(default_factory=lambda: LKS_DIR.parent.parent / "static")
     word_db_path: Path = field(default_factory=get_active_word_db_path)
     preload_models: bool = field(init=False)
     enable_tts: bool = field(init=False)

@@ -1,4 +1,3 @@
-import base64
 import logging
 
 from fastapi import FastAPI
@@ -6,9 +5,9 @@ from fastapi import FastAPI
 from app.ai_runtime.state import get_ai_runtime_state
 from app.services.mock_translation import (
     mock_audio_to_text,
-    mock_keypoints_to_speech,
     mock_speech_to_sign,
 )
+from app.services.translation_service import run_sign_to_speech
 from app.websocket.manager import manager
 
 logger = logging.getLogger(__name__)
@@ -23,7 +22,7 @@ FRAME_REQUIRED_KEYS = (
 )
 
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
-SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_bytes")
+SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_url")
 SPEECH_TO_SIGN_RESULT_KEYS = ("korean", "glosses", "gloss_str", "keypoint_sequence")
 INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
 INVALID_SPEECH_TO_SIGN_RESULT_MESSAGE = "invalid speech_to_sign result payload"
@@ -202,9 +201,8 @@ async def handle_signer_keypoints(app: FastAPI, data: dict) -> None:
     await manager.send_processing("signer", "sign_to_speech")
 
     try:
-        # 현재 mock 사용. 추후 실제 ai pipeline 호출
         _ = runtime_state.sign_to_speech
-        result = await mock_keypoints_to_speech(frames)
+        result = await run_sign_to_speech(app, frames)
     except Exception:
         logger.exception("sign_to_speech pipeline failed")
         await manager.send_error("signer", "sign_to_speech pipeline failed")
@@ -239,10 +237,6 @@ async def send_speech_to_sign_result(result: dict) -> bool:
 """
 async def send_sign_to_speech_result(result: dict) -> bool:
     payload = normalize_sign_to_speech_result(result)
-    audio_bytes = payload["audio_bytes"]
-
-    # bytes 오디오를 JSON 전송 가능한 base64 문자열로 변환
-    audio_base64 = base64.b64encode(audio_bytes).decode("ascii")
     return await manager.send_to_peer(
         "signer",
         {
@@ -250,12 +244,11 @@ async def send_sign_to_speech_result(result: dict) -> bool:
             "source": "signer",
             "glosses": payload["glosses"],
             "korean": payload["korean"],
+            "audio_url": payload["audio_url"],
             "audio": {
                 "format": "mp3",
-                "encoding": "base64",
                 "content_type": "audio/mpeg",
-                "byte_length": len(audio_bytes),
-                "data": audio_base64,
+                "url": payload["audio_url"],
             },
         },
     )
@@ -318,14 +311,14 @@ def normalize_sign_to_speech_result(result: object) -> dict:
     if not isinstance(korean, str) or not korean.strip():
         raise ValueError("'korean' must be a non-empty string")
 
-    audio_bytes = result["audio_bytes"]
-    if not isinstance(audio_bytes, bytes) or not audio_bytes:
-        raise ValueError("'audio_bytes' must be non-empty bytes")
+    audio_url = result["audio_url"]
+    if audio_url is not None and (not isinstance(audio_url, str) or not audio_url.strip()):
+        raise ValueError("'audio_url' must be a non-empty string when provided")
 
     return {
         "glosses": [gloss.strip() for gloss in glosses],
         "korean": korean.strip(),
-        "audio_bytes": audio_bytes,
+        "audio_url": audio_url.strip() if isinstance(audio_url, str) else None,
     }
 
 
