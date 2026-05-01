@@ -1,25 +1,38 @@
-import { Fragment } from 'react';
+import { Fragment, useState } from 'react';
 
 import type { SignerDispatch } from '../../hooks/useSignerFlow';
 import { useSignerSession } from '../../hooks/useSignerSession';
 import { ActionBar } from '../action/ActionBar';
 import { ActionButton } from '../action/ActionButton';
+import { AvatarVideoPlayer } from '../shared/AvatarVideoPlayer';
 import { SignerAvatarStage } from './SignerAvatarStage';
 
 type Props = { dispatch: SignerDispatch };
 
 export const SignerResultScreen = ({ dispatch }: Props) => {
   const { lastResult } = useSignerSession();
+  const [replayNonce, setReplayNonce] = useState(0);
 
   const glosses = lastResult?.glosses ?? [];
   const keypointSequence = lastResult?.keypoint_sequence;
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시 (팀 합의)
 
+  const handleReplay = () => {
+    setReplayNonce((n) => n + 1);
+    dispatch({ type: 'REPLAY' });
+  };
+
   return (
     <div className="flex h-full flex-col">
       <div className="bg-surface-page flex flex-1 items-center justify-center gap-7 overflow-hidden px-6 py-2.5">
         <div className="aspect-[290/340] h-full max-h-[340px] flex-shrink-0">
-          <SignerAvatarStage keypointSequence={keypointSequence} />
+          <SignerAvatarStage>
+            <AvatarVideoPlayer
+              keypointSequence={keypointSequence}
+              replayNonce={replayNonce}
+              // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
+            />
+          </SignerAvatarStage>
         </div>
         <div className="flex max-w-[260px] flex-col gap-2.5">
           <div className="text-signer-action-hover text-xs tracking-wider uppercase">
@@ -46,7 +59,7 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
         <ActionButton
           variant="neutral"
           className="w-full"
-          onClick={() => dispatch({ type: 'REPLAY' })}
+          onClick={handleReplay}
         >
           다시 보기
         </ActionButton>
