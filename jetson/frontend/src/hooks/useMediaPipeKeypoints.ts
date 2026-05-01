@@ -1,8 +1,14 @@
-import { Holistic, type Results } from '@mediapipe/holistic';
+ import type { Holistic as HolisticInstance, Results } from '@mediapipe/holistic';
 import type { RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SignerFrame } from '@/types/ws';
+
+declare global {
+    interface Window {
+      Holistic: new (config: { locateFile: (file: string) => string }) => HolisticInstance;
+    }
+  }
 
 const MEDIAPIPE_BASE_PATH = '/mediapipe';
 const TARGET_FPS = 30;
@@ -24,7 +30,7 @@ export const useMediaPipeKeypoints = (
   const [isExtracting, setIsExtracting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const holisticRef = useRef<Holistic | null>(null);
+  const holisticRef = useRef<HolisticInstance | null>(null);
   const framesRef = useRef<SignerFrame[]>([]);
   const lastFrameTimeRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
@@ -37,7 +43,7 @@ export const useMediaPipeKeypoints = (
 
     const init = async () => {
       try {
-        const holistic = new Holistic({
+        const holistic = new window.Holistic({
           locateFile: (file) => `${MEDIAPIPE_BASE_PATH}/${file}`,
         });
 
