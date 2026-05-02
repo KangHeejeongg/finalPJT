@@ -1,5 +1,6 @@
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
+import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
 import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
 import { StatusBar } from '../components/layout/StatusBar';
@@ -11,24 +12,48 @@ import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { useSignerSession } from '../hooks/useSignerSession';
 
 const SignerPageContent = () => {
-  const { state, dispatch, peerConnected, errorMessage, clearError } = useSignerSession();
+  const {
+    state,
+    dispatch,
+    peerConnected,
+    errorMessage,
+    clearError,
+    recognitionError,
+    clearRecognitionError,
+  } = useSignerSession();
+
+  const handleRecognitionRetry = () => {
+    clearRecognitionError();
+    dispatch({ type: 'START_RECORDING' });
+  };
 
   return (
-    <PageLayout
-      header={
-        <StatusBar
-          left={<SignerStateBadge state={state} />}
-          right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
+    <div className="relative h-full w-full">
+      <PageLayout
+        header={
+          <StatusBar
+            left={<SignerStateBadge state={state} />}
+            right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
+            tone="signer"
+          />
+        }
+        notification={
+          errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
+        }
+        footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
+      >
+        <SignerScreenSwitch state={state} dispatch={dispatch} />
+      </PageLayout>
+
+      {recognitionError && (
+        <RecognitionErrorModal
+          title="수어를 인식하지 못했어요."
+          description={'화면 안에 상체가 잘 보이도록\n다시 시도해 주세요.'}
           tone="signer"
+          onConfirm={handleRecognitionRetry}
         />
-      }
-      notification={
-        errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
-      }
-      footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
-    >
-      <SignerScreenSwitch state={state} dispatch={dispatch} />
-    </PageLayout>
+      )}
+    </div>
   );
 };
 
