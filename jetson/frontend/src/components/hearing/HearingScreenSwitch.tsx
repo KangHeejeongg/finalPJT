@@ -17,7 +17,7 @@ export const HearingScreenSwitch = ({ state, dispatch }: HearingScreenSwitchProp
     case 'speaking':
       return <HearingSpeakingScreen dispatch={dispatch} />;
     case 'loading':
-      return <HearingLoadingScreen dispatch={dispatch} />;
+      return <HearingLoadingScreen />;
     case 'delivered':
       return <HearingDeliveredScreen dispatch={dispatch} />;
     case 'result':
