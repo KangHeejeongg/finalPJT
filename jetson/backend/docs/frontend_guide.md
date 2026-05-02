@@ -49,14 +49,15 @@
 
 ## 지금 중요한 구현 범위
 
-현재 실제 AI 연동이 완료된 쪽은 `sign-to-speech`입니다.
+현재 실제 AI 연동이 완료된 쪽은 `sign-to-speech`와 `speech-to-sign`입니다.
 
 - 농인 클라이언트가 `signer_keypoints` 전송
 - 서버가 sign-to-speech AI 실행
 - 청인 클라이언트가 `sign_to_speech_result` 수신
 - 청인 클라이언트는 `audio_url`로 mp3 재생
-
-반면 `speech-to-sign`는 아직 mock 기반입니다.
+- 청인 클라이언트가 `hearing_text` 또는 `hearing_audio` 전송
+- 서버가 speech-to-sign AI `text_to_keypoints` 경로 실행
+- 농인 클라이언트가 `speech_to_sign_result` 수신
 
 ## sign-to-speech 호출 방법
 
@@ -274,7 +275,7 @@ function submitSignerFrames(frames: SignerFrame[]) {
 
 ## hearing 쪽 입력 형식
 
-현재 hearing 쪽은 아직 mock 기반이지만, 프론트 계약은 유지됩니다.
+현재 hearing 쪽은 text/audio 모두 실제 AI keypoint 경로로 연결됩니다.
 
 ### 텍스트 전송
 
@@ -298,6 +299,74 @@ function submitSignerFrames(frames: SignerFrame[]) {
 지원 포맷:
 - `webm`
 - `wav`
+
+## speech-to-sign 응답 형식
+
+청인 클라이언트가 요청을 보내면, 먼저 본인에게 `processing`이 옵니다.
+
+```json
+{
+  "type": "processing",
+  "pipeline": "speech_to_sign"
+}
+```
+
+AI 처리가 끝나면 농인 클라이언트가 아래 응답을 받습니다.
+
+```json
+{
+  "type": "speech_to_sign_result",
+  "source": "hearing",
+  "korean": "어디로 가고 싶으세요?",
+  "glosses": ["장소", "가다", "원하다"],
+  "gloss_str": "장소 가다 원하다",
+  "keypoint_url": "/static/json/abc123.json",
+  "keypoint_path": "/Users/.../jetson/backend/static/json/abc123.json",
+  "keypoint_payload": {
+    "glosses": ["장소", "가다", "원하다"]
+  },
+  "resolved_glosses": [],
+  "missing_glosses": ["장소", "가다", "원하다"],
+  "coverage": 0.0,
+  "timings": {
+    "korean_to_gloss": 0.12,
+    "keypoint_payload": 0.01,
+    "keypoint_save": 0.0
+  }
+}
+```
+
+필드 의미:
+- `korean`: 원문 또는 STT 결과 한국어 문장
+- `glosses`: 생성된 gloss 배열
+- `gloss_str`: gloss 문자열 버전
+- `keypoint_url`: 저장된 keypoint JSON의 정적 URL
+- `keypoint_path`: 서버 로컬 파일 경로
+- `keypoint_payload`: 실제 keypoint payload 본문
+- `resolved_glosses`: 현재 keypoint payload에 실제 매핑된 gloss 목록
+- `missing_glosses`: 아직 직접 매핑되지 않은 gloss 목록
+- `coverage`: 매핑률
+- `timings`: 단계별 소요 시간
+
+중요:
+- 현재 `speech_to_sign_result`는 `keypoint_sequence`가 아니라 `keypoint_payload` 중심 응답입니다
+- 프론트는 `keypoint_payload`를 바로 쓰거나, 필요하면 `keypoint_url`로 원본 JSON을 다시 가져올 수 있습니다
+
+## 농인 클라이언트에서 speech-to-sign 응답 받기
+
+```ts
+signerWs.onmessage = (event) => {
+  const msg = JSON.parse(event.data);
+
+  if (msg.type === "speech_to_sign_result") {
+    console.log("korean", msg.korean);
+    console.log("glosses", msg.glosses);
+    console.log("gloss_str", msg.gloss_str);
+    console.log("keypoint_url", msg.keypoint_url);
+    console.log("keypoint_payload", msg.keypoint_payload);
+  }
+};
+```
 
 ## 공통 수신 메시지
 
@@ -362,11 +431,12 @@ function submitSignerFrames(frames: SignerFrame[]) {
 ws.send(JSON.stringify({ type: "ping" }));
 ```
 
-## sign-to-speech 프론트 구현 체크리스트
+## 프론트 구현 체크리스트
 
 - signer는 raw MediaPipe `frames`를 한 번에 전송한다
 - 각 frame은 `pose/left/right/face/videoWidth/videoHeight` 구조를 반드시 지킨다
 - hearing은 `sign_to_speech_result`를 받으면 `audio_url`을 재생한다
+- signer는 `speech_to_sign_result`를 받으면 `keypoint_payload` 또는 `keypoint_url`을 사용한다
 - 오디오는 더 이상 base64가 아니라 정적 URL 기반이다
 - `processing`과 `error` 메시지를 UI에서 처리한다
 
