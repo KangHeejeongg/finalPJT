@@ -16,26 +16,33 @@ const formatTime = (seconds: number) => {
   return `${m}:${s.toString().padStart(2, '0')}`;
 };
 
+// audio.url(상대 경로) → 절대 URL. WS base에서 ws→http로 변환해 같은 호스트의 정적 파일을 가리킨다.
+const resolveAudioSrc = (relativeUrl: string): string | null => {
+  const wsBase = import.meta.env.VITE_WS_BASE;
+  if (!wsBase) {
+    console.error('[VoicePlayer] VITE_WS_BASE 환경변수가 설정되어 있지 않음');
+    return null;
+  }
+  const httpBase = wsBase.replace(/^ws/, 'http');
+  return new URL(relativeUrl, httpBase).toString();
+};
+
 export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replayNonce }: VoicePlayerProps) => {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
 
-  // base64 -> Blob URL -> audio element. cleanup 시 URL revoke
+  // 정적 파일 URL을 audio element src로 직접 할당
   useEffect(() => {
     const audioEl = audioRef.current;
     if (!audioEl || !audio) return;
 
-    const bytes = atob(audio.data);
-    const arr = new Uint8Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
-    const blob = new Blob([arr], { type: audio.content_type });
-    const url = URL.createObjectURL(blob);
-    audioEl.src = url;
+    const src = resolveAudioSrc(audio.url);
+    if (!src) return;
+    audioEl.src = src;
 
     return () => {
-      URL.revokeObjectURL(url);
       audioEl.removeAttribute('src');
       audioEl.load();
     };
