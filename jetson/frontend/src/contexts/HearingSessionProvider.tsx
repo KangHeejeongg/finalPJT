@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type HearingAction,type HearingDispatch,useHearingFlow } from '@/hooks/useHearingFlow';
 import { useWebSocket } from '@/hooks/useWebSocket';
@@ -30,28 +30,50 @@ const RECOGNITION_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
   'speech_to_sign pipeline failed',
 ]);
 
+// 송신 후 응답 대기 타임아웃 — 백엔드가 처리 중 멈추거나 메시지 유실 시 사용자 보호
+const RESPONSE_TIMEOUT_MS = 30_000;
+
 export const HearingSessionProvider = ({ children }: HearingSessionProviderProps) => {
   const { state, dispatch: rawDispatch } = useHearingFlow();
   const [lastResult, setLastResult] = useState<SignToSpeechResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [recognitionError, setRecognitionError] = useState<string | null>(null);
+  const [timeoutError, setTimeoutError] = useState<string | null>(null);
+  const timeoutIdRef = useRef<number | null>(null);
 
-  // dispatch 래핑: 사용자 전진 액션이면 errorMessage도 자동 clear
+  const clearResponseTimeout = useCallback(() => {
+    if (timeoutIdRef.current !== null) {
+      window.clearTimeout(timeoutIdRef.current);
+      timeoutIdRef.current = null;
+    }
+  }, []);
+
   const dispatch = useCallback<HearingDispatch>(
     (action) => {
       if (HEARING_AUTO_CLEAR_ACTIONS.has(action.type)) {
         setErrorMessage(null);
+        clearResponseTimeout();
       }
       rawDispatch(action);
     },
-    [rawDispatch],
+    [rawDispatch, clearResponseTimeout],
   );
 
-  // WS 메시지 -> 상태 머신 액션 라우팅 (이벤트 콜백 — useEffect 본문이 아님)
+  const startResponseTimeout = useCallback(() => {
+    clearResponseTimeout();
+    timeoutIdRef.current = window.setTimeout(() => {
+      timeoutIdRef.current = null;
+      // dispatch CANCEL이 자동 clear에서 errorMessage/timer만 정리하고 timeoutError는 유지함
+      dispatch({ type: 'CANCEL' });
+      setTimeoutError('응답이 늦어지고 있어요.');
+    }, RESPONSE_TIMEOUT_MS);
+  }, [dispatch, clearResponseTimeout]);
+
   const handleMessage = useCallback(
     (msg: HearingIncomingMessage) => {
       switch (msg.type) {
         case 'sign_to_speech_result':
+          clearResponseTimeout();
           setLastResult({
             source: msg.source,
             glosses: msg.glosses,
@@ -64,18 +86,22 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           // 응답 대기 중에 상대가 끊기면 결과가 못 옴 — RESET 후 에러 표시
           // dispatch(RESET)이 errorMessage를 자동 clear하므로 setErrorMessage는 그 뒤에 호출해 덮어씀
           if (state === 'loading' || state === 'delivered') {
+            clearResponseTimeout();
             dispatch({ type: 'RESET' });
             setErrorMessage('상대방과의 연결이 끊겼습니다');
           }
           break;
         case 'peer_unavailable':
+          clearResponseTimeout();
           setErrorMessage(msg.message);
           setLastResult(null);
           dispatch({ type: 'RESET' });
           break;
         case 'error':
-          // STT/파이프라인 실패는 별도 모달로 노출, 그 외 에러는 inline banner
+          // 백엔드가 명시 에러를 보냈다면 응답이 도달한 것 — 타이머는 즉시 정리
+          clearResponseTimeout();
           if (RECOGNITION_FAILURE_MESSAGES.has(msg.message)) {
+            // STT/파이프라인 실패 → 모달로 띄우고 idle 복귀. 사용자가 모달 확인 시 재녹음 시작
             setRecognitionError(msg.message);
             dispatch({ type: 'CANCEL' });
           } else {
@@ -90,7 +116,7 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
           break;
       }
     },
-    [dispatch, state],
+    [dispatch, state, clearResponseTimeout],
   );
 
   const { readyState, peerConnected, send } = useWebSocket<
@@ -103,22 +129,35 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
 
   const clearError = useCallback(() => setErrorMessage(null), []);
   const clearRecognitionError = useCallback(() => setRecognitionError(null), []);
+  const clearTimeoutError = useCallback(() => setTimeoutError(null), []);
 
   const sendText = useCallback(
     (text: string) => {
       send({ type: 'hearing_text', text });
       dispatch({ type: 'STOP_RECORDING' });
+      startResponseTimeout();
     },
-    [send, dispatch],
+    [send, dispatch, startResponseTimeout],
   );
 
   const sendAudio = useCallback(
     (audioBase64: string, format: AudioFormat) => {
       send({ type: 'hearing_audio', audio_base64: audioBase64, format });
       dispatch({ type: 'STOP_RECORDING' });
+      startResponseTimeout();
     },
-    [send, dispatch],
+    [send, dispatch, startResponseTimeout],
   );
+
+  // 언마운트 시 타이머 정리
+  useEffect(() => {
+    return () => {
+      if (timeoutIdRef.current !== null) {
+        window.clearTimeout(timeoutIdRef.current);
+        timeoutIdRef.current = null;
+      }
+    };
+  }, []);
 
   const value = useMemo<HearingSessionValue>(
     () => ({
@@ -129,8 +168,10 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
       lastResult,
       errorMessage,
       recognitionError,
+      timeoutError,
       clearError,
       clearRecognitionError,
+      clearTimeoutError,
       sendText,
       sendAudio,
     }),
@@ -142,8 +183,10 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
       lastResult,
       errorMessage,
       recognitionError,
+      timeoutError,
       clearError,
       clearRecognitionError,
+      clearTimeoutError,
       sendText,
       sendAudio,
     ],

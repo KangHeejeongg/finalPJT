@@ -88,11 +88,10 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
         <SignerGuideFrame />
 
         <div className="rounded-pill text-signer-border absolute top-3.5 left-1/2 z-10 -translate-x-1/2 bg-black/40 px-3 py-1 text-xs tracking-wider whitespace-nowrap">
-          {!mp.isReady
-            ? 'MediaPipe 초기화 중...'
-            : status === 'ready'
-              ? '수어 인식 중...'
-              : '카메라 준비 중...'}
+          {/* 사용자에겐 mediapipe/카메라 구분 의미 없음 — 준비/인식 두 단계로 통합 */}
+          {!mp.isReady || status !== 'ready'
+            ? '수어 인식을 준비하고 있어요'
+            : '수어를 인식하고 있어요'}
         </div>
 
         <div className="absolute top-2 right-2.5 z-10 flex items-center gap-1 rounded-md bg-black/60 px-2 py-0.5">

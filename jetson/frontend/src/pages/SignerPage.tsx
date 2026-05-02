@@ -1,5 +1,7 @@
+import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusBanner';
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
+import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
 import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
 import { StatusBar } from '../components/layout/StatusBar';
@@ -11,24 +13,71 @@ import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { useSignerSession } from '../hooks/useSignerSession';
 
 const SignerPageContent = () => {
-  const { state, dispatch, peerConnected, errorMessage, clearError } = useSignerSession();
+  const {
+    state,
+    dispatch,
+    readyState,
+    peerConnected,
+    errorMessage,
+    clearError,
+    recognitionError,
+    clearRecognitionError,
+    timeoutError,
+    clearTimeoutError,
+  } = useSignerSession();
+
+  const handleRecognitionRetry = () => {
+    clearRecognitionError();
+    dispatch({ type: 'START_RECORDING' });
+  };
+
+  const handleTimeoutRetry = () => {
+    clearTimeoutError();
+    dispatch({ type: 'START_RECORDING' });
+  };
+
+  const showConnectionBanner = readyState !== 'open';
+  const showErrorInline = !!errorMessage;
+  const notification =
+    showConnectionBanner || showErrorInline ? (
+      <div className="flex flex-col gap-2">
+        {showConnectionBanner && <ConnectionStatusBanner readyState={readyState} />}
+        {showErrorInline && <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline>}
+      </div>
+    ) : null;
 
   return (
-    <PageLayout
-      header={
-        <StatusBar
-          left={<SignerStateBadge state={state} />}
-          right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
+    <div className="relative h-full w-full">
+      <PageLayout
+        header={
+          <StatusBar
+            left={<SignerStateBadge state={state} />}
+            right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
+            tone="signer"
+          />
+        }
+        notification={notification}
+        footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
+      >
+        <SignerScreenSwitch state={state} dispatch={dispatch} />
+      </PageLayout>
+
+      {timeoutError ? (
+        <RecognitionErrorModal
+          title="응답이 늦어지고 있어요."
+          description={'잠시 후 다시 시도해 주세요.'}
           tone="signer"
+          onConfirm={handleTimeoutRetry}
         />
-      }
-      notification={
-        errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
-      }
-      footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
-    >
-      <SignerScreenSwitch state={state} dispatch={dispatch} />
-    </PageLayout>
+      ) : recognitionError ? (
+        <RecognitionErrorModal
+          title="수어를 인식하지 못했어요."
+          description={'화면 안에 상체가 잘 보이도록\n다시 시도해 주세요.'}
+          tone="signer"
+          onConfirm={handleRecognitionRetry}
+        />
+      ) : null}
+    </div>
   );
 };
 
