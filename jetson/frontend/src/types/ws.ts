@@ -10,7 +10,8 @@ export type Landmark = {
     visibility: number;
 };
 
-// ? 수신용 (speech_to_sign_result.keypoint_sequence) - visibility 없음
+// ? 수신용 keypoint frame point 타입 (visibility 없음)
+// 현재 백엔드 응답은 keypoint_payload(자유 형식)로 변경되어 미사용. 향후 실제 keypoint frame 시퀀스 도입 시 재사용 예정.
 export type Keypoint = {
     x: number;
     y: number;
@@ -27,7 +28,8 @@ export type SignerFrame = {
     videoHeight: number;
 };
 
-// speech_to_sign_result.keypoint_sequence 1프레임 구조
+// keypoint frame 1프레임 구조
+// 현재 백엔드 응답은 keypoint_payload(자유 형식)로 변경되어 미사용. 향후 실제 keypoint frame 시퀀스 도입 시 재사용 예정.
 export type KeypointFrame = {
     frame_index: number;
     pose: Keypoint[];        // 33개 (MediaPipe Pose)
@@ -52,13 +54,27 @@ export type SignToSpeechResult = {
     audio: AudioPayload;
 };
 
-// 농인이 받는 결과 페이로드 (한국어 -> 수어 골격)
+// speech_to_sign_result.keypoint_payload
+// 현재는 백엔드 더미가 signer_keypoints 형식(frames: SignerFrame[])을 그대로 재사용 중이며,
+// 향후 실제 keypoint 사전 연결 시 형식이 바뀔 수 있어 일단 느슨하게 받는다.
+export type KeypointPayload = Record<string, unknown>;
+
+// speech_to_sign_result.timings — 단계별 소요 시간 (초)
+export type SpeechToSignTimings = Record<string, number>;
+
+// 농인이 받는 결과 페이로드 (한국어 -> 수어 keypoint payload)
 export type SpeechToSignResult = {
     source: 'hearing';
     korean: string;
     glosses: string[];
     gloss_str: string;
-    keypoint_sequence: KeypointFrame[];
+    keypoint_url: string | null;
+    keypoint_path: string | null;
+    keypoint_payload: KeypointPayload;
+    resolved_glosses: string[];
+    missing_glosses: string[];
+    coverage: number;
+    timings: SpeechToSignTimings;
 };
 
 // * =================================

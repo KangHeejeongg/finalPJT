@@ -80,7 +80,13 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
             korean: msg.korean,
             glosses: msg.glosses,
             gloss_str: msg.gloss_str,
-            keypoint_sequence: msg.keypoint_sequence,
+            keypoint_url: msg.keypoint_url,
+            keypoint_path: msg.keypoint_path,
+            keypoint_payload: msg.keypoint_payload,
+            resolved_glosses: msg.resolved_glosses,
+            missing_glosses: msg.missing_glosses,
+            coverage: msg.coverage,
+            timings: msg.timings,
           });
           dispatch({ type: 'RECEIVE_REPLY' });
           break;
