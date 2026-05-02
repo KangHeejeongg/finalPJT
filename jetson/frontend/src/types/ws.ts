@@ -21,12 +21,11 @@ export type SignerFrame = {
 };
 
 // sign_to_speech_result.audio
+// 현재 백엔드는 base64 mp3를 인라인 전송하지 않고 정적 파일 URL을 보낸다.
 export type AudioPayload = {
     format: 'mp3';
-    encoding: 'base64';
     content_type: 'audio/mpeg';
-    byte_length: number;
-    data: string; // base64로 인코딩된 mp3
+    url: string; // 정적 파일 상대 경로 (예: /static/audio/xxx.mp3)
 };
 
 // 청인이 받는 결과 payload (수어 -> 한국어/음성)
@@ -34,6 +33,7 @@ export type SignToSpeechResult = {
     source: 'signer';
     glosses: string[];
     korean: string;
+    audio_url: string | null; // audio.url과 동일값을 담는 alias 필드 (백엔드가 함께 송신)
     audio: AudioPayload;
 };
 
