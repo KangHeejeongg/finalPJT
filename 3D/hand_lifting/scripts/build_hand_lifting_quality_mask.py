@@ -78,8 +78,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--keypoint-root",
         required=True,
+        action="append",
         type=Path,
-        help="Directory containing *_F sequence folders.",
+        help="Directory containing *_F sequence folders. Can be provided multiple times.",
     )
     parser.add_argument(
         "--trim-metadata",
@@ -203,6 +204,23 @@ def iter_sequence_dirs(keypoint_root: Path, sequence_glob: str) -> list[Path]:
     if not keypoint_root.exists():
         raise FileNotFoundError(f"Keypoint root does not exist: {keypoint_root}")
     return sorted(path for path in keypoint_root.glob(sequence_glob) if path.is_dir())
+
+
+def iter_all_sequence_dirs(keypoint_roots: list[Path], sequence_glob: str) -> list[Path]:
+    sequence_dirs: list[Path] = []
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for keypoint_root in keypoint_roots:
+        for sequence_dir in iter_sequence_dirs(keypoint_root, sequence_glob):
+            if sequence_dir.name in seen:
+                duplicates.append(sequence_dir.name)
+                continue
+            seen.add(sequence_dir.name)
+            sequence_dirs.append(sequence_dir)
+    if duplicates:
+        preview = ", ".join(duplicates[:10])
+        raise ValueError(f"Duplicate sequence ids across keypoint roots: {preview}")
+    return sorted(sequence_dirs, key=lambda path: path.name)
 
 
 def load_json(path: Path) -> dict[str, Any] | None:
@@ -767,7 +785,7 @@ def analyze_sequence_batch(
 def main() -> int:
     args = parse_args()
     trims = load_trim_metadata(args.trim_metadata)
-    sequence_dirs = iter_sequence_dirs(args.keypoint_root, args.sequence_glob)
+    sequence_dirs = iter_all_sequence_dirs(args.keypoint_root, args.sequence_glob)
 
     rows: list[dict[str, Any]] = []
     sequence_summaries: list[dict[str, Any]] = []
@@ -801,7 +819,7 @@ def main() -> int:
 
     summary = {
         "config": {
-            "keypoint_root": str(args.keypoint_root),
+            "keypoint_roots": [str(path) for path in args.keypoint_root],
             "trim_metadata": str(args.trim_metadata),
             "sequence_glob": args.sequence_glob,
             "distortion_mode": args.distortion_mode,
