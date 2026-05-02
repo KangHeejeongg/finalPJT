@@ -5,4 +5,4 @@ cp -r temp/fastapi/* /workspace/fastapi/
 rm -rf temp
 pip install -r /workspace/fastapi/requirements.txt
 cd /workspace/fastapi
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn app.main:app --host 0.0.0.0 --port 8000

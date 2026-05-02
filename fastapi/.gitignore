@@ -1,15 +1,12 @@
-# 환경변수
-.env
-
-# 모델 파일 (용량이 커서 git에 올리지 않음)
-*.pt
-*.pth
-*.onnx
-*.pkl
-
-# 로그
-*.log
-
-# 캐시
+# 대용량 원본/로컬 데이터 루트
+data/
+NIA_CSLR/
+.claude/
 __pycache__/
-*.pyc
+*.py[cod]
+runtime/api/app/static/audio/*.mp3
+runtime/api/app/static/json/*.json
+.venv/
+app/static/audio/*.mp3
+app/static/video/*.mp4
+app/static/json/*.json
