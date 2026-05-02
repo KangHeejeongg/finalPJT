@@ -1,0 +1,21 @@
+import type { ReactNode } from 'react';
+
+type SignerAvatarStageProps = {
+  children?: ReactNode;
+};
+
+const stageBackground =
+  'radial-gradient(ellipse 70% 60% at 30% 20%, rgba(245, 174, 188, 0.18) 0%, transparent 60%), ' +
+  'radial-gradient(ellipse 60% 50% at 80% 85%, rgba(245, 174, 188, 0.12) 0%, transparent 65%), ' +
+  'var(--color-surface-page)';
+
+export const SignerAvatarStage = ({ children }: SignerAvatarStageProps) => {
+  return (
+    <div
+      className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-lg"
+      style={{ background: stageBackground }}
+    >
+      {children}
+    </div>
+  );
+};

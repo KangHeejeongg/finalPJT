@@ -11,10 +11,31 @@ android/local.properties
 android/*.keystore
 android/.env
 
+# React (Vite + TypeScript)
+jetson/frontend/node_modules/                                                                                                                                                    
+jetson/frontend/dist/
+jetson/frontend/dist-ssr/
+jetson/frontend/build/
+jetson/frontend/.vite/
+jetson/frontend/*.local
+
+# Vite / TypeScript 캐시
+jetson/frontend/.eslintcache
+jetson/frontend/*.tsbuildinfo
+
+# 로그
+jetson/frontend/*.log
+
+# 테스트 / 커버리지
+jetson/frontend/coverage/
+
 # Jetson
 jetson/__pycache__/
 jetson/*.pyc
 jetson/.env
+
+# 3D generated/sample data
+3D/sen/
 
 # IDE
 .idea/
@@ -28,3 +49,16 @@ Thumbs.db
 # 환경변수
 .env
 *.env
+.env.development
+
+# Claude
+.claude/
+.claude.json
+.claude.local.json
+CLAUDE.md
+CLAUDE.local.md
+.mcp.json
+# Python
+.venv/
+__pycache__/
+*.pyc

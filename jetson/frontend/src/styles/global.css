@@ -1,0 +1,135 @@
+@import 'pretendard/dist/web/variable/pretendardvariable.css';
+@import 'tailwindcss';
+
+@theme {
+  /* === Neutral (공통 배경 & 텍스트) === */
+  --color-neutral-0: #ffffff; /* 순백색 - 카드/박스 내부 */
+  --color-neutral-bg: #faf8f8; /* 웜 화이트 - 앱 전체 배경 */
+  --color-neutral-100: #f5f2f2;
+  --color-neutral-200: #ede3e3;
+  --color-neutral-400: #b7b0ae;
+  --color-neutral-600: #7a6e6b; /* 서브 텍스트 (중간 회색) */
+  --color-neutral-900: #3d3533; /* 메인 텍스트 (검회색) */
+
+  /* === Lavender scale (청인 / Hearing) === */
+  --color-lavender-50: #fbfafc; /* 가장 옅음 - subtle tint */
+  --color-lavender-100: #f1eff7; /* 연한 라벤더 - 헤더 배경 */
+  --color-lavender-300: #dbd6ef; /* 중간 - border, divider */
+  --color-lavender-500: #b5aee5; /* 메인 라벤더 - 액션 버튼, 상태 점 */
+  --color-lavender-700: #9389cf; /* 진한 라벤더 - 호버, 강조 */
+
+  /* === Pink scale (농인 / Signer) === */
+  --color-pink-50: #fff8f9; /* 가장 옅음 - subtle tint */
+  --color-pink-100: #feeff1; /* 연한 핑크 - 헤더 배경 */
+  --color-pink-300: #fbcfd8; /* 중간 - border, divider */
+  --color-pink-500: #f5aebc; /* 메인 핑크 - 액션 버튼, 상태 점 */
+  --color-pink-700: #d68798; /* 진한 핑크 - 호버, 강조 */
+
+  /* === Red (에러 전용) === */
+  --color-red-100: #fce4e6;
+  --color-red-500: #d9525e;
+  --color-red-700: #8c4148;
+
+  /* === Semantic — Surface === */
+  --color-surface-page: var(--color-neutral-bg);
+  --color-surface-screen: var(--color-neutral-0);
+  --color-surface-card: var(--color-neutral-0);
+
+  /* === Semantic — Text === */
+  --color-text-primary: var(--color-neutral-900);
+  --color-text-secondary: var(--color-neutral-600);
+  --color-text-muted: var(--color-neutral-400);
+  --color-text-on-accent: var(--color-neutral-0);
+
+  /* === Semantic — Border === */
+  --color-border-light: var(--color-neutral-100);
+  --color-border-default: var(--color-neutral-200);
+
+  /*
+   * 역할 토큰 — 청인/농인 화면 구분
+   * action-fg: 파스텔 액션 버튼 위 텍스트는 흰색 대신 검회색을 사용해
+   *            WCAG AA 대비비(4.5:1) 통과. (#3d3533 on #b5aee5 ≈ 5.9:1)
+   */
+
+  /* === Role — 청인 (Hearing / Lavender) === */
+  --color-hearing-bg: var(--color-lavender-100);
+  --color-hearing-border: var(--color-lavender-300);
+  --color-hearing-action: var(--color-lavender-500);
+  --color-hearing-action-hover: var(--color-lavender-700);
+  --color-hearing-action-fg: var(--color-text-primary);
+  --color-hearing-dot: var(--color-lavender-500);
+  --color-hearing-focus-ring: var(--color-lavender-700);
+
+  /* === Role — 농인 (Signer / Pink) === */
+  --color-signer-bg: var(--color-pink-100);
+  --color-signer-border: var(--color-pink-300);
+  --color-signer-action: var(--color-pink-500);
+  --color-signer-action-hover: var(--color-pink-700);
+  --color-signer-action-fg: var(--color-text-primary);
+  --color-signer-dot: var(--color-pink-500);
+  --color-signer-focus-ring: var(--color-pink-700);
+
+  /* === Status === */
+  --color-status-info-bg: var(--color-neutral-100);
+  --color-status-info-text: var(--color-neutral-900);
+  --color-status-info-dot: var(--color-neutral-600);
+
+  --color-status-error-bg: var(--color-red-100);
+  --color-status-error-text: var(--color-red-700);
+  --color-status-error-dot: var(--color-red-500);
+  --color-status-error-border: #f2c5ca;
+
+  /* === Typography === */
+  --font-sans: 'Pretendard Variable', -apple-system, 'Apple SD Gothic Neo',
+    sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --text-2xl: 1.75rem;
+  --text-3xl: 2.25rem;
+
+  /* === Radius === */
+  --radius-sm: 0.375rem;
+  --radius-md: 0.625rem;
+  --radius-lg: 0.875rem;
+  --radius-pill: 9999px;
+
+  /* === Shadow === */
+  --shadow-card: 0 1px 3px rgba(0, 0, 0, 0.06),
+    0 1px 2px rgba(0, 0, 0, 0.04);
+  --shadow-elevated: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html {
+    font-size: 18px;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    letter-spacing: -0.01em;
+    color: var(--color-text-primary);
+    background: var(--color-surface-page);
+    text-rendering: optimizeLegibility;
+  }
+}
