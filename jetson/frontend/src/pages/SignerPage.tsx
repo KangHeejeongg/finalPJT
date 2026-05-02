@@ -22,10 +22,17 @@ const SignerPageContent = () => {
     clearError,
     recognitionError,
     clearRecognitionError,
+    timeoutError,
+    clearTimeoutError,
   } = useSignerSession();
 
   const handleRecognitionRetry = () => {
     clearRecognitionError();
+    dispatch({ type: 'START_RECORDING' });
+  };
+
+  const handleTimeoutRetry = () => {
+    clearTimeoutError();
     dispatch({ type: 'START_RECORDING' });
   };
 
@@ -55,14 +62,21 @@ const SignerPageContent = () => {
         <SignerScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
 
-      {recognitionError && (
+      {timeoutError ? (
+        <RecognitionErrorModal
+          title="응답이 늦어지고 있어요."
+          description={'잠시 후 다시 시도해 주세요.'}
+          tone="signer"
+          onConfirm={handleTimeoutRetry}
+        />
+      ) : recognitionError ? (
         <RecognitionErrorModal
           title="수어를 인식하지 못했어요."
           description={'화면 안에 상체가 잘 보이도록\n다시 시도해 주세요.'}
           tone="signer"
           onConfirm={handleRecognitionRetry}
         />
-      )}
+      ) : null}
     </div>
   );
 };
