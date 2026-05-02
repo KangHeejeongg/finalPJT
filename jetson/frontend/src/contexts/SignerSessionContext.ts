@@ -11,7 +11,9 @@ export type SignerSessionValue = {
   peerConnected: boolean;
   lastResult: SpeechToSignResult | null;
   errorMessage: string | null;
+  recognitionError: string | null;
   clearError: () => void;
+  clearRecognitionError: () => void;
   sendKeypoints: (frames: SignerFrame[]) => void;
 };
 

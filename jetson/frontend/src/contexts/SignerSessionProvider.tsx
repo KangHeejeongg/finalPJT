@@ -25,10 +25,17 @@ const SIGNER_AUTO_CLEAR_ACTIONS: ReadonlySet<SignerAction['type']> = new Set([
   'ANSWER',
 ]);
 
+// 수어 인식/sign_to_speech 파이프라인 실패 — 사용자에게 수어 인식 실패 모달로 노출
+// (backend/app/websocket/handlers.py 의 send_error 메시지 기준)
+const RECOGNITION_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
+  'sign_to_speech pipeline failed',
+]);
+
 export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) => {
   const { state, dispatch: rawDispatch } = useSignerFlow();
   const [lastResult, setLastResult] = useState<SpeechToSignResult | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [recognitionError, setRecognitionError] = useState<string | null>(null);
 
   const dispatch = useCallback<SignerDispatch>(
     (action) => {
@@ -67,7 +74,13 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
           dispatch({ type: 'RESET' });
           break;
         case 'error':
-          setErrorMessage(msg.message);
+          // 수어 인식 파이프라인 실패는 별도 모달로 노출, 그 외 에러는 inline banner
+          if (RECOGNITION_FAILURE_MESSAGES.has(msg.message)) {
+            setRecognitionError(msg.message);
+            dispatch({ type: 'CANCEL' });
+          } else {
+            setErrorMessage(msg.message);
+          }
           break;
         case 'connected':
         case 'peer_connected':
@@ -89,6 +102,7 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
   });
 
   const clearError = useCallback(() => setErrorMessage(null), []);
+  const clearRecognitionError = useCallback(() => setRecognitionError(null), []);
 
   const sendKeypoints = useCallback(
     (frames: SignerFrame[]) => {
@@ -106,7 +120,9 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
       peerConnected,
       lastResult,
       errorMessage,
+      recognitionError,
       clearError,
+      clearRecognitionError,
       sendKeypoints,
     }),
     [
@@ -116,7 +132,9 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
       peerConnected,
       lastResult,
       errorMessage,
+      recognitionError,
       clearError,
+      clearRecognitionError,
       sendKeypoints,
     ],
   );
