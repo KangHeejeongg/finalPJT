@@ -1,0 +1,148 @@
+{
+  "profile_schema_version": "hand-lifting-profile/v1",
+  "model_id": "hand_lifting_v0_mlp",
+  "checkpoint": "D:\\ssafy\\3_자율\\S14P31E104\\3D\\hand_lifting\\runs\\v0_mlp\\hand_lifting_v0_mlp_best.pt",
+  "checkpoint_sha256": "0126a1382eb1374f323bb5cb37b8767b6547b5efce6f4db442af8d7839b75f39",
+  "train_config": "D:\\ssafy\\3_자율\\S14P31E104\\3D\\hand_lifting\\runs\\v0_mlp\\hand_lifting_v0_train_config.json",
+  "coordinate_space": "root_relative_z_normalized_by_3d_shoulder_width",
+  "input_layout": {
+    "pose_2d_norm": {
+      "points": 11,
+      "components": [
+        "x",
+        "y",
+        "confidence"
+      ],
+      "dims": 33
+    },
+    "left_hand_2d_norm": {
+      "points": 21,
+      "components": [
+        "x",
+        "y",
+        "confidence"
+      ],
+      "dims": 63
+    },
+    "right_hand_2d_norm": {
+      "points": 21,
+      "components": [
+        "x",
+        "y",
+        "confidence"
+      ],
+      "dims": 63
+    },
+    "derived_order": [
+      "left_palm_center_2d_norm",
+      "right_palm_center_2d_norm",
+      "left_hand_size_2d",
+      "right_hand_size_2d",
+      "left_arm_extension_2d",
+      "right_arm_extension_2d",
+      "left_torso_overlap_score",
+      "right_torso_overlap_score"
+    ],
+    "input_dim": 171
+  },
+  "target_layout": {
+    "hand_order": [
+      "left",
+      "right"
+    ],
+    "joint_count": 21,
+    "output_dim": 42,
+    "coordinate_space": "root_relative_z_normalized_by_3d_shoulder_width",
+    "groups": {
+      "wrist": [
+        0
+      ],
+      "palm": [
+        5,
+        9,
+        13,
+        17
+      ],
+      "finger": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        14,
+        15,
+        16,
+        18,
+        19,
+        20
+      ]
+    }
+  },
+  "mask_policy": {
+    "wrist": {
+      "indices": [
+        0
+      ],
+      "flag": "use_wrist_depth"
+    },
+    "palm": {
+      "indices": [
+        5,
+        9,
+        13,
+        17
+      ],
+      "flag": "use_palm_depth"
+    },
+    "finger": {
+      "indices": [
+        1,
+        2,
+        3,
+        4,
+        6,
+        7,
+        8,
+        10,
+        11,
+        12,
+        14,
+        15,
+        16,
+        18,
+        19,
+        20
+      ],
+      "flag": "use_finger_depth"
+    }
+  },
+  "normalization": {
+    "input_xy": "(point_xy - shoulder_center_xy_2d) / shoulder_width_2d",
+    "target_z": "(joint_z - shoulder_center_z_3d) / shoulder_width_3d"
+  },
+  "model": {
+    "model_class": "HandLiftMLP",
+    "input_dim": 171,
+    "hidden_dims": [
+      256,
+      256,
+      128
+    ],
+    "output_dim": 42,
+    "activation": "GELU",
+    "normalization": "LayerNorm",
+    "dropout": 0.05
+  },
+  "training_result": {
+    "best_epoch": 50,
+    "best_val_mae_macro_norm": 0.10028258751185144,
+    "stopped_epoch": 50,
+    "early_stopping_reason": "max_epochs_reached",
+    "selected_batch_size": 32768
+  }
+}
