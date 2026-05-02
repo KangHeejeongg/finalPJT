@@ -21,6 +21,8 @@ class ConnectionManager:
             await self._safe_close(previous)
 
         self._set(role, websocket)
+
+        # 연결 시 connected message 전송
         await websocket.send_json({"type": "connected", "role": role})
 
         peer_role = self._peer_role(role)
