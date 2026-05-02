@@ -78,6 +78,7 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
             source: msg.source,
             glosses: msg.glosses,
             korean: msg.korean,
+            audio_url: msg.audio_url,
             audio: msg.audio,
           });
           dispatch({ type: 'RECEIVE_REPLY' });
