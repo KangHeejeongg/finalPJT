@@ -1,3 +1,4 @@
+import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusBanner';
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
@@ -17,17 +18,35 @@ const HearingPageContent = () => {
   const {
     state,
     dispatch,
+    readyState,
     peerConnected,
     errorMessage,
     clearError,
     recognitionError,
     clearRecognitionError,
+    timeoutError,
+    clearTimeoutError,
   } = useHearingSession();
 
   const handleRecognitionRetry = () => {
     clearRecognitionError();
     dispatch({ type: 'START_RECORDING' });
   };
+
+  const handleTimeoutRetry = () => {
+    clearTimeoutError();
+    dispatch({ type: 'START_RECORDING' });
+  };
+
+  const showConnectionBanner = readyState !== 'open';
+  const showErrorInline = !!errorMessage;
+  const notification =
+    showConnectionBanner || showErrorInline ? (
+      <div className="flex flex-col gap-2">
+        {showConnectionBanner && <ConnectionStatusBanner readyState={readyState} />}
+        {showErrorInline && <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline>}
+      </div>
+    ) : null;
 
   return (
     <div className="relative h-full w-full">
@@ -43,22 +62,27 @@ const HearingPageContent = () => {
             }
           />
         }
-        notification={
-          errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
-        }
+        notification={notification}
         footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
       >
         <HearingScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
 
-      {recognitionError && (
+      {timeoutError ? (
+        <RecognitionErrorModal
+          title="응답이 늦어지고 있어요."
+          description={'잠시 후 다시 시도해 주세요.'}
+          tone="hearing"
+          onConfirm={handleTimeoutRetry}
+        />
+      ) : recognitionError ? (
         <RecognitionErrorModal
           title="음성을 인식하지 못했어요."
           description={'주변 소음을 줄이고\n마이크 가까이에서 다시 말씀해주세요.'}
           tone="hearing"
           onConfirm={handleRecognitionRetry}
         />
-      )}
+      ) : null}
     </div>
   );
 };
