@@ -18,6 +18,7 @@ type UseMicrophoneResult = {
   startRecording: (maxDurationSec?: number) => Promise<void>;
   stopRecording: () => Promise<RecordingResult | null>;
   cancelRecording: () => void;
+  clearError: () => void;
   releaseStream: () => void;
 };
 
@@ -206,6 +207,10 @@ export const useMicrophone = (): UseMicrophoneResult => {
     }
   }, []);
 
+  const clearError = useCallback(() => {
+    setErrorMessage(null);
+  }, []);
+
   useEffect(() => {
     return () => {
       clearTimers();
@@ -231,6 +236,7 @@ export const useMicrophone = (): UseMicrophoneResult => {
     startRecording,
     stopRecording,
     cancelRecording,
+    clearError,
     releaseStream,
   };
 };
