@@ -6,6 +6,10 @@ from typing import Any
 
 
 DEFAULT_DUMMY_FILENAME = "sentence-example.json"
+FALLBACK_DUMMY_FILENAMES = (
+    "감사합니다__8311e7f7e1.json",
+    "sample_signer_keypoints.json",
+)
 
 # 현재는 /speech-to-sign/text/keypoints 요청마다 무조건
 # 3D/sen/sentence-example.json 파일 내용을 그대로 반환한다.
@@ -47,6 +51,12 @@ def _find_default_dummy_path() -> Path | None:
         candidate = parent / "3D" / "sen" / DEFAULT_DUMMY_FILENAME
         if candidate.exists():
             return candidate
+
+        docs_dir = parent / "docs"
+        for name in FALLBACK_DUMMY_FILENAMES:
+            fallback = docs_dir / name
+            if fallback.exists():
+                return fallback
     return None
 
 
