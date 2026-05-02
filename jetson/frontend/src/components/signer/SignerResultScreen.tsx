@@ -19,7 +19,11 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const glosses = lastResult?.glosses ?? [];
-  const keypointSequence = lastResult?.keypoint_sequence;
+  // keypoint_payload는 형식이 미확정 — 더미는 { type: 'signer_keypoints', frames: SignerFrame[] } 모양.
+  // AvatarVideoPlayer는 길이만 사용하므로 frames 배열만 있으면 rAF 루프가 동작해 다시 보기 버튼이 살아난다.
+  // 실제 아바타 렌더링은 AI 팀이 renderFrame 콜백 추가하면 그때부터 노출.
+  const framesRaw = (lastResult?.keypoint_payload as { frames?: unknown } | undefined)?.frames;
+  const keypointSequence = Array.isArray(framesRaw) && framesRaw.length > 0 ? framesRaw : undefined;
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시
 
   const handleReplay = () => {
