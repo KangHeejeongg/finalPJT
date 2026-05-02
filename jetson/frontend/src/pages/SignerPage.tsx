@@ -1,3 +1,4 @@
+import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusBanner';
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
@@ -15,6 +16,7 @@ const SignerPageContent = () => {
   const {
     state,
     dispatch,
+    readyState,
     peerConnected,
     errorMessage,
     clearError,
@@ -27,6 +29,16 @@ const SignerPageContent = () => {
     dispatch({ type: 'START_RECORDING' });
   };
 
+  const showConnectionBanner = readyState !== 'open';
+  const showErrorInline = !!errorMessage;
+  const notification =
+    showConnectionBanner || showErrorInline ? (
+      <div className="flex flex-col gap-2">
+        {showConnectionBanner && <ConnectionStatusBanner readyState={readyState} />}
+        {showErrorInline && <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline>}
+      </div>
+    ) : null;
+
   return (
     <div className="relative h-full w-full">
       <PageLayout
@@ -37,9 +49,7 @@ const SignerPageContent = () => {
             tone="signer"
           />
         }
-        notification={
-          errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
-        }
+        notification={notification}
         footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
       >
         <SignerScreenSwitch state={state} dispatch={dispatch} />
