@@ -1,16 +1,19 @@
 import { type ReactNode,useEffect, useRef, useState } from 'react';
 
-import type { KeypointFrame } from '@/types/ws';
+// 현재 백엔드 keypoint_payload는 형식이 미확정이라(더미는 signer_keypoints 형식 재사용)
+// 이 컴포넌트는 frame의 *모양*에 의존하지 않고 길이/타이밍만 사용한다.
+// 실제 그리는 책임은 renderFrame 콜백(AI 팀 three.js AvatarRenderer)에 위임.
+type AvatarFrame = unknown;
 
 type AvatarVideoPlayerProps = {
-  keypointSequence?: KeypointFrame[];
+  keypointSequence?: readonly AvatarFrame[];
   playbackSpeed?: number;
   fps?: number;
   replayNonce?: number;
   onPlay?: () => void;
   onEnded?: () => void;
   // three.js AvatarRenderer는 AI 팀에서 진행. 현재는 미제공이라 placeholder로 둠
-  renderFrame?: (frame: KeypointFrame, frameIndex: number) => ReactNode;
+  renderFrame?: (frame: AvatarFrame, frameIndex: number) => ReactNode;
 };
 
 export const AvatarVideoPlayer = ({

@@ -10,14 +10,6 @@ export type Landmark = {
     visibility: number;
 };
 
-// ? 수신용 keypoint frame point 타입 (visibility 없음)
-// 현재 백엔드 응답은 keypoint_payload(자유 형식)로 변경되어 미사용. 향후 실제 keypoint frame 시퀀스 도입 시 재사용 예정.
-export type Keypoint = {
-    x: number;
-    y: number;
-    z: number;
-}
-
 // signer_keypoints 송신 시 1프레임 구조
 export type SignerFrame = {
     poseLandmarks: Landmark[];
@@ -26,15 +18,6 @@ export type SignerFrame = {
     faceLandmarks: Landmark[];
     videoWidth: number;
     videoHeight: number;
-};
-
-// keypoint frame 1프레임 구조
-// 현재 백엔드 응답은 keypoint_payload(자유 형식)로 변경되어 미사용. 향후 실제 keypoint frame 시퀀스 도입 시 재사용 예정.
-export type KeypointFrame = {
-    frame_index: number;
-    pose: Keypoint[];        // 33개 (MediaPipe Pose)
-    left_hand: Keypoint[];   // 21개
-    right_hand: Keypoint[];  // 21개
 };
 
 // sign_to_speech_result.audio
