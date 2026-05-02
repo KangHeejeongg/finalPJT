@@ -59,13 +59,15 @@ export const useCamera = (): UseCameraResult => {
       const error = err as DOMException;
       if (error.name === 'NotAllowedError' || error.name === 'PermissionDeniedError') {
         setStatus('denied');
-        setErrorMessage('카메라 권한이 거부되었습니다. 브라우저 설정에서 허용해주세요');
+        setErrorMessage('카메라 권한이 꺼져 있어요. 브라우저에서 카메라 사용을 허용해 주세요.');
       } else if (error.name === 'NotFoundError') {
         setStatus('error');
-        setErrorMessage('사용 가능한 카메라가 없습니다');
+        setErrorMessage('사용할 수 있는 카메라가 없어요. 카메라가 연결되어 있는지 확인해 주세요.');
       } else {
+        // raw 에러는 디버깅용으로 콘솔에만 — 사용자에게는 친화적 문구만 노출
+        console.error('[useCamera] getUserMedia 실패:', error);
         setStatus('error');
-        setErrorMessage(`카메라를 사용할 수 없습니다: ${error.message}`);
+        setErrorMessage('지금 카메라를 사용할 수 없어요. 잠시 후 다시 시도해 주세요.');
       }
       return null;
     }

@@ -58,7 +58,7 @@ export const HearingSpeakingScreen = ({ dispatch }: HearingSpeakingScreenProps) 
     <div className="flex h-full flex-col">
       {mic.errorMessage && (
         <div className="px-4 pt-2">
-          <ErrorInline>{mic.errorMessage}</ErrorInline>
+          <ErrorInline onDismiss={mic.clearError}>{mic.errorMessage}</ErrorInline>
         </div>
       )}
 
