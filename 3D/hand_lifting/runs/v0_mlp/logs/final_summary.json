@@ -1,0 +1,8 @@
+{
+  "best_epoch": 50,
+  "best_val_mae_macro_norm": 0.10028258751185144,
+  "stopped_reason": "max_epochs_reached",
+  "selected_batch_size": 32768,
+  "output_dir": "D:\\ssafy\\3_자율\\S14P31E104\\3D\\hand_lifting\\runs\\v0_mlp",
+  "test_mae_macro_norm": 0.10145027993432117
+}
