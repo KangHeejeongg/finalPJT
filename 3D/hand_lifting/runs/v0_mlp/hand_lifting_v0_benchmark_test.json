@@ -1,0 +1,65 @@
+{
+  "schema_version": "hand-lifting-benchmark/v1",
+  "split": "test",
+  "run": {
+    "model_id": "hand_lifting_v0_mlp",
+    "checkpoint": "D:\\ssafy\\3_자율\\S14P31E104\\3D\\hand_lifting\\runs\\v0_mlp\\hand_lifting_v0_mlp_best.pt",
+    "checkpoint_sha256": "0126a1382eb1374f323bb5cb37b8767b6547b5efce6f4db442af8d7839b75f39",
+    "created_at": "2026-05-02T14:49:37.760138+00:00",
+    "device": "cuda",
+    "best_epoch": 50
+  },
+  "metrics": {
+    "overall": {
+      "mae_macro_norm": 0.10145027993432117,
+      "mae_micro_norm": 0.10743901040227144,
+      "rmse_micro_norm": 0.14642529823609507,
+      "valid_target_count": 5604431,
+      "p50_abs_error": 0.07921004295349121,
+      "p90_abs_error": 0.23784202337265015,
+      "p95_abs_error": 0.3051786720752716
+    },
+    "by_target": {
+      "left.finger": {
+        "mae_norm": 0.09934169516400253,
+        "rmse_norm": 0.13783824144136336,
+        "count": 2031232
+      },
+      "left.palm": {
+        "mae_norm": 0.09209954209444163,
+        "rmse_norm": 0.1255791988573283,
+        "count": 570576
+      },
+      "left.wrist": {
+        "mae_norm": 0.08403310689284609,
+        "rmse_norm": 0.1161647458140122,
+        "count": 148446
+      },
+      "right.finger": {
+        "mae_norm": 0.12054984066714103,
+        "rmse_norm": 0.1610395841640199,
+        "count": 2131088
+      },
+      "right.palm": {
+        "mae_norm": 0.10992225448519123,
+        "rmse_norm": 0.14759941608502533,
+        "count": 574972
+      },
+      "right.wrist": {
+        "mae_norm": 0.10275524030230457,
+        "rmse_norm": 0.13686383268408842,
+        "count": 148117
+      }
+    },
+    "by_dataset_kind": {
+      "word": {
+        "mae_norm": 0.11480783721395461,
+        "count": 2664044
+      },
+      "sen": {
+        "mae_norm": 0.10076272087016097,
+        "count": 2940387
+      }
+    }
+  }
+}
