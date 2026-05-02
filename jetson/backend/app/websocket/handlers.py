@@ -3,11 +3,11 @@ import logging
 from fastapi import FastAPI
 
 from app.ai_runtime.state import get_ai_runtime_state
-from app.services.mock_translation import (
-    mock_audio_to_text,
-    mock_speech_to_sign,
+from app.services.translation_service import (
+    run_sign_to_speech,
+    run_speech_to_sign_audio,
+    run_speech_to_sign_text,
 )
-from app.services.translation_service import run_sign_to_speech
 from app.websocket.manager import manager
 
 logger = logging.getLogger(__name__)
@@ -23,7 +23,18 @@ FRAME_REQUIRED_KEYS = (
 
 LANDMARK_REQUIRED_KEYS = ("x", "y", "z", "visibility")
 SIGN_TO_SPEECH_RESULT_KEYS = ("glosses", "korean", "audio_url")
-SPEECH_TO_SIGN_RESULT_KEYS = ("korean", "glosses", "gloss_str", "keypoint_sequence")
+SPEECH_TO_SIGN_RESULT_KEYS = (
+    "korean",
+    "glosses",
+    "gloss_str",
+    "keypoint_url",
+    "keypoint_path",
+    "keypoint_payload",
+    "resolved_glosses",
+    "missing_glosses",
+    "coverage",
+    "timings",
+)
 INVALID_SIGN_TO_SPEECH_RESULT_MESSAGE = "invalid sign_to_speech result payload"
 INVALID_SPEECH_TO_SIGN_RESULT_MESSAGE = "invalid speech_to_sign result payload"
 SUPPORTED_HEARING_AUDIO_FORMATS = {"webm", "wav"}
@@ -112,10 +123,9 @@ async def handle_hearing_text(app: FastAPI, data: dict) -> None:
     # client 에게 speech to sign 처리중이라고 알림
     await manager.send_processing("hearing", "speech_to_sign")
 
-    # 실제 서비스 대신 mock 사용중
     try:
         _ = runtime_state.speech_to_sign
-        result = await mock_speech_to_sign(korean)
+        result = await run_speech_to_sign_text(app, korean)
     except Exception:
         # 파이프라인 실패시 hearing 쪽 에러 전송
         logger.exception("speech_to_sign pipeline failed")
@@ -161,10 +171,8 @@ async def handle_hearing_audio(app: FastAPI, data: dict) -> None:
     await manager.send_processing("hearing", "speech_to_sign")
 
     try:
-        # 나중에 STT + speech to sign service 호출로 바뀔 부분
         _ = runtime_state.speech_to_sign
-        korean = await mock_audio_to_text(audio_base64, audio_format)
-        result = await mock_speech_to_sign(korean)
+        result = await run_speech_to_sign_audio(app, audio_base64, audio_format)
     except Exception:
         logger.exception("speech_to_sign pipeline failed")
         await manager.send_error("hearing", "speech_to_sign pipeline failed")
@@ -276,20 +284,49 @@ def normalize_speech_to_sign_result(result: object) -> dict:
     if not isinstance(gloss_str, str) or not gloss_str.strip():
         raise ValueError("'gloss_str' must be a non-empty string")
 
-    keypoint_sequence = result["keypoint_sequence"]
-    if not isinstance(keypoint_sequence, list) or not keypoint_sequence:
-        raise ValueError("'keypoint_sequence' must be a non-empty list")
+    keypoint_url = result["keypoint_url"]
+    if keypoint_url is not None and (not isinstance(keypoint_url, str) or not keypoint_url.strip()):
+        raise ValueError("'keypoint_url' must be a non-empty string when provided")
 
-    for index, frame in enumerate(keypoint_sequence):
-        error = validate_keypoint_sequence_frame(frame, index)
-        if error is not None:
-            raise ValueError(error)
+    keypoint_path = result["keypoint_path"]
+    if keypoint_path is not None and (not isinstance(keypoint_path, str) or not keypoint_path.strip()):
+        raise ValueError("'keypoint_path' must be a non-empty string when provided")
+
+    keypoint_payload = result["keypoint_payload"]
+    if not isinstance(keypoint_payload, dict):
+        raise ValueError("'keypoint_payload' must be an object")
+
+    resolved_glosses = result["resolved_glosses"]
+    if not isinstance(resolved_glosses, list):
+        raise ValueError("'resolved_glosses' must be a list")
+    if not all(isinstance(gloss, str) for gloss in resolved_glosses):
+        raise ValueError("'resolved_glosses' must contain strings")
+
+    missing_glosses = result["missing_glosses"]
+    if not isinstance(missing_glosses, list):
+        raise ValueError("'missing_glosses' must be a list")
+    if not all(isinstance(gloss, str) for gloss in missing_glosses):
+        raise ValueError("'missing_glosses' must contain strings")
+
+    coverage = result["coverage"]
+    if not isinstance(coverage, (int, float)):
+        raise ValueError("'coverage' must be numeric")
+
+    timings = result["timings"]
+    if not isinstance(timings, dict):
+        raise ValueError("'timings' must be an object")
 
     return {
         "korean": korean.strip(),
         "glosses": [gloss.strip() for gloss in glosses],
         "gloss_str": gloss_str.strip(),
-        "keypoint_sequence": keypoint_sequence,
+        "keypoint_url": keypoint_url.strip() if isinstance(keypoint_url, str) else None,
+        "keypoint_path": keypoint_path.strip() if isinstance(keypoint_path, str) else None,
+        "keypoint_payload": keypoint_payload,
+        "resolved_glosses": [gloss.strip() for gloss in resolved_glosses],
+        "missing_glosses": [gloss.strip() for gloss in missing_glosses],
+        "coverage": float(coverage),
+        "timings": {str(key): float(value) for key, value in timings.items()},
     }
 
 

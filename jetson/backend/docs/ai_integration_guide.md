@@ -1,244 +1,251 @@
-# AI 파이프라인 연동 가이드
+# AI Runtime 개발 가이드
 
-이 문서는 AI 담당자가 WebSocket 서버에 실제 AI 모델을 연동하는 방법을 안내합니다.
+이 문서는 `jetson/backend` WebSocket 서버 안에서 AI 개발자가 `app/ai_runtime` 하위를 어떻게 수정하고 확장하면 되는지 설명합니다.
 
----
+기준 날짜: 2026-05-02
 
-## 핵심 원칙
+## 현재 구조 한눈에 보기
 
-**건드려야 할 파일은 딱 하나입니다:**
+현재 backend는 AI 원본 FastAPI를 직접 호출하지 않습니다.  
+대신 필요한 AI 코드를 `jetson/backend/app/ai_runtime` 아래로 가져와서, WebSocket 서버가 이 코드를 **직접 import해서 호출**합니다.
 
-```
-app/services/mock_translation.py
-```
+즉 역할은 이렇게 나뉩니다.
 
-WebSocket 라우터, 메시지 계약, 클라이언트 통신 로직은 전혀 수정할 필요가 없습니다.
+- WebSocket 서버 입구
+  - [app/routers/ws.py](/Users/joonwan/S14P31E104/jetson/backend/app/routers/ws.py:1)
+  - [app/websocket/handlers.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/handlers.py:1)
+- WebSocket ↔ AI 연결 adapter
+  - [app/services/translation_service.py](/Users/joonwan/S14P31E104/jetson/backend/app/services/translation_service.py:1)
+- 실제 AI 서비스/모델/전처리/후처리
+  - [app/ai_runtime](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime:1)
 
----
+AI 개발자는 보통 `app/ai_runtime` 하위와 `translation_service.py`까지만 보면 됩니다.
 
-## 전체 흐름
+## 어떤 파일을 어디서 봐야 하나
 
-```
-클라이언트 메시지
-      ↓
-  handlers.py        ← 건드리지 않음
-      ↓
-mock_translation.py  ← 여기만 수정
-      ↓
-  handlers.py
-      ↓
-상대 클라이언트로 결과 전송
-```
+### 1. WebSocket 요청이 어디로 들어오는가
 
----
+- [app/routers/ws.py](/Users/joonwan/S14P31E104/jetson/backend/app/routers/ws.py:1)
 
-## 교체할 함수 4개
+여기서:
+- `/ws/hearing`
+- `/ws/signer`
 
-### 1. `mock_speech_to_sign` — 한국어 텍스트 → 수어
+WebSocket 연결을 받고, JSON 메시지를 handler에 넘깁니다.
 
-**트리거:** 청인이 텍스트를 입력했을 때
+### 2. 어떤 메시지가 어떤 AI 파이프라인으로 들어가는가
 
-```python
-async def mock_speech_to_sign(korean: str) -> dict:
-```
+- [app/websocket/handlers.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/handlers.py:1)
 
-| 파라미터 | 타입 | 설명 |
-|---|---|---|
-| `korean` | `str` | 청인이 입력한 한국어 텍스트 |
+현재 연결:
+- `hearing_text` → speech-to-sign AI
+- `hearing_audio` → STT → speech-to-sign AI
+- `signer_keypoints` → sign-to-speech AI
 
-**반드시 반환해야 하는 dict:**
+여기서 중요한 건 **입출력 검증과 최종 WebSocket 응답 형식**입니다.
 
-```python
-{
-    "korean":    str,        # 원본 한국어 텍스트
-    "glosses":   list[str],  # 수어 글로스 토큰 리스트  예: ["병원", "어디", "가다"]
-    "gloss_str": str,        # 글로스를 공백으로 이은 문자열  예: "병원 어디 가다"
-    "keypoint_sequence": [   # 골격 시퀀스 (프레임 리스트)
-        {
-            "frame_index": int,
-            "pose":        list[{"x": float, "y": float, "z": float}],  # 33개 (MediaPipe Pose)
-            "left_hand":   list[{"x": float, "y": float, "z": float}],  # 21개 (MediaPipe Hand)
-            "right_hand":  list[{"x": float, "y": float, "z": float}],  # 21개 (MediaPipe Hand)
-        },
-        ...
-    ],
-}
-```
+### 3. WebSocket에서 AI 서비스를 실제로 어떻게 부르는가
 
-- `korean`은 비어 있지 않은 문자열이어야 합니다.
-- `glosses`는 비어 있지 않은 문자열 배열이어야 합니다.
-- `gloss_str`는 비어 있지 않은 문자열이어야 합니다.
-- `keypoint_sequence`는 비어 있지 않은 프레임 배열이어야 합니다.
-- 각 frame은 `frame_index`, `pose`, `left_hand`, `right_hand`를 포함해야 합니다.
-- 각 point는 `{ "x": float, "y": float, "z": float }` 형식이어야 합니다.
+- [app/services/translation_service.py](/Users/joonwan/S14P31E104/jetson/backend/app/services/translation_service.py:1)
 
-**구현 예시:**
+현재 주요 함수:
+- `run_sign_to_speech()`
+- `run_speech_to_sign_text()`
+- `run_speech_to_sign_audio()`
 
-```python
-async def mock_speech_to_sign(korean: str) -> dict:
-    # 1. 텍스트 → 글로스 변환 모델 호출
-    glosses = your_text_to_gloss_model(korean)  # list[str]
+이 파일이 WebSocket 계층과 AI service 계층 사이 adapter 역할을 합니다.
 
-    # 2. 글로스 → 골격 시퀀스 생성
-    keypoint_sequence = your_gloss_to_keypoints(glosses)
-    # 반환 형태: [{"frame_index": 0, "pose": [...], "left_hand": [...], "right_hand": [...]}, ...]
+### 4. 실제 AI 서비스 본체는 어디인가
 
-    return {
-        "korean":            korean,
-        "glosses":           glosses,
-        "gloss_str":         " ".join(glosses),
-        "keypoint_sequence": keypoint_sequence,
-    }
-```
+- sign-to-speech:
+  - [app/ai_runtime/services/sign_to_speech.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/services/sign_to_speech.py:1)
+- speech-to-sign:
+  - [app/ai_runtime/services/speech_to_sign.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/services/speech_to_sign.py:1)
 
----
+AI 모델이나 추론 로직을 바꾸고 싶으면 보통 여기부터 봅니다.
 
-### 2. `mock_audio_to_text` — 음성(오디오) → 한국어 텍스트 (STT)
+### 5. 하위 runtime/모델/전처리 모듈은 어디인가
 
-**트리거:** 청인이 오디오를 전송했을 때. 이 함수 결과가 `mock_speech_to_sign`으로 바로 이어집니다.
+- sign-to-speech runtime:
+  - [app/ai_runtime/runtime/sign_to_speech](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/sign_to_speech:1)
+- speech-to-sign runtime:
+  - [app/ai_runtime/runtime/speech_to_sign](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/speech_to_sign:1)
+- 공통 전처리/변환:
+  - [app/ai_runtime/core](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/core:1)
 
-```python
-async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
-```
+## 서버 시작 시 공용 AI 객체는 어디서 초기화되나
 
-| 파라미터 | 타입 | 설명 |
-|---|---|---|
-| `audio_base64` | `str` | Base64 인코딩된 오디오 데이터 |
-| `audio_format` | `str` | 오디오 포맷. 현재 `"webm"` 또는 `"wav"` |
+- [app/main.py](/Users/joonwan/S14P31E104/jetson/backend/app/main.py:1)
+- [app/ai_runtime/state.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/state.py:1)
+- [app/ai_runtime/container.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/container.py:1)
+- [app/ai_runtime/settings.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/settings.py:1)
 
-**반드시 반환해야 하는 값:**
+구조:
+1. 서버 시작
+2. `load_settings()`
+3. `RuntimeContainer(settings)` 생성
+4. `container.startup()`
+5. `SignToSpeechService`, `SpeechToSignService` 생성
+6. `app.state.ai_runtime`에 저장
 
-```python
-str  # 변환된 한국어 텍스트
-```
+즉 요청마다 모델을 새로 만드는 구조가 아니라, **서버 시작 시 공용 객체를 만들어 재사용하는 구조**입니다.
 
-**구현 예시:**
+## sign-to-speech를 개선할 때 어디를 고치나
 
-```python
-import base64
+### 1. WebSocket 입력 형식 유지
 
-async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
-    # Base64 디코딩
-    audio_bytes = base64.b64decode(audio_base64)
+WebSocket signer 입력은 현재 raw MediaPipe frame list입니다.
 
-    # STT 모델 호출
-    korean_text = your_stt_model(audio_bytes, format=audio_format)  # str
+- 검증 위치:
+  - [handlers.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/handlers.py:1)
+- 실제 변환 위치:
+  - [mediapipe_converter.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/core/data_utils/mediapipe_converter.py:1)
+  - [keypoint_loader.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/core/data_utils/keypoint_loader.py:1)
 
-    return korean_text
-```
+모델 입력 형식을 바꾸지 않는 한, 프론트 계약은 그대로 유지하는 쪽이 안전합니다.
 
----
+### 2. CTC 모델 교체/개선
 
-### 3. `mock_keypoints_to_speech` — 수어 MediaPipe 프레임 시퀀스 → 음성
+- [app/ai_runtime/services/sign_to_speech.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/services/sign_to_speech.py:1)
+- [app/ai_runtime/runtime/sign_to_speech/infer.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/sign_to_speech/infer.py:1)
 
-**트리거:** 수어 사용자가 MediaPipe 프레임 시퀀스를 전송했을 때.
+여기서:
+- 체크포인트 로딩 방식
+- vocab
+- decode 전략
+- infer 결과 처리
+를 수정할 수 있습니다.
 
-```python
-async def mock_keypoints_to_speech(frames: list) -> dict:
-```
+### 3. gloss → korean 번역 모델 교체
 
-| 파라미터 | 타입 | 설명 |
-|---|---|---|
-| `frames` | `list` | MediaPipe 프레임 배열. 각 프레임은 `poseLandmarks`, `leftHandLandmarks`, `rightHandLandmarks`, `faceLandmarks`, `videoWidth`, `videoHeight`를 포함 |
+- [app/ai_runtime/runtime/sign_to_speech/gloss_to_korean.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/sign_to_speech/gloss_to_korean.py:1)
+- [app/ai_runtime/core/seq2seq/infer.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/core/seq2seq/infer.py:1)
 
-**반드시 반환해야 하는 dict:**
+### 4. TTS 바꾸기
 
-```python
-{
-    "glosses":     list[str],
-    "korean":      str,
-    "audio_bytes": bytes,  # MP3 bytes
-}
-```
+- [app/ai_runtime/runtime/sign_to_speech/tts.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/sign_to_speech/tts.py:1)
 
-- `glosses`는 비어 있지 않은 문자열 배열이어야 합니다.
-- `korean`은 비어 있지 않은 문장 문자열이어야 합니다.
-- `audio_bytes`는 비어 있지 않은 MP3 bytes 여야 합니다.
+현재 응답은 base64가 아니라 `audio_url` 기반입니다.  
+즉 TTS 구현을 바꾸더라도 최종적으로는 mp3 파일을 만들어 public URL로 노출하는 흐름을 유지하는 것이 좋습니다.
 
-**구현 예시:**
+## speech-to-sign를 개선할 때 어디를 고치나
 
-```python
-async def mock_keypoints_to_speech(frames: list) -> dict:
-    # 1. MediaPipe 프레임 시퀀스 → 수어 글로스 인식
-    glosses = your_keypoint_model(frames)  # list[str]
+### 1. 텍스트 → gloss 개선
 
-    # 2. 글로스 → 한국어
-    korean = your_gloss_to_korean_model(glosses)
+- [app/ai_runtime/runtime/speech_to_sign/korean_to_gloss.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/speech_to_sign/korean_to_gloss.py:1)
 
-    # 3. 한국어 → TTS
-    audio_bytes = your_tts_model(korean)
+여기서 gloss 생성 품질을 개선할 수 있습니다.
 
-    return {
-        "glosses":     glosses,
-        "korean":      korean,
-        "audio_bytes": audio_bytes,
-    }
-```
+### 2. STT 교체/개선
 
----
+- [app/ai_runtime/runtime/speech_to_sign/stt.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/speech_to_sign/stt.py:1)
 
-## 무거운 모델 로딩 방법
+현재 hearing audio는:
+1. base64 오디오 수신
+2. 임시 파일 저장
+3. STT 실행
+4. 한국어 문장 생성
+5. `text_to_keypoints()` 경로 진입
 
-모델은 요청마다 로드하면 안 됩니다. FastAPI lifespan을 활용해 서버 시작 시 한 번만 로드하세요.
+즉 STT 모델을 바꾸고 싶으면 이 파일을 수정하면 됩니다.
 
-**`app/main.py` 수정 예시:**
+### 3. keypoint payload 생성 로직 개선
 
-```python
-from contextlib import asynccontextmanager
-from fastapi import FastAPI
+- [app/ai_runtime/runtime/speech_to_sign/gloss_to_keypoints.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/runtime/speech_to_sign/gloss_to_keypoints.py:1)
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    # 서버 시작 시 모델 로드
-    from app.services import mock_translation as svc
-    svc.stt_model      = load_your_stt_model()
-    svc.sign_model     = load_your_sign_model()
-    svc.tts_model      = load_your_tts_model()
-    yield
-    # 서버 종료 시 정리 (필요한 경우)
+현재는 아직 임시 더미 payload 기반입니다.  
+이 파일이 실제 keypoint 사전 또는 모델 결과를 사용하도록 바뀌면 `speech-to-sign` 품질이 본격적으로 올라갑니다.
 
-app = FastAPI(lifespan=lifespan, ...)
-```
+### 4. 서비스 출력 형식
 
-**`app/services/mock_translation.py`에서 사용:**
+- [app/ai_runtime/services/speech_to_sign.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/services/speech_to_sign.py:1)
 
-```python
-# 모듈 레벨 변수로 선언 (main.py에서 주입됨)
-stt_model  = None
-sign_model = None
-tts_model  = None
+현재 `text_to_keypoints()`는 다음 필드를 반환합니다.
+- `korean`
+- `glosses`
+- `gloss_str`
+- `keypoint_url`
+- `keypoint_path`
+- `keypoint_payload`
+- `resolved_glosses`
+- `missing_glosses`
+- `coverage`
+- `timings`
 
-async def mock_audio_to_text(audio_base64: str, audio_format: str) -> str:
-    audio_bytes = base64.b64decode(audio_base64)
-    return stt_model.transcribe(audio_bytes)
-```
+WebSocket 응답은 지금 이 형식에 맞춰져 있으므로, 이 필드 집합을 함부로 깨면 frontend와 adapter도 함께 수정해야 합니다.
 
----
+## 요청/응답 계약을 바꿀 때 꼭 봐야 하는 파일
 
-## 비동기 처리 주의사항
+### sign-to-speech 응답을 바꾸는 경우
 
-FastAPI는 async 기반입니다. PyTorch 등 동기 모델을 호출할 때 이벤트 루프를 블로킹하지 않으려면 `run_in_executor`를 사용하세요.
+- [translation_service.py](/Users/joonwan/S14P31E104/jetson/backend/app/services/translation_service.py:1)
+- [handlers.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/handlers.py:1)
+- [frontend_guide.md](/Users/joonwan/S14P31E104/jetson/backend/docs/frontend_guide.md:1)
 
-```python
-import asyncio
+### speech-to-sign 응답을 바꾸는 경우
 
-async def mock_keypoints_to_speech(frames: list) -> dict:
-    loop = asyncio.get_event_loop()
+- [app/ai_runtime/services/speech_to_sign.py](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/services/speech_to_sign.py:1)
+- [translation_service.py](/Users/joonwan/S14P31E104/jetson/backend/app/services/translation_service.py:1)
+- [handlers.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/handlers.py:1)
+- [frontend_guide.md](/Users/joonwan/S14P31E104/jetson/backend/docs/frontend_guide.md:1)
 
-    # 동기 모델을 별도 스레드에서 실행
-    glosses = await loop.run_in_executor(None, sign_model.predict, frames)
-    korean = await loop.run_in_executor(None, gloss_model.translate, glosses)
-    audio_bytes = await loop.run_in_executor(None, tts_model.synthesize, korean)
+즉 **AI service 출력 형식을 바꾸면 adapter와 WebSocket 응답 검증도 같이 봐야 합니다.**
 
-    return {"glosses": glosses, "korean": korean, "audio_bytes": audio_bytes}
-```
+## 비동기 처리 원칙
 
----
+WebSocket handler는 `async` 기반입니다.  
+하지만 numpy, torch, whisper, TTS처럼 무거운 처리는 동기 함수인 경우가 많습니다.
 
-## 체크리스트
+그래서 현재 adapter는 이런 원칙으로 짜여 있습니다.
 
-- [ ] 4개 함수 반환 타입이 스펙과 일치하는지 확인
-- [ ] `audio_bytes`는 반드시 **MP3 bytes** (`bytes` 타입)
-- [ ] 모델 로딩은 서버 시작 시 1회만
-- [ ] 동기 모델 호출 시 `run_in_executor` 사용
-- [ ] `handlers.py`, `manager.py`, `ws.py`는 수정 금지
+- WebSocket 입출력: async coroutine
+- 무거운 AI 호출: `asyncio.to_thread(...)`
+
+예:
+- [translation_service.py](/Users/joonwan/S14P31E104/jetson/backend/app/services/translation_service.py:1)
+
+즉 AI 개발자가 동기 모델 호출을 추가할 때도, 가능하면 WebSocket handler 안에서 바로 실행하지 말고 adapter/service 계층에서 thread offloading을 유지하는 것이 좋습니다.
+
+## 데이터를 어디에 두는가
+
+현재 중요한 자산 위치:
+- 모델/체크포인트/DB:
+  - [app/ai_runtime/data](/Users/joonwan/S14P31E104/jetson/backend/app/ai_runtime/data:1)
+- 정적 산출물(mp3/json/video):
+  - [static](/Users/joonwan/S14P31E104/jetson/backend/static:1)
+
+정적 산출물은 Git ignore 대상입니다.
+
+## AI 개발자가 손대면 안 되는 곳
+
+보통 AI 모델 개선만 목적이라면 아래는 직접 바꾸지 않는 것을 권장합니다.
+
+- [app/routers/ws.py](/Users/joonwan/S14P31E104/jetson/backend/app/routers/ws.py:1)
+- [app/websocket/manager.py](/Users/joonwan/S14P31E104/jetson/backend/app/websocket/manager.py:1)
+
+이 파일들은 연결 관리와 메시지 라우팅을 담당합니다.
+
+## 작업 체크리스트
+
+- [ ] 바꾸려는 대상이 sign-to-speech인지 speech-to-sign인지 먼저 정리
+- [ ] service 출력 형식을 바꾸면 adapter와 `handlers.py` 검증 로직도 같이 확인
+- [ ] static 산출물 경로를 깨지 않았는지 확인
+- [ ] startup preload가 필요한 모델이면 `container.py`/`settings.py` 확인
+- [ ] frontend 계약이 바뀌면 `frontend_guide.md` 갱신
+- [ ] WebSocket 테스트로 end-to-end 확인
+
+## 추천 테스트 순서
+
+### sign-to-speech
+1. `/health` 확인
+2. `/ws/hearing`, `/ws/signer` 연결
+3. `signer_keypoints` 전송
+4. hearing에서 `sign_to_speech_result` 확인
+5. `audio_url` 접근 확인
+
+### speech-to-sign
+1. `/health` 확인
+2. `/ws/hearing`, `/ws/signer` 연결
+3. hearing에서 `hearing_text` 전송
+4. signer에서 `speech_to_sign_result` 확인
+5. 필요하면 `keypoint_url` 접근 확인
