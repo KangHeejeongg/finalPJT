@@ -19,8 +19,11 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import re
+import sys
 from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -171,6 +174,15 @@ def parse_args() -> argparse.Namespace:
         "--include-frame-stats",
         action="store_true",
         help="Include reprojection/bone/acceleration diagnostics in each JSONL row.",
+    )
+    parser.add_argument(
+        "--workers",
+        default=1,
+        type=int,
+        help=(
+            "Number of worker processes for sequence-level parallelism. "
+            "Use 1 for serial execution, or 0 for all logical CPUs. Default: 1."
+        ),
     )
     return parser.parse_args()
 
@@ -711,24 +723,81 @@ def summarize_all(sequence_summaries: list[dict[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def chunk_paths(paths: list[Path], worker_count: int) -> list[list[Path]]:
+    chunks = [[] for _ in range(worker_count)]
+    for index, path in enumerate(paths):
+        chunks[index % worker_count].append(path)
+    return [chunk for chunk in chunks if chunk]
+
+
+def resolve_worker_count(requested: int, item_count: int) -> int:
+    worker_count = requested
+    if worker_count == 0:
+        worker_count = os.cpu_count() or 1
+    worker_count = max(1, worker_count)
+    if sys.platform == "win32":
+        worker_count = min(worker_count, 61)
+    cpu_count = os.cpu_count()
+    if cpu_count:
+        worker_count = min(worker_count, cpu_count)
+    return min(worker_count, max(item_count, 1))
+
+
+def analyze_sequence_batch(
+    sequence_dirs: list[Path], trims: dict[str, dict[str, Any]], args: argparse.Namespace
+) -> dict[str, Any]:
+    rows: list[dict[str, Any]] = []
+    sequence_summaries: list[dict[str, Any]] = []
+    skipped: list[str] = []
+    for sequence_dir in sequence_dirs:
+        trim = trims.get(sequence_dir.name)
+        if trim is None:
+            skipped.append(sequence_dir.name)
+            continue
+        sequence_rows, sequence_summary = analyze_sequence(sequence_dir, trim, args)
+        sequence_summaries.append(sequence_summary)
+        rows.extend(sequence_rows)
+    return {
+        "rows": rows,
+        "sequence_summaries": sequence_summaries,
+        "skipped": skipped,
+    }
+
+
 def main() -> int:
     args = parse_args()
     trims = load_trim_metadata(args.trim_metadata)
     sequence_dirs = iter_sequence_dirs(args.keypoint_root, args.sequence_glob)
 
-    args.output_jsonl.parent.mkdir(parents=True, exist_ok=True)
+    rows: list[dict[str, Any]] = []
     sequence_summaries: list[dict[str, Any]] = []
-    skipped = []
+    skipped: list[str] = []
+    worker_count = resolve_worker_count(args.workers, len(sequence_dirs))
+    if worker_count <= 1 or len(sequence_dirs) <= 1:
+        result = analyze_sequence_batch(sequence_dirs, trims, args)
+        rows = result["rows"]
+        sequence_summaries = result["sequence_summaries"]
+        skipped = result["skipped"]
+    else:
+        chunks = chunk_paths(sequence_dirs, worker_count)
+        with ProcessPoolExecutor(max_workers=worker_count) as executor:
+            futures = [executor.submit(analyze_sequence_batch, chunk, trims, args) for chunk in chunks]
+            completed = 0
+            for future in as_completed(futures):
+                result = future.result()
+                rows.extend(result["rows"])
+                sequence_summaries.extend(result["sequence_summaries"])
+                skipped.extend(result["skipped"])
+                completed += 1
+                print(f"Completed worker chunks: {completed}/{len(futures)}", flush=True)
+        rows.sort(key=lambda row: (row["sequence_id"], row["frame_position"]))
+        sequence_summaries.sort(key=lambda summary: summary["sequence_id"])
+        skipped.sort()
+
+    args.output_jsonl.parent.mkdir(parents=True, exist_ok=True)
     with args.output_jsonl.open("w", encoding="utf-8") as fp:
-        for sequence_dir in sequence_dirs:
-            trim = trims.get(sequence_dir.name)
-            if trim is None:
-                skipped.append(sequence_dir.name)
-                continue
-            rows, sequence_summary = analyze_sequence(sequence_dir, trim, args)
-            sequence_summaries.append(sequence_summary)
-            for row in rows:
-                fp.write(json.dumps(row, ensure_ascii=False) + "\n")
+        for row in rows:
+            fp.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     summary = {
         "config": {
@@ -736,6 +805,7 @@ def main() -> int:
             "trim_metadata": str(args.trim_metadata),
             "sequence_glob": args.sequence_glob,
             "distortion_mode": args.distortion_mode,
+            "workers": worker_count,
             "thresholds": {
                 "wrist_reproj_px": args.wrist_reproj_px,
                 "palm_reproj_px": args.palm_reproj_px,
