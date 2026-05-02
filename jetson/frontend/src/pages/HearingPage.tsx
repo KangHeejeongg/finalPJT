@@ -1,3 +1,4 @@
+import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusBanner';
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
@@ -17,6 +18,7 @@ const HearingPageContent = () => {
   const {
     state,
     dispatch,
+    readyState,
     peerConnected,
     errorMessage,
     clearError,
@@ -28,6 +30,16 @@ const HearingPageContent = () => {
     clearRecognitionError();
     dispatch({ type: 'START_RECORDING' });
   };
+
+  const showConnectionBanner = readyState !== 'open';
+  const showErrorInline = !!errorMessage;
+  const notification =
+    showConnectionBanner || showErrorInline ? (
+      <div className="flex flex-col gap-2">
+        {showConnectionBanner && <ConnectionStatusBanner readyState={readyState} />}
+        {showErrorInline && <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline>}
+      </div>
+    ) : null;
 
   return (
     <div className="relative h-full w-full">
@@ -43,9 +55,7 @@ const HearingPageContent = () => {
             }
           />
         }
-        notification={
-          errorMessage ? <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline> : null
-        }
+        notification={notification}
         footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
       >
         <HearingScreenSwitch state={state} dispatch={dispatch} />
