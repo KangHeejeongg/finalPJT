@@ -55,13 +55,20 @@ class SignToSpeechService:
             "label_match": None,
         }
 
-    def video_to_speech(self, video_path: Path) -> dict[str, Any]:
+    def video_to_speech(self, video_path: Path, *, visualize: bool = False) -> dict[str, Any]:
         timer = PipelineTimer("sign_to_speech.video")
         with timer.step("video_to_keypoints"):
             from core.data_utils.video_to_keypoints import video_to_keypoints
 
             keypoints = video_to_keypoints(video_path)
-        return self._keypoints_to_speech(keypoints, timer=timer)
+        result = self._keypoints_to_speech(keypoints, timer=timer)
+        if visualize and keypoints is not None:
+            with timer.step("visualize"):
+                result["visualize_url"] = self._visualize_keypoints(
+                    keypoints, gloss=result.get("gloss", ""), overlay_video=video_path
+                )
+            result["timings"] = timer.finish()
+        return result
 
     def frames_to_speech(self, frames: list[dict]) -> dict[str, Any]:
         if not frames:
@@ -132,6 +139,60 @@ class SignToSpeechService:
         if not korean:
             raise HTTPException(status_code=422, detail="Failed to translate gloss into Korean.")
         return korean
+
+    def _visualize_keypoints(
+        self,
+        keypoints: np.ndarray,
+        gloss: str = "",
+        overlay_video: Path | None = None,
+    ) -> str | None:
+        import cv2
+        from visualize_npy import (
+            COLOR_LEFT_HAND, COLOR_POSE, COLOR_RIGHT_HAND,
+            HAND_CONNECTIONS, POSE_CONNECTIONS,
+            denormalize, draw_gloss, draw_legend, draw_skeleton,
+        )
+
+        out_path = self.container.new_video_path(suffix=".mp4")
+        T = len(keypoints)
+        pts_all = keypoints.reshape(T, 67, 2)
+
+        cap = None
+        fps = 30.0
+        W, H = 640, 480
+        if overlay_video and overlay_video.exists():
+            cap = cv2.VideoCapture(str(overlay_video))
+            if cap.isOpened():
+                fps = cap.get(cv2.CAP_PROP_FPS) or fps
+                W = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+                H = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+
+        px = denormalize(pts_all, W, H)
+
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        writer = cv2.VideoWriter(str(out_path), fourcc, fps, (W, H))
+
+        for t in range(T):
+            if cap and cap.isOpened():
+                ret, frame = cap.read()
+                frame = frame if ret else np.zeros((H, W, 3), dtype=np.uint8)
+            else:
+                frame = np.zeros((H, W, 3), dtype=np.uint8)
+
+            overlay = frame.copy()
+            draw_skeleton(overlay, px[t, :25],   POSE_CONNECTIONS,  COLOR_POSE,       r=4, t=2)
+            draw_skeleton(overlay, px[t, 25:46], HAND_CONNECTIONS, COLOR_LEFT_HAND,  r=2, t=1)
+            draw_skeleton(overlay, px[t, 46:67], HAND_CONNECTIONS, COLOR_RIGHT_HAND, r=2, t=1)
+            frame = cv2.addWeighted(overlay, 0.9, frame, 0.1, 0)
+            draw_legend(frame)
+            if gloss:
+                draw_gloss(frame, gloss)
+            writer.write(frame)
+
+        if cap:
+            cap.release()
+        writer.release()
+        return self.container.to_public_url(out_path)
 
     def _synthesize_audio(self, korean: str) -> str | None:
         if not self.container.settings.enable_tts:
