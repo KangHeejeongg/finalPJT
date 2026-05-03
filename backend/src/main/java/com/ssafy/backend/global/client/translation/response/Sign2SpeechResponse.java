@@ -17,17 +17,5 @@ public class Sign2SpeechResponse {
     @JsonProperty("audio_url")
     private String audioUrl;
 
-    private AudioResponse audio;
-
-    @Getter
-    @NoArgsConstructor
-    public static class AudioResponse {
-
-        private String format;
-
-        @JsonProperty("content_type")
-        private String contentType;
-
-        private String url;
-    }
+    private Sign2SpeechAudioResponse audio;
 }
