@@ -1,4 +1,4 @@
-package com.ssafy.backend.domain.translation.exception;
+package com.ssafy.backend.global.client.translation.exception;
 
 import com.ssafy.backend.global.exception.ErrorCode;
 import lombok.Getter;
@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatusCode;
 
 @Getter
 @RequiredArgsConstructor
-public enum Sign2SpeechErrorCode implements ErrorCode {
+public enum TranslationClientErrorCode implements ErrorCode {
 
     FASTAPI_BAD_REQUEST("FastAPI 요청 형식이 올바르지 않습니다.", HttpStatus.BAD_GATEWAY),
     FASTAPI_UNAUTHORIZED("FastAPI 인증에 실패했습니다.", HttpStatus.BAD_GATEWAY),
