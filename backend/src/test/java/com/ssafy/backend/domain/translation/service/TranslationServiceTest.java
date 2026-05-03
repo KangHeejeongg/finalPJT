@@ -2,23 +2,26 @@ package com.ssafy.backend.domain.translation.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.verify;
+import static org.mockito.ArgumentMatchers.any;
 
-import com.ssafy.backend.domain.translation.client.fastapi.TranslationClient;
-import com.ssafy.backend.domain.translation.client.fastapi.response.Sign2SpeechResponse;
-import com.ssafy.backend.domain.translation.converter.MediaPipeToOpenPoseConverter;
-import com.ssafy.backend.domain.translation.exception.Sign2SpeechErrorCode;
-import com.ssafy.backend.domain.translation.exception.Sign2SpeechException;
-import com.ssafy.backend.domain.translation.service.request.Sign2SpeechFrameServiceRequest;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ssafy.backend.domain.translation.service.request.LandmarkServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.MediaPipeFrameServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
-import com.ssafy.backend.domain.translation.service.response.OpenPoseFrameServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
-import java.util.Collections;
+import com.ssafy.backend.global.client.translation.TranslationClient;
+import com.ssafy.backend.global.client.translation.exception.TranslationClientErrorCode;
+import com.ssafy.backend.global.client.translation.exception.TranslationClientException;
+import com.ssafy.backend.global.client.translation.request.Sign2SpeechRequest;
+import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -26,8 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 @ExtendWith(MockitoExtension.class)
 class TranslationServiceTest {
 
-    @Mock
-    private MediaPipeToOpenPoseConverter mediaPipeToOpenPoseConverter;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Mock
     private TranslationClient translationClient;
@@ -35,98 +37,125 @@ class TranslationServiceTest {
     @InjectMocks
     private TranslationService translationService;
 
+    @DisplayName("sign2speech 호출이 성공하면 FastAPI 응답을 Service 응답으로 변환하고 audio url을 Spring 경로로 바꾼다")
     @Test
-    void sign2speech_성공하면_serviceResponse로_변환해_반환한다() {
-        Sign2SpeechServiceRequest request = createRequest();
-        List<OpenPoseFrameServiceResponse> convertedFrames = List.of(createOpenPoseFrame());
-        Sign2SpeechResponse clientResponse = Sign2SpeechResponse.builder()
-                .text("안녕하세요")
-                .audioBase64("UklGRlQAAABXQVZFZm10IBAAAAABAAEA")
-                .confidence(0.98)
-                .processingTimeMs(201L)
-                .audioMimeType("audio/wav")
-                .build();
+    void sign2speech_success() throws Exception {
+        // given
+        Sign2SpeechServiceRequest request = createServiceRequest();
+        Sign2SpeechResponse clientResponse = readResponse("""
+                {
+                  "type": "sign_to_speech_result",
+                  "source": "signer",
+                  "glosses": ["주차"],
+                  "korean": "주차하시겠습니까?",
+                  "audio_url": "https://runpod.example.com/static/audio/59c485.mp3",
+                  "audio": {
+                    "format": "mp3",
+                    "content_type": "audio/mpeg",
+                    "url": "/static/audio/59c485.mp3"
+                  }
+                }
+                """);
+        given(translationClient.sign2speech(any(Sign2SpeechRequest.class))).willReturn(clientResponse);
 
-        given(mediaPipeToOpenPoseConverter.convert(request)).willReturn(convertedFrames);
-        given(translationClient.sign2speech(request.getFps(), convertedFrames)).willReturn(clientResponse);
-
+        // when
         Sign2SpeechServiceResponse response = translationService.sign2speech(request);
 
-        assertThat(response.getText()).isEqualTo("안녕하세요");
-        assertThat(response.getAudioBase64()).isEqualTo("UklGRlQAAABXQVZFZm10IBAAAAABAAEA");
-        assertThat(response.getConfidence()).isEqualTo(0.98);
-        assertThat(response.getProcessingTimeMs()).isEqualTo(201L);
-        assertThat(response.getAudioMimeType()).isEqualTo("audio/wav");
+        // then
+        // TranslationClient.sign2speech(...) 호출 시 전달된 실제 요청 객체를 가로채기 위한 captor를 만든다.
+        ArgumentCaptor<Sign2SpeechRequest> captor = ArgumentCaptor.forClass(Sign2SpeechRequest.class);
+        // mock TranslationClient가 sign2speech(...)를 한 번 호출했는지 검증하고, 그때 넘긴 인자를 captor에 저장한다.
+        verify(translationClient).sign2speech(captor.capture());
+        // 위에서 저장한 실제 인자 값을 꺼내서 Service DTO -> Client DTO 변환 결과를 검증한다.
+        Sign2SpeechRequest capturedRequest = captor.getValue();
 
-        then(mediaPipeToOpenPoseConverter).should().convert(request);
-        then(translationClient).should().sign2speech(request.getFps(), convertedFrames);
+        assertThat(capturedRequest.getType()).isEqualTo("signer_keypoints");
+        assertThat(capturedRequest.getFrames()).hasSize(1);
+        assertThat(capturedRequest.getFrames().get(0).getPoseLandmarks()).hasSize(1);
+        assertThat(capturedRequest.getFrames().get(0).getVideoWidth()).isEqualTo(1280);
+        assertThat(capturedRequest.getFrames().get(0).getVideoHeight()).isEqualTo(720);
+
+        assertThat(response.getType()).isEqualTo("sign_to_speech_result");
+        assertThat(response.getSource()).isEqualTo("signer");
+        assertThat(response.getGlosses()).containsExactly("주차");
+        assertThat(response.getKorean()).isEqualTo("주차하시겠습니까?");
+        assertThat(response.getAudioUrl()).isEqualTo("/api/assets/audio/59c485.mp3");
+        assertThat(response.getAudio()).isNotNull();
+        assertThat(response.getAudio().getFormat()).isEqualTo("mp3");
+        assertThat(response.getAudio().getContentType()).isEqualTo("audio/mpeg");
+        assertThat(response.getAudio().getUrl()).isEqualTo("/api/assets/audio/59c485.mp3");
     }
 
+    @DisplayName("sign2speech 호출 중 FastAPI 400 예외가 발생하면 그대로 전파한다")
     @Test
-    void sign2speech_변환기에서_예외가_발생하면_예외를_전파한다() {
-        Sign2SpeechServiceRequest request = createRequest();
-
-        given(mediaPipeToOpenPoseConverter.convert(request))
-                .willThrow(new Sign2SpeechException(Sign2SpeechErrorCode.FASTAPI_BAD_REQUEST));
-
-        assertThatThrownBy(() -> translationService.sign2speech(request))
-                .isInstanceOf(Sign2SpeechException.class)
-                .hasMessage(Sign2SpeechErrorCode.FASTAPI_BAD_REQUEST.getMessage());
-
-        then(mediaPipeToOpenPoseConverter).should().convert(request);
-        then(translationClient).shouldHaveNoInteractions();
+    void sign2speech_fastapiBadRequest() {
+        assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
     }
 
+    @DisplayName("sign2speech 호출 중 FastAPI 인증 예외가 발생하면 그대로 전파한다")
     @Test
-    void sign2speech_client에서_예외가_발생하면_예외를_전파한다() {
-        Sign2SpeechServiceRequest request = createRequest();
-        List<OpenPoseFrameServiceResponse> convertedFrames = List.of(createOpenPoseFrame());
-
-        given(mediaPipeToOpenPoseConverter.convert(request)).willReturn(convertedFrames);
-        given(translationClient.sign2speech(request.getFps(), convertedFrames))
-                .willThrow(new Sign2SpeechException(Sign2SpeechErrorCode.FASTAPI_CONNECTION_FAILED));
-
-        assertThatThrownBy(() -> translationService.sign2speech(request))
-                .isInstanceOf(Sign2SpeechException.class)
-                .hasMessage(Sign2SpeechErrorCode.FASTAPI_CONNECTION_FAILED.getMessage());
-
-        then(mediaPipeToOpenPoseConverter).should().convert(request);
-        then(translationClient).should().sign2speech(request.getFps(), convertedFrames);
+    void sign2speech_fastapiUnauthorized() {
+        assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
     }
 
-    private Sign2SpeechServiceRequest createRequest() {
+    @DisplayName("sign2speech 호출 중 FastAPI 404 예외가 발생하면 그대로 전파한다")
+    @Test
+    void sign2speech_fastapiNotFound() {
+        assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("sign2speech 호출 중 FastAPI 5xx 예외가 발생하면 그대로 전파한다")
+    @Test
+    void sign2speech_fastapiServerError() {
+        assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("sign2speech 호출 중 FastAPI 연결 실패 예외가 발생하면 그대로 전파한다")
+    @Test
+    void sign2speech_fastapiConnectionFailed() {
+        assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
+    private void assertClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
+        // given
+        Sign2SpeechServiceRequest request = createServiceRequest();
+        given(translationClient.sign2speech(any(Sign2SpeechRequest.class)))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        assertThatThrownBy(() -> translationService.sign2speech(request))
+                .isInstanceOf(TranslationClientException.class)
+                .satisfies(exception -> {
+                    TranslationClientException clientException = (TranslationClientException) exception;
+                    assertThat(clientException.getErrorCode()).isEqualTo(errorCode);
+                    assertThat(clientException.getMessage()).isEqualTo(errorCode.getMessage());
+                });
+    }
+
+    private Sign2SpeechServiceRequest createServiceRequest() {
+        LandmarkServiceRequest landmark = LandmarkServiceRequest.builder()
+                .x(0.5)
+                .y(0.4)
+                .z(0.0)
+                .visibility(0.99)
+                .build();
+
+        MediaPipeFrameServiceRequest frame = MediaPipeFrameServiceRequest.builder()
+                .poseLandmarks(List.of(landmark))
+                .leftHandLandmarks(List.of(landmark))
+                .rightHandLandmarks(List.of(landmark))
+                .faceLandmarks(List.of())
+                .videoWidth(1280)
+                .videoHeight(720)
+                .build();
+
         return Sign2SpeechServiceRequest.builder()
-                .fps(30)
-                .frameWidth(1280)
-                .frameHeight(720)
-                .isMirrored(true)
-                .frames(List.of(
-                        Sign2SpeechFrameServiceRequest.builder()
-                                .frameIndex(0)
-                                .poseLandmarks(Collections.emptyList())
-                                .leftHandLandmarks(Collections.emptyList())
-                                .rightHandLandmarks(Collections.emptyList())
-                                .faceLandmarks(Collections.emptyList())
-                                .build()
-                ))
+                .type("signer_keypoints")
+                .frames(List.of(frame))
                 .build();
     }
 
-    private OpenPoseFrameServiceResponse createOpenPoseFrame() {
-        return OpenPoseFrameServiceResponse.builder()
-                .version(1.2)
-                .people(List.of(
-                        OpenPoseFrameServiceResponse.OpenPosePerson.builder()
-                                .poseKeypoints2d(List.of(100.0, 200.0, 0.95))
-                                .handLeftKeypoints2d(List.of(110.0, 210.0, 1.0))
-                                .handRightKeypoints2d(List.of(0.0, 0.0, 0.0))
-                                .faceKeypoints2d(List.of(120.0, 220.0, 1.0))
-                                .poseKeypoints3d(List.of())
-                                .faceKeypoints3d(List.of())
-                                .handLeftKeypoints3d(List.of())
-                                .handRightKeypoints3d(List.of())
-                                .build()
-                ))
-                .build();
+    private Sign2SpeechResponse readResponse(String json) throws JsonProcessingException {
+        return objectMapper.readValue(json, Sign2SpeechResponse.class);
     }
 }
