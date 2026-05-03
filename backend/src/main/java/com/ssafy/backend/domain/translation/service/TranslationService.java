@@ -8,10 +8,12 @@ import com.ssafy.backend.global.client.translation.response.Sign2SpeechAudioResp
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class TranslationService {
 
     private static final String SPRING_AUDIO_PROXY_BASE_PATH = "/api/assets/audio";
@@ -19,9 +21,12 @@ public class TranslationService {
     private final TranslationClient translationClient;
 
     public Sign2SpeechServiceResponse sign2speech(Sign2SpeechServiceRequest request) {
-        Sign2SpeechResponse response = translationClient.sign2speech(request.toClientRequest());
+        int frameCount = request.getFrames() != null ? request.getFrames().size() : 0;
+        long startAt = System.currentTimeMillis();
+        log.info("sign-to-speech service 요청 시작 - type={}, frameCount={}", request.getType(), frameCount);
 
-        return Sign2SpeechServiceResponse.builder()
+        Sign2SpeechResponse response = translationClient.sign2speech(request.toClientRequest());
+        Sign2SpeechServiceResponse serviceResponse = Sign2SpeechServiceResponse.builder()
                 .type(response.getType())
                 .source(response.getSource())
                 .glosses(response.getGlosses())
@@ -29,6 +34,17 @@ public class TranslationService {
                 .audioUrl(toSpringAudioUrl(response.getAudioUrl()))
                 .audio(toAudioResponse(response.getAudio()))
                 .build();
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
+        boolean hasAudio = serviceResponse.getAudioUrl() != null && !serviceResponse.getAudioUrl().isBlank();
+        log.info("sign-to-speech service 응답 종료 - type={}, glossCount={}, hasAudio={}, elapsedMs={}",
+                serviceResponse.getType(),
+                glossCount,
+                hasAudio,
+                elapsedMs);
+
+        return serviceResponse;
     }
 
     private Sign2SpeechAudioServiceResponse toAudioResponse( Sign2SpeechAudioResponse response) {
