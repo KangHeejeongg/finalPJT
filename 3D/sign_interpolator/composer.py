@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Callable, Literal
 
 import numpy as np
 
@@ -119,11 +119,12 @@ def compose_sequence(
     request: ComposeRequest,
     asset_root: Path,
     selector: TransitionSelector,
+    clip_loader: Callable[[Path, str], ClipAsset] = load_word_clip,
 ) -> tuple[dict[str, np.ndarray], list[SegmentTrace], ComposeStats]:
     if not request.word_ids:
         raise ValueError("ComposeRequest.word_ids must not be empty")
 
-    raw_clips = [load_word_clip(asset_root, word_id) for word_id in request.word_ids]
+    raw_clips = [clip_loader(asset_root, word_id) for word_id in request.word_ids]
     trimmed_clips = [_trim_source_clip(clip) for clip in raw_clips]
     neutral_template = first_neutral_face_template(raw_clips)
     normalized_word_clips = [
@@ -183,6 +184,8 @@ def compose_sequence(
                 current_clip.label,
                 next_clip.label,
                 request.target_fps,
+                request.transition_method,
+                request.transition_frames,
             )
             if transition_clip is not None:
                 if source == "disk":
@@ -219,8 +222,21 @@ def compose_sequence(
                     transition_clip = None
 
         if transition_clip is None:
-            transition_clip = generate_transition(current_clip, next_clip)
-            selector.put_generated(current_clip.label, next_clip.label, request.target_fps, transition_clip)
+            transition_clip = generate_transition(
+                current_clip,
+                next_clip,
+                method=request.transition_method,
+                transition_frames=request.transition_frames,
+                allow_fallback=request.transition_frames is None,
+            )
+            selector.put_generated(
+                current_clip.label,
+                next_clip.label,
+                request.target_fps,
+                transition_clip,
+                request.transition_method,
+                request.transition_frames,
+            )
             generated_transition_count += 1
             diagnostic = _transition_diagnostic_from_clip(transition_clip)
             transition_retry_count += int(diagnostic["retry_count"])

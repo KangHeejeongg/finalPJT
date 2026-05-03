@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path, { resolve } from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 
@@ -9,11 +10,27 @@ export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '');
   const dataRoot = env.VITE_VIEWER_DATA_ROOT ?? env.THREE_D_PUBLIC_DATA_ROOT;
   const videoRoot = env.VITE_VIEWER_VIDEO_ROOT ?? env.THREE_D_PUBLIC_VIDEO_ROOT;
+  const sentenceRoot =
+    env.VITE_SENTENCE_DATA_ROOT ??
+    env.THREE_D_SENTENCES_ROOT ??
+    resolve(__dirname, '../sen');
+  const wordRoot =
+    env.VITE_WORD_DATA_ROOT ??
+    env.THREE_D_WORDS_ROOT ??
+    resolve(__dirname, '../data/words');
 
   return {
     plugins: [
       externalStaticPlugin('/data', dataRoot),
       externalStaticPlugin('/videos', videoRoot),
+      externalStaticPlugin('/sen', sentenceRoot),
+      externalStaticPlugin('/words', wordRoot),
+      wordIndexPlugin('/words-index.json', wordRoot),
+      interpolationTestPlugin({
+        env,
+        sentenceRoot,
+        wordRoot,
+      }),
     ],
     server: {
       fs: {
@@ -21,19 +38,155 @@ export default defineConfig(({ mode }) => {
           __dirname,
           ...(dataRoot ? [dataRoot] : []),
           ...(videoRoot ? [videoRoot] : []),
+          ...(sentenceRoot ? [sentenceRoot] : []),
+          ...(wordRoot ? [wordRoot] : []),
         ],
       },
     },
     build: {
+      emptyOutDir: false,
+      reportCompressedSize: false,
       rollupOptions: {
         input: {
           main: resolve(__dirname, 'index.html'),
           compare: resolve(__dirname, 'compare.html'),
+          sentence: resolve(__dirname, 'sentence.html'),
         },
       },
     },
   };
 });
+
+function interpolationTestPlugin({ env, sentenceRoot, wordRoot }) {
+  return {
+    name: 'interpolation-test-runner',
+    configureServer(server) {
+      server.middlewares.use('/api/interpolation-tests/run', async (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ error: 'Method not allowed' }));
+          return;
+        }
+
+        try {
+          const payload = await readJsonBody(req);
+          const testName = sanitizeTestName(payload.testName);
+          const words = normalizeWords(payload.words);
+          const transitionFrames = Math.max(1, Math.floor(Number(payload.transitionFrames) || 12));
+          const pythonExecutable = env.THREE_D_PYTHON ?? env.PYTHON ?? 'python3';
+          const outputRoot = path.join(path.resolve(sentenceRoot), 'interpolation-tests');
+          const scriptPath = path.resolve(__dirname, '..', 'sign_interpolator', 'compare_interpolation_methods.py');
+          const args = [
+            scriptPath,
+            '--test-name',
+            testName,
+            '--word-root',
+            path.resolve(wordRoot),
+            '--output-root',
+            outputRoot,
+            '--transition-frames',
+            String(transitionFrames),
+            '--words',
+            ...words,
+          ];
+          const result = await runProcess(pythonExecutable, args, path.resolve(__dirname, '..'));
+          const reportPath = path.join(outputRoot, testName, 'report.json');
+          const report = JSON.parse(fs.readFileSync(reportPath, 'utf8'));
+          res.statusCode = 200;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({
+            ok: true,
+            stdout: result.stdout,
+            report,
+          }));
+        } catch (error) {
+          res.statusCode = 500;
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({
+            error: error.message,
+            stdout: error.stdout,
+            stderr: error.stderr,
+          }));
+        }
+      });
+    },
+  };
+}
+
+function readJsonBody(req) {
+  return new Promise((resolveBody, reject) => {
+    let raw = '';
+    req.setEncoding('utf8');
+    req.on('data', (chunk) => {
+      raw += chunk;
+      if (raw.length > 1024 * 1024) {
+        reject(new Error('Request body too large'));
+        req.destroy();
+      }
+    });
+    req.on('end', () => {
+      try {
+        resolveBody(raw ? JSON.parse(raw) : {});
+      } catch (error) {
+        reject(new Error(`Invalid JSON body: ${error.message}`));
+      }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sanitizeTestName(value) {
+  const testName = String(value || 'default')
+    .trim()
+    .replace(/[^A-Za-z0-9_.-]/g, '-');
+  if (!testName) {
+    return 'default';
+  }
+  return testName;
+}
+
+function normalizeWords(value) {
+  const words = Array.isArray(value)
+    ? value.map((word) => String(word).trim()).filter(Boolean)
+    : String(value || '').split(/[,\s]+/).map((word) => word.trim()).filter(Boolean);
+  if (!words.length) {
+    throw new Error('At least one word is required.');
+  }
+  return words;
+}
+
+function runProcess(command, args, cwd) {
+  return new Promise((resolveProcess, reject) => {
+    const child = spawn(command, args, {
+      cwd,
+      env: process.env,
+    });
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (chunk) => {
+      stdout += chunk.toString();
+    });
+    child.stderr.on('data', (chunk) => {
+      stderr += chunk.toString();
+    });
+    child.on('error', (error) => {
+      error.stdout = stdout;
+      error.stderr = stderr;
+      reject(error);
+    });
+    child.on('close', (code) => {
+      if (code === 0) {
+        resolveProcess({ stdout, stderr });
+        return;
+      }
+      const error = new Error(`Interpolation runner exited with code ${code}`);
+      error.stdout = stdout;
+      error.stderr = stderr;
+      reject(error);
+    });
+  });
+}
 
 function externalStaticPlugin(urlPrefix, rootDir) {
   return {
@@ -71,6 +224,51 @@ function externalStaticPlugin(urlPrefix, rootDir) {
 
           res.setHeader('Content-Type', contentTypeFor(filePath));
           fs.createReadStream(filePath).pipe(res);
+        });
+      });
+    },
+  };
+}
+
+function wordIndexPlugin(urlPath, rootDir) {
+  return {
+    name: 'word-index',
+    configureServer(server) {
+      if (!rootDir) {
+        return;
+      }
+
+      const absoluteRoot = path.resolve(rootDir);
+
+      server.middlewares.use((req, res, next) => {
+        const requestUrl = req.url?.split('?')[0] ?? '';
+
+        if (requestUrl !== urlPath) {
+          next();
+          return;
+        }
+
+        fs.readdir(absoluteRoot, { withFileTypes: true }, (error, entries) => {
+          if (error) {
+            res.statusCode = 500;
+            res.end(JSON.stringify({ words: [], error: error.message }));
+            return;
+          }
+
+          const words = entries
+            .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
+            .map((entry) => {
+              const word = entry.name.slice(0, -'.json'.length);
+              return {
+                word,
+                file: entry.name,
+                path: `/words/${encodeURIComponent(word)}.json`,
+              };
+            })
+            .sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+
+          res.setHeader('Content-Type', 'application/json; charset=utf-8');
+          res.end(JSON.stringify({ words }));
         });
       });
     },

@@ -70,6 +70,19 @@ body.embed-mode #viewer-canvas {
   height: 100vh;
 }
 
+.sentence-app {
+  grid-template-columns: minmax(360px, 42%) minmax(0, 58%);
+}
+
+.sentence-left-column {
+  min-width: 0;
+  height: calc(100vh - 32px);
+}
+
+.sentence-left-column .media-card {
+  height: 100%;
+}
+
 .left-column {
   display: grid;
   grid-template-rows: 1fr 1fr;
@@ -227,6 +240,58 @@ select {
   height: auto;
 }
 
+.sentence-controls-grid {
+  display: grid;
+  grid-template-columns: minmax(220px, 2fr) repeat(5, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+
+.interpolation-panel {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.interpolation-config-grid {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.8fr) minmax(220px, 1.8fr) minmax(70px, 0.4fr) minmax(70px, 0.4fr);
+  gap: 8px;
+  align-items: center;
+}
+
+.interpolation-method-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  align-items: center;
+}
+
+.interpolation-method-grid .is-active {
+  border-color: rgba(34, 197, 94, 0.7);
+  color: #bbf7d0;
+}
+
+.interpolation-report {
+  margin: 0;
+  max-height: 96px;
+  overflow: auto;
+  padding: 8px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 10px;
+  background: rgba(2, 6, 23, 0.62);
+  color: #cbd5e1;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.word-page .sentence-controls-grid {
+  grid-template-columns: minmax(160px, 1.3fr) minmax(220px, 1.7fr) repeat(6, minmax(72px, 1fr));
+}
+
 .frame-input {
   min-width: 0;
   width: 100%;
@@ -257,6 +322,13 @@ select {
   cursor: pointer;
   transition: border-color 120ms ease, transform 120ms ease;
   font-size: 13px;
+}
+
+.nav-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
 }
 
 .action-button:hover {
@@ -339,6 +411,27 @@ canvas {
   }
 
   .controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sentence-app {
+    grid-template-columns: 1fr;
+  }
+
+  .sentence-left-column {
+    height: auto;
+  }
+
+  .sentence-controls-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .interpolation-config-grid,
+  .interpolation-method-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .word-page .sentence-controls-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
