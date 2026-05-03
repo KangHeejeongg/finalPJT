@@ -18,6 +18,7 @@ viewer/public/videos/
 viewer/generated/
 viewer/tmp_frame_checks/
 /data/
+/sen
 
 # Local tool state
 .claude/
