@@ -58,6 +58,10 @@ Thumbs.db
 CLAUDE.md
 CLAUDE.local.md
 .mcp.json
+
+# Codex
+.omx
+
 # Python
 .venv/
 __pycache__/

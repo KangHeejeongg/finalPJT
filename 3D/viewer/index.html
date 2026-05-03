@@ -3,42 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D Sign Avatar Test</title>
+    <title>Word Sign Avatar</title>
   </head>
-  <body>
-    <div id="app">
-      <section class="left-column">
-        <div class="media-card" id="reference-card">
+  <body class="word-page">
+    <div id="app" class="sentence-app">
+      <section class="sentence-left-column">
+        <div class="media-card">
           <div class="card-header">
             <div>
-              <p class="eyebrow">Reference</p>
-              <p class="panel__text" id="frame-label">Frame: not selected</p>
+              <p class="eyebrow">Word Keypoint</p>
+              <p class="panel__text" id="word-frame-label">Word: not loaded</p>
             </div>
-            <div class="card-actions">
-              <button type="button" class="expand-button" id="toggle-keypoint-card" aria-label="Toggle Keypoint Panel">
-                Keypoint On
-              </button>
-              <button type="button" class="expand-button" data-face-target="reference-face-canvas" aria-label="Toggle Reference Face Zoom">
-                Face
-              </button>
-            </div>
-          </div>
-          <div class="media-stage">
-            <video id="reference-video" class="reference-video" controls muted playsinline></video>
-            <canvas id="reference-face-canvas" class="face-zoom-overlay"></canvas>
-          </div>
-        </div>
-
-        <div class="media-card" id="keypoint-card">
-          <div class="card-header">
-            <p class="eyebrow">Keypoint</p>
             <button type="button" class="expand-button" data-face-target="keypoint-face-canvas" aria-label="Toggle Keypoint Face Zoom">
               Face
             </button>
           </div>
           <div class="media-stage">
             <canvas id="keypoint-canvas" class="keypoint-canvas"></canvas>
-            <canvas id="keypoint-face-canvas" class="face-zoom-overlay"></canvas>
+            <canvas id="keypoint-face-canvas" class="face-zoom-overlay is-hidden"></canvas>
           </div>
         </div>
       </section>
@@ -49,11 +31,20 @@
         </div>
 
         <div class="controls-card">
-          <div class="controls-grid">
-            <select id="sequence-select" class="sequence-select" aria-label="Sequence Select"></select>
-
+          <div class="sentence-controls-grid">
+            <select id="word-select" class="sequence-select" aria-label="Word Select"></select>
             <input
-              id="frame-number-input"
+              id="word-input"
+              class="frame-input"
+              type="text"
+              value="0"
+              aria-label="Word or Word JSON Path"
+            />
+            <button type="button" class="action-button action-button--small" id="load-word">Load</button>
+            <button type="button" class="action-button action-button--small" id="play-word">Play</button>
+            <button type="button" class="action-button action-button--small" id="stop-word">Stop</button>
+            <input
+              id="word-frame-input"
               class="frame-input"
               type="number"
               min="0"
@@ -61,29 +52,15 @@
               placeholder="Frame"
               aria-label="Frame Number"
             />
-
-            <button type="button" class="action-button action-button--small" id="apply-specific-frame">Show</button>
-            <button type="button" class="action-button action-button--small" id="apply-random-frame">Random</button>
-            <button type="button" class="action-button action-button--small" id="play-sequence">Play</button>
-            <button type="button" class="action-button action-button--small" id="stop-sequence">Stop</button>
-          </div>
-
-          <div class="compare-launch-panel">
-            <div class="compare-launch-header">
-              <div>
-                <p class="eyebrow">Interpolation Results</p>
-                <p class="panel__text" id="compare-link-summary">버전별 원본 vs 보간 비교를 불러오는 중...</p>
-              </div>
-            </div>
-            <div class="compare-launch-controls">
-              <select id="compare-version-select" class="sequence-select" aria-label="Compare Version Select"></select>
-              <button type="button" class="action-button action-button--small" id="open-compare-version">비교 열기</button>
-            </div>
+            <button type="button" class="action-button action-button--small" id="show-word-frame">Show</button>
+            <a class="action-button action-button--small nav-button" href="/sentence.html">Sentence</a>
           </div>
         </div>
       </section>
     </div>
 
+    <video id="reference-video" hidden muted playsinline></video>
+    <canvas id="reference-face-canvas" hidden></canvas>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>

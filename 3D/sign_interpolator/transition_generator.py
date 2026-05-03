@@ -15,6 +15,7 @@ from .schemas import (
     POSE_RIGHT_SHOULDER_INDEX,
     POSE_RIGHT_WRIST_INDEX,
     ClipAsset,
+    TransitionMethod,
 )
 
 
@@ -36,6 +37,7 @@ TRANSITION_CHECK_JOINTS = (
     ("left_elbow", POSE_LEFT_ELBOW_INDEX, "elbow"),
     ("right_elbow", POSE_RIGHT_ELBOW_INDEX, "elbow"),
 )
+TRANSITION_METHODS = {"linear", "smoothstep", "hermite", "catmull_rom", "bezier"}
 
 
 def _resolve_transition_frames(prev_clip: ClipAsset, next_clip: ClipAsset) -> int:
@@ -83,7 +85,83 @@ def _apply_velocity_clamp(frames: np.ndarray, limits: np.ndarray, spatial_dims: 
     return clamped
 
 
-def _interpolate_frames(prev_frame: np.ndarray, next_frame: np.ndarray, transition_frames: int) -> tuple[np.ndarray, int]:
+def _linear_values(prev_frame: np.ndarray, next_frame: np.ndarray, weights: np.ndarray) -> np.ndarray:
+    return ((1.0 - weights)[:, None, None] * prev_frame[None, ...]) + (weights[:, None, None] * next_frame[None, ...])
+
+
+def _interpolate_spatial(
+    prev_prev_frame: np.ndarray,
+    prev_frame: np.ndarray,
+    next_frame: np.ndarray,
+    next_next_frame: np.ndarray,
+    weights: np.ndarray,
+    method: str,
+    spatial_dims: int,
+) -> np.ndarray:
+    p0 = prev_prev_frame[:, :spatial_dims]
+    p1 = prev_frame[:, :spatial_dims]
+    p2 = next_frame[:, :spatial_dims]
+    p3 = next_next_frame[:, :spatial_dims]
+    t = weights[:, None, None]
+
+    if method == "linear":
+        return ((1.0 - t) * p1[None, ...]) + (t * p2[None, ...])
+
+    if method == "smoothstep":
+        eased = _smoothstep(weights)[:, None, None]
+        return ((1.0 - eased) * p1[None, ...]) + (eased * p2[None, ...])
+
+    if method == "hermite":
+        m0 = p1 - p0
+        m1 = p3 - p2
+        t2 = t * t
+        t3 = t2 * t
+        return (
+            ((2.0 * t3 - 3.0 * t2 + 1.0) * p1[None, ...])
+            + ((t3 - 2.0 * t2 + t) * m0[None, ...])
+            + ((-2.0 * t3 + 3.0 * t2) * p2[None, ...])
+            + ((t3 - t2) * m1[None, ...])
+        )
+
+    if method == "catmull_rom":
+        t2 = t * t
+        t3 = t2 * t
+        return 0.5 * (
+            (2.0 * p1[None, ...])
+            + ((-p0 + p2)[None, ...] * t)
+            + ((2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3)[None, ...] * t2)
+            + ((-p0 + 3.0 * p1 - 3.0 * p2 + p3)[None, ...] * t3)
+        )
+
+    if method == "bezier":
+        c0 = p1
+        c1 = p1 + ((p1 - p0) / 3.0)
+        c2 = p2 - ((p3 - p2) / 3.0)
+        c3 = p2
+        omt = 1.0 - t
+        return (
+            (omt * omt * omt * c0[None, ...])
+            + (3.0 * omt * omt * t * c1[None, ...])
+            + (3.0 * omt * t * t * c2[None, ...])
+            + (t * t * t * c3[None, ...])
+        )
+
+    raise ValueError(f"Unsupported transition method: {method}")
+
+
+def _interpolate_frames(
+    prev_array: np.ndarray,
+    next_array: np.ndarray,
+    transition_frames: int,
+    method: str,
+) -> tuple[np.ndarray, int]:
+    if method not in TRANSITION_METHODS:
+        raise ValueError(f"Unsupported transition method: {method}")
+
+    prev_frame = prev_array[-1]
+    next_frame = next_array[0]
+    prev_prev_frame = prev_array[-2] if prev_array.shape[0] > 1 else prev_frame
+    next_next_frame = next_array[1] if next_array.shape[0] > 1 else next_frame
     spatial_dims = 3 if prev_frame.shape[-1] >= 4 else 2
     ts = np.linspace(
         1.0 / (transition_frames + 1),
@@ -91,10 +169,16 @@ def _interpolate_frames(prev_frame: np.ndarray, next_frame: np.ndarray, transiti
         transition_frames,
         dtype=np.float32,
     )
-    eased = _smoothstep(ts)
-    output = np.empty((transition_frames, *prev_frame.shape), dtype=np.float32)
-    for index, weight in enumerate(eased):
-        output[index] = ((1.0 - weight) * prev_frame) + (weight * next_frame)
+    output = _linear_values(prev_frame, next_frame, ts).astype(np.float32)
+    output[:, :, :spatial_dims] = _interpolate_spatial(
+        prev_prev_frame,
+        prev_frame,
+        next_frame,
+        next_next_frame,
+        ts,
+        method,
+        spatial_dims,
+    ).astype(np.float32)
     return output, spatial_dims
 
 
@@ -328,11 +412,12 @@ def _build_transition_clip(
     next_clip: ClipAsset,
     transition_frames: int,
     clamp_scale: float,
+    method: str,
 ) -> ClipAsset:
     arrays: dict[str, np.ndarray] = {}
     for key, prev_array in prev_clip.arrays.items():
         next_array = next_clip.arrays[key]
-        interpolated, spatial_dims = _interpolate_frames(prev_array[-1], next_array[0], transition_frames)
+        interpolated, spatial_dims = _interpolate_frames(prev_array, next_array, transition_frames, method)
 
         if spatial_dims == 3:
             prev_prev = prev_array[-2] if prev_array.shape[0] > 1 else prev_array[-1]
@@ -380,6 +465,7 @@ def _build_transition_clip(
             "transition_clamp_info": clamp_info,
             "transition_frame_count": transition_frames,
             "transition_clamp_scale": clamp_scale,
+            "transition_method": method,
         },
     )
 
@@ -399,40 +485,54 @@ def _with_transition_diagnostics(clip: ClipAsset, attempts: list[dict[str, Any]]
     return replace(clip, meta=meta)
 
 
-def generate_transition(prev_clip: ClipAsset, next_clip: ClipAsset) -> ClipAsset:
+def generate_transition(
+    prev_clip: ClipAsset,
+    next_clip: ClipAsset,
+    method: TransitionMethod = "smoothstep",
+    transition_frames: int | None = None,
+    allow_fallback: bool = True,
+) -> ClipAsset:
     attempts: list[dict[str, Any]] = []
+    if method not in TRANSITION_METHODS:
+        raise ValueError(f"Unsupported transition method: {method}")
 
-    base_frames = _resolve_transition_frames(prev_clip, next_clip)
-    base_clip = _build_transition_clip(prev_clip, next_clip, base_frames, clamp_scale=1.0)
+    base_frames = int(transition_frames) if transition_frames is not None else _resolve_transition_frames(prev_clip, next_clip)
+    if base_frames <= 0:
+        raise ValueError("transition_frames must be positive")
+
+    base_clip = _build_transition_clip(prev_clip, next_clip, base_frames, clamp_scale=1.0, method=method)
     base_quality = evaluate_transition_quality(prev_clip, next_clip, base_clip)
     attempts.append(
         {
             "strategy": "base",
+            "method": method,
             "frame_count": base_frames,
             "quality": base_quality,
         }
     )
-    if base_quality["passed"]:
+    if base_quality["passed"] or not allow_fallback:
         return _with_transition_diagnostics(base_clip, attempts)
 
-    strong_clip = _build_transition_clip(prev_clip, next_clip, base_frames, clamp_scale=STRONG_CLAMP_SCALE)
+    strong_clip = _build_transition_clip(prev_clip, next_clip, base_frames, clamp_scale=STRONG_CLAMP_SCALE, method=method)
     strong_quality = evaluate_transition_quality(prev_clip, next_clip, strong_clip)
     attempts.append(
         {
             "strategy": "strong-clamp",
+            "method": method,
             "frame_count": base_frames,
             "quality": strong_quality,
         }
     )
-    if strong_quality["passed"]:
+    if strong_quality["passed"] or transition_frames is not None:
         return _with_transition_diagnostics(strong_clip, attempts)
 
     short_frames = _resolve_short_transition_frames(prev_clip, next_clip)
-    short_clip = _build_transition_clip(prev_clip, next_clip, short_frames, clamp_scale=STRONG_CLAMP_SCALE)
+    short_clip = _build_transition_clip(prev_clip, next_clip, short_frames, clamp_scale=STRONG_CLAMP_SCALE, method=method)
     short_quality = evaluate_transition_quality(prev_clip, next_clip, short_clip)
     attempts.append(
         {
             "strategy": "short-transition",
+            "method": method,
             "frame_count": short_frames,
             "quality": short_quality,
         }
