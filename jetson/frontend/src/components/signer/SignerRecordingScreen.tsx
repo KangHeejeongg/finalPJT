@@ -82,7 +82,7 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
           autoPlay
           playsInline
           muted
-          className="absolute inset-0 h-full w-full object-cover"
+          className="absolute inset-0 h-full w-full object-cover [transform:scaleX(-1)]"
         />
 
         <SignerGuideFrame />
