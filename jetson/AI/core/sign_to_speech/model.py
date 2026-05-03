@@ -169,7 +169,7 @@ class ConvModule(nn.Module):
             padding=padding,
             groups=dim,
         )
-        self.batch_norm = nn.BatchNorm1d(dim)
+        self.norm = nn.LayerNorm(dim)
         self.pointwise_out = nn.Conv1d(dim, dim, kernel_size=1)
         self.dropout = nn.Dropout(dropout)
 
@@ -179,8 +179,10 @@ class ConvModule(nn.Module):
         x = x.transpose(1, 2)
         x = F.glu(self.pointwise_in(x), dim=1)
         x = self.depthwise(x)
-        x = self.batch_norm(x)
+        x = x.transpose(1, 2)  # (B, T, C) for LayerNorm
+        x = self.norm(x)
         x = F.silu(x)
+        x = x.transpose(1, 2)  # (B, C, T) for pointwise_out
         x = self.pointwise_out(x)
         x = self.dropout(x)
         return x.transpose(1, 2)
