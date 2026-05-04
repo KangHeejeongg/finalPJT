@@ -48,6 +48,19 @@ WORD_VIDEO_ZIP   = VAL   / "[원천]01_real_word_video.zip"
 SEN_01_VIDEO_ZIP = TRAIN / "[원천]01_real_sen_video.zip"
 SEN_09_VIDEO_ZIP = VAL   / "[원천]09_real_sen_video.zip"
 
+
+def get_sentence_video_zips() -> list[Path]:
+    """
+    Return every existing AIHub real sentence raw-video zip on disk.
+
+    Examples currently found in this workspace include:
+      - 1.Training/[원천]01_real_sen_video.zip
+      - 1.Training/[원천]02_real_sen_video.zip
+      - 2.Validation/[원천]09_real_sen_video.zip
+    """
+    paths = sorted(TRAIN.glob("[[]원천[]]*real_sen_video.zip")) + sorted(VAL.glob("[[]원천[]]*real_sen_video.zip"))
+    return [p for p in paths if p.exists()]
+
 # ── CSV (NIA_CSLR 베이스라인 호환, 문장 split 기준) ───────────────────────
 OFFICIAL_TRAIN_CSV = AI / "NIA_SEN_train.csv"
 OFFICIAL_VAL_CSV   = AI / "NIA_SEN_val.csv"
@@ -75,6 +88,7 @@ GENERATED_WORD_KEYPOINT_CLIPS_DIR = DERIVED_DATA_DIR / "word_keypoint_clips_gene
 GENERATED_WORD_KEYPOINT_DB_PATH = DERIVED_DATA_DIR / "word_keypoint_db_generated.json"
 GLOSS_CANDIDATE_MANIFEST_PATH = DERIVED_DATA_DIR / "gloss_candidate_manifest.json"
 GLOSS_SELECTION_REPORT_PATH = DERIVED_DATA_DIR / "gloss_selection_report.json"
+GLOSS_PROJECTION_MAP_PATH = DERIVED_DATA_DIR / "gloss_projection_map.json"
 SEQ2SEQ_DATA_DIR    = DERIVED_DATA_DIR / "seq2seq"
 SEQ2SEQ_DATA_PATH   = SEQ2SEQ_DATA_DIR / "dataset.json"
 SEQ2SEQ_REPORT_PATH = SEQ2SEQ_DATA_DIR / "dataset_report.json"
@@ -85,7 +99,35 @@ SEGMENT_MANIFEST_DIR = DERIVED_DATA_DIR / "segment_manifests"
 # ── 특징 차원 ─────────────────────────────────────────────────────────────
 IMG_W        = 1920
 IMG_H        = 1080
-KEYPOINT_DIM = 134  # pose 25pt×2 + hand_L 21pt×2 + hand_R 21pt×2
+POSE_POINTS  = 33
+FACE_SELECTED_MP_IDX = [
+    46, 52, 55,      # right eyebrow: outer, mid, inner
+    285, 282, 276,   # left eyebrow: inner, mid, outer
+    33, 159, 133, 145,   # right eye: outer, upper, inner, lower
+    362, 386, 263, 374,  # left eye: inner, upper, outer, lower
+    4,               # nose tip
+    61, 0, 13, 14, 17, 291,  # mouth: left, upper outer, upper inner, lower inner, lower outer, right
+]
+FACE_SELECTED_OP_IDX = [
+    17, 19, 21,
+    22, 24, 26,
+    36, 37, 39, 41,
+    42, 43, 45, 47,
+    33,
+    48, 51, 62, 66, 57, 54,
+]
+FACE_POINTS  = len(FACE_SELECTED_MP_IDX)
+HAND_POINTS  = 21
+TOTAL_POINTS = POSE_POINTS + FACE_POINTS + HAND_POINTS + HAND_POINTS
+POSE_DIM = POSE_POINTS * 2
+FACE_DIM = FACE_POINTS * 2
+HAND_DIM = HAND_POINTS * 2
+FACE_START = POSE_DIM
+LHAND_START = FACE_START + FACE_DIM
+RHAND_START = LHAND_START + HAND_DIM
+KEYPOINT_DIM = TOTAL_POINTS * 2  # pose 33pt×2 + face 21pt×2 + hand_L 21pt×2 + hand_R 21pt×2
+MP_LSHOULDER_IDX = 11  # MediaPipe pose landmark index for left shoulder
+MP_RSHOULDER_IDX = 12  # MediaPipe pose landmark index for right shoulder
 FPS          = 30
 
 # ── 모델 ──────────────────────────────────────────────────────────────────
@@ -130,10 +172,10 @@ def get_active_word_db_path() -> Path:
     if override:
         return Path(override)
 
-    mode = os.getenv("LKS_WORD_DB_MODE", "legacy").strip().lower()
-    if mode == "generated":
-        return GENERATED_WORD_DB_PATH
-    return WORD_DB_PATH
+    mode = os.getenv("LKS_WORD_DB_MODE", "generated").strip().lower()
+    if mode == "legacy":
+        return WORD_DB_PATH
+    return GENERATED_WORD_DB_PATH
 
 
 def get_active_word_keypoint_db_path() -> Path:

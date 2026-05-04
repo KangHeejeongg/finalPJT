@@ -12,10 +12,12 @@ KSL 문법 변환은 현재 미지원 (few-shot 패턴 수준).
 
 LLM 우선순위: ollama(gemma4) -> OpenAI -> fallback
 """
+import json
 import os
 from typing import List, Optional, Tuple
 
 from core.config import (
+    GLOSS_PROJECTION_MAP_PATH,
     OPENAI_MODEL,
     OLLAMA_BASE_URL,
     OLLAMA_MODEL,
@@ -23,6 +25,8 @@ from core.config import (
     VOCAB_PATH,
     get_active_word_db_path,
 )
+
+_projection_map_cache: Optional[dict[str, list[str]]] = None
 
 _FEW_SHOT_EXAMPLES = [
     ("여기서 버스 내리는 게 맞나요?",              "버스 곳 내리다 맞다"),
@@ -106,6 +110,53 @@ def _filter_to_vocab(raw: str) -> List[str]:
     return [g for g in raw.split() if g in vocab]
 
 
+def _load_projection_map() -> dict[str, list[str]]:
+    global _projection_map_cache
+    if _projection_map_cache is not None:
+        return _projection_map_cache
+
+    if not GLOSS_PROJECTION_MAP_PATH.exists():
+        _projection_map_cache = {}
+        return _projection_map_cache
+
+    with open(GLOSS_PROJECTION_MAP_PATH, encoding="utf-8") as handle:
+        raw_map = json.load(handle)
+
+    normalized: dict[str, list[str]] = {}
+    for key, value in raw_map.items():
+        if isinstance(value, str):
+            tokens = value.split()
+        elif isinstance(value, list):
+            tokens = [str(token).strip() for token in value if str(token).strip()]
+        else:
+            continue
+        if tokens:
+            normalized[str(key).strip()] = tokens
+
+    _projection_map_cache = normalized
+    return _projection_map_cache
+
+
+def project_gloss_tokens_to_runtime(
+    tokens: List[str],
+    db_glosses: set[str],
+    projection_map: Optional[dict[str, list[str]]] = None,
+) -> List[str]:
+    projection_map = projection_map or {}
+    projected: list[str] = []
+
+    for token in tokens:
+        if token in db_glosses:
+            projected.append(token)
+            continue
+
+        mapped_tokens = projection_map.get(token, [])
+        if mapped_tokens and all(mapped in db_glosses for mapped in mapped_tokens):
+            projected.extend(mapped_tokens)
+
+    return projected
+
+
 def korean_to_gloss(
     korean: str,
     retriever=None,
@@ -133,15 +184,19 @@ def korean_to_gloss(
     if TRANSLATION_BACKEND == "t5":
         try:
             from core.seq2seq.infer import _get_translator
-            import json
             with open(get_active_word_db_path(), encoding='utf-8') as f:
                 db_glosses = set(json.load(f).keys())
+            projection_map = _load_projection_map()
 
             raw = _get_translator().korean_to_gloss_str(korean)
             print(f"[korean_to_gloss] T5 raw: {raw!r}")
 
-            filtered = [t for t in raw.strip().split() if t in db_glosses]
-            print(f"[korean_to_gloss] T5 filtered: {filtered}")
+            filtered = project_gloss_tokens_to_runtime(
+                raw.strip().split(),
+                db_glosses=db_glosses,
+                projection_map=projection_map,
+            )
+            print(f"[korean_to_gloss] T5 projected: {filtered}")
 
             if filtered:
                 return filtered

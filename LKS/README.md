@@ -163,6 +163,15 @@ python -m poc.seq2seq.data_builder --stats
 기본값은 `full gloss` 학습 데이터입니다.
 즉 학습용 target은 말뭉치 원래 gloss를 유지하고, runtime 사전 투영은 별도 필드로 같이 저장합니다.
 
+runtime 후처리용 projection map 생성:
+
+```powershell
+python scripts/build_gloss_projection_map.py
+```
+
+이 파일은 `data/derived/gloss_projection_map.json`에 저장되며, `speech-to-sign` 실행 시
+`full gloss -> runtime gloss` 투영에 자동으로 사용됩니다.
+
 옵션 예시:
 
 ```powershell

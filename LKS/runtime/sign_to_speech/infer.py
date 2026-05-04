@@ -28,6 +28,7 @@ from core.sign_to_speech.model import build_sign_model, ctc_greedy_decode
 from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
 from runtime.sign_to_speech.tts import speak
 from core.data_utils.keypoint_loader import parse_frame, normalize_sequence
+from core.data_utils.signer_keypoints_loader import load_signer_keypoints_payload
 
 
 def get_runtime_device() -> torch.device:
@@ -128,6 +129,19 @@ def keypoints_from_json_file(json_path: Path) -> np.ndarray:
     """
     import json
     data = json.loads(json_path.read_text(encoding="utf-8"))
+    if isinstance(data, dict) and data.get("type") == "signer_keypoints":
+        seq, stats = load_signer_keypoints_payload(data)
+        if seq is None:
+            raise ValueError(f"No usable signer_keypoints frames: {stats}")
+        print(
+            "[signer_keypoints] "
+            f"input={stats['input_frames']} used={stats['used_frames']} "
+            f"empty_pose={stats['empty_pose_frames']} "
+            f"left_missing={stats['left_hand_missing_ratio']:.2%} "
+            f"right_missing={stats['right_hand_missing_ratio']:.2%} "
+            f"shape={stats['shape']}"
+        )
+        return seq
     if isinstance(data, list):
         frames = [parse_frame(d) for d in data]
     else:

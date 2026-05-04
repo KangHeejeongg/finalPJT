@@ -1,45 +1,66 @@
 """
-keypoint zip → cache/*.npy 일회성 추출 스크립트
+원천 영상 ZIP -> cache/*.npy (T, 150) native MediaPipe 추출 스크립트.
 
-zip을 한 번만 열고 전체를 순차적으로 훑어서 추출 → 빠름.
+구버전 keypoint ZIP 방식 대신 원천 영상(.mp4)에서 MediaPipe를 직접 실행.
+이 방식으로 학습/추론 파이프라인이 완전히 동일해짐 (변환 오차 없음).
 
 실행:
-    python -m sign_to_speech.precache
+    python -m sign_to_speech.precache                    # train+val+malmoongchi 전체
     python -m sign_to_speech.precache --split train
     python -m sign_to_speech.precache --split val
+    python -m sign_to_speech.precache --split malmoongchi
+    python -m sign_to_speech.precache --limit 20         # 테스트: 20개만 추출
+    python -m sign_to_speech.precache --force            # 기존 캐시 덮어쓰기
 """
+import argparse
 import csv
-import json
 import sys
+import tempfile
 import time
 import zipfile
-from collections import defaultdict
 from pathlib import Path
+from typing import Optional
 
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 from config import (
     TRAIN_CSV, VAL_CSV,
-    TRAIN_KEYPOINT_ZIP, VAL_KEYPOINT_ZIP,
-    CACHE_DIR, KEYPOINT_ZIP_PREFIX,
-    IMG_W, IMG_H, KEYPOINT_DIM,
+    get_sentence_video_zips,
+    CACHE_DIR, KEYPOINT_DIM,
+    MALMOONGCHI_DIR,
 )
-from data_utils.keypoint_loader import parse_frame, normalize_sequence
+from core.data_utils.video_to_keypoints import video_to_keypoints
 
 
-def _read_video_names(csv_path: Path) -> list[str]:
+# ── 헬퍼 ─────────────────────────────────────────────────────────────────────
+
+def _read_names(csv_path: Path) -> list[str]:
     names = []
     with open(csv_path, encoding="euc-kr") as f:
         reader = csv.reader(f)
-        next(reader)
+        next(reader, None)
         for row in reader:
             if len(row) >= 3 and row[2].strip():
                 names.append(row[1].replace(".mp4", ""))
     return names
 
 
-def _progress(done, total, t0, ok, skip, err):
+def _needs_extract(name: str, force: bool) -> bool:
+    """캐시 파일이 없거나 구버전(134-dim)이면 True."""
+    p = CACHE_DIR / f"{name}.npy"
+    if not p.exists():
+        return True
+    if force:
+        return True
+    try:
+        arr = np.load(p, mmap_mode="r")
+        return arr.shape[-1] != KEYPOINT_DIM   # 구버전(134) → 재추출
+    except Exception:
+        return True
+
+
+def _progress(done: int, total: int, t0: float, ok: int, already_cached: int, err: int):
     elapsed = time.time() - t0
     speed   = done / elapsed if elapsed > 0 else 0
     eta     = (total - done) / speed if speed > 0 else 0
@@ -47,106 +68,237 @@ def _progress(done, total, t0, ok, skip, err):
     bar     = "█" * filled + "░" * (30 - filled)
     print(
         f"  [{bar}] {done/total*100:5.1f}%  {done}/{total}"
-        f"  ok={ok} skip={skip} err={err}"
+        f"  new_ok={ok} cached={already_cached} err={err}"
         f"  {speed:.1f}it/s  ETA {eta/60:.1f}m",
         end="\r", flush=True,
     )
 
 
-def _find_zips(split: str) -> list[Path]:
-    """Use every available real_sen keypoint zip for the current split CSV."""
-    from config import TRAIN, VAL
-    zips = sorted(TRAIN.glob("*real_sen_keypoint*.zip")) + sorted(VAL.glob("*real_sen_keypoint*.zip"))
-    if not zips:
-        zips = [TRAIN_KEYPOINT_ZIP if split == "train" else VAL_KEYPOINT_ZIP]
-    return zips
+def _build_name_map(zip_paths: list[Path]) -> dict[str, tuple[Path, str]]:
+    """
+    video ZIP들을 스캔해 {video_stem: (zip_path, zip_entry)} 맵 반환.
+    대규모 ZIP이므로 namelist()만 사용 (파일 데이터는 미리 읽지 않음).
+    """
+    name_map: dict[str, tuple[Path, str]] = {}
+    for zip_path in zip_paths:
+        if not zip_path.exists():
+            print(f"  [WARN] ZIP 없음: {zip_path.name}")
+            continue
+        print(f"  [{zip_path.name}] 인덱스 스캔 중...", flush=True)
+        try:
+            with zipfile.ZipFile(zip_path) as zf:
+                for entry in zf.namelist():
+                    if entry.lower().endswith(".mp4"):
+                        stem = Path(entry).stem
+                        if stem not in name_map:
+                            name_map[stem] = (zip_path, entry)
+        except Exception as e:
+            print(f"  [WARN] {zip_path.name} 스캔 실패: {e}")
+    print(f"  총 {len(name_map)}개 영상 인덱스 완료", flush=True)
+    return name_map
 
 
-def _extract_from_zip(zip_path: Path, target: set, prefix: str) -> dict:
-    """zip 하나를 열어 target 영상 keypoint 추출. {video_name: ndarray} 반환"""
-    result = {}
-    frame_map = defaultdict(list)
-
-    print(f"  └ {zip_path.name} 인덱스 로드 중...", flush=True)
+def _extract_one(
+    zip_path: Path,
+    entry: str,
+    *,
+    model_complexity: int = 1,
+    smooth_sigma: float = 1.0,
+    interpolate_hands: bool = True,
+    frame_stride: int = 1,
+) -> Optional[np.ndarray]:
+    """
+    ZIP에서 mp4 한 개를 임시 파일로 추출 → MediaPipe 실행 → (T, 150) 반환.
+    """
     with zipfile.ZipFile(zip_path) as zf:
-        for entry in zf.namelist():
-            if not entry.endswith("_keypoints.json"):
-                continue
-            parts = entry.split("/")
-            video_name = parts[-2] if len(parts) >= 2 else None
-            if video_name and video_name in target:
-                frame_map[video_name].append(entry)
+        data = zf.read(entry)
 
-        matched = list(frame_map.keys())
-        print(f"  └ 매칭: {len(matched)}개", flush=True)
+    with tempfile.NamedTemporaryFile(suffix=".mp4", delete=False) as tmp:
+        tmp.write(data)
+        tmp_path = Path(tmp.name)
 
-        for video_name in matched:
-            entries = sorted(frame_map[video_name])
-            try:
-                frames = [parse_frame(json.loads(zf.read(e))) for e in entries]
-                seq = normalize_sequence(np.stack(frames, axis=0))
-                result[video_name] = seq
-            except Exception:
-                pass
+    try:
+        seq = video_to_keypoints(
+            tmp_path,
+            model_complexity=model_complexity,
+            smooth_sigma=smooth_sigma,
+            interpolate_hands=interpolate_hands,
+            frame_stride=frame_stride,
+        )   # (T, 150) or None
+    finally:
+        tmp_path.unlink(missing_ok=True)
 
-    return result
+    return seq
 
 
-def precache(split: str):
+# ── 메인 추출 루틴 ────────────────────────────────────────────────────────────
+
+def precache(
+    split: str,
+    limit: Optional[int] = None,
+    force: bool = False,
+    *,
+    model_complexity: int = 1,
+    smooth_sigma: float = 1.0,
+    interpolate_hands: bool = True,
+    frame_stride: int = 1,
+):
+    """원천 영상 ZIP에서 MediaPipe 추출 → cache/*.npy (T, 150)"""
     assert split in ("train", "val")
-    csv_path = TRAIN_CSV if split == "train" else VAL_CSV
+    csv_path   = TRAIN_CSV if split == "train" else VAL_CSV
+    video_zips = get_sentence_video_zips()
+
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    all_names = _read_names(csv_path)
+    if limit:
+        all_names = all_names[:limit]
+
+    need = [n for n in all_names if _needs_extract(n, force)]
+    # 비디오 ZIP 인덱스 구축
+    name_map = _build_name_map(video_zips)
+    missing_from_raw = [n for n in all_names if n not in name_map]
+    if missing_from_raw:
+        print(f"  [INFO] raw video missing for {len(missing_from_raw)} csv samples -> excluded")
+    need = [n for n in need if n in name_map]
+    skip_count = len(all_names) - len(need) - len(missing_from_raw)
+
+    print(f"\n[precache/{split}] {len(need)} 추출 필요 / {len(all_names)} 전체  "
+          f"(이미 완료 {skip_count}개, raw 없음 {len(missing_from_raw)}개)")
+
+    if not need:
+        return
+    ok = err = 0
+    t0 = time.time()
+
+    for i, name in enumerate(need, 1):
+        zip_path, entry = name_map[name]
+        try:
+            seq = _extract_one(
+                zip_path,
+                entry,
+                model_complexity=model_complexity,
+                smooth_sigma=smooth_sigma,
+                interpolate_hands=interpolate_hands,
+                frame_stride=frame_stride,
+            )
+            if seq is not None and len(seq) >= 4:
+                np.save(CACHE_DIR / f"{name}.npy", seq)
+                ok += 1
+            else:
+                err += 1
+                if i <= 5:
+                    print(f"  [WARN] keypoints too short/empty: {name}")
+        except Exception as e:
+            err += 1
+            if i <= 5:
+                print(f"  [ERR] {name}: {e}")
+
+        _progress(i, len(need), t0, ok, skip_count, err)
+
+    elapsed = time.time() - t0
+    print(f"\n[precache/{split}] 완료: ok={ok}  err={err}  {elapsed/60:.1f}m")
+
+
+def precache_malmoongchi(limit: Optional[int] = None, force: bool = False):
+    """
+    말뭉치 zip → OpenPose→MediaPipe 역매핑 → cache/mal_*.npy (T, 150).
+    raw 영상 없이 JSON 랜드마크만 사용 (역매핑 방식).
+    """
+    from core.data_utils.keypoint_loader import load_malmoongchi_sentence_keypoints
+
+    if not MALMOONGCHI_DIR.exists():
+        print(f"[precache/malmoongchi] 디렉토리 없음: {MALMOONGCHI_DIR}")
+        return
+
+    zip_paths = sorted(MALMOONGCHI_DIR.glob("*.zip"))
+    if not zip_paths:
+        print("[precache/malmoongchi] zip 없음")
+        return
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-    all_names = _read_video_names(csv_path)
-    target    = {n for n in all_names if not (CACHE_DIR / f"{n}.npy").exists()}
+    all_members: list[tuple[Path, str]] = []
+    for zip_path in zip_paths:
+        try:
+            with zipfile.ZipFile(zip_path) as zf:
+                for m in zf.namelist():
+                    if m.endswith(".json"):
+                        all_members.append((zip_path, m))
+        except Exception as e:
+            print(f"  [WARN] {zip_path.name}: {e}")
 
-    if not target:
-        print(f"[precache/{split}] 이미 완료 ({len(all_names)}개)")
-        return
+    if limit:
+        all_members = all_members[:limit]
 
-    zips = _find_zips(split)
-    print(f"[precache/{split}] {len(target)}/{len(all_names)}개 추출")
-    print(f"  사용할 zip {len(zips)}개:")
-    for z in zips:
-        print(f"  └ {z.name}  ({z.stat().st_size/1024/1024:.0f}MB)")
+    total = len(all_members)
+    print(f"[precache/malmoongchi] {total}개 샘플 ({len(zip_paths)}개 zip)")
 
     ok = skip = err = 0
     t0 = time.time()
-    remaining = set(target)
 
-    # ── zip 순서대로 열어 매칭되는 영상 추출 ──────────────────────────────
-    for zip_path in zips:
-        if not remaining:
-            break
-        prefix = KEYPOINT_ZIP_PREFIX.get(str(zip_path), "")
-        extracted = _extract_from_zip(zip_path, remaining, prefix)
+    for i, (zip_path, member) in enumerate(all_members, 1):
+        stem = Path(member).stem
+        cache_npy   = CACHE_DIR / f"mal_{stem}.npy"
+        cache_gloss = CACHE_DIR / f"mal_{stem}.json"
 
-        for video_name, seq in extracted.items():
-            try:
-                np.save(CACHE_DIR / f"{video_name}.npy", seq)
+        already_ok = (cache_npy.exists() and cache_gloss.exists()
+                      and not force
+                      and np.load(cache_npy, mmap_mode="r").shape[-1] == KEYPOINT_DIM)
+        if already_ok:
+            skip += 1
+        else:
+            seq, glosses = load_malmoongchi_sentence_keypoints(zip_path, member)
+            if seq is not None and glosses:
                 ok += 1
-                remaining.discard(video_name)
-            except Exception:
+            else:
                 err += 1
 
-        _progress(len(all_names) - len(remaining), len(all_names), t0, ok, skip, err)
+        if i % 100 == 0 or i == total:
+            _progress(i, total, t0, ok, skip, err)
 
-    # 남은 건 keypoint 없는 샘플 → skip
-    skip = len(remaining)
     elapsed = time.time() - t0
-    print(f"\n[precache/{split}] 완료: ok={ok}  skip={skip}  err={err}  {elapsed/60:.1f}m")
-    if skip > 0:
-        print(f"  ⚠ keypoint 없는 샘플 {skip}개 → 학습에서 제외됨")
+    print(f"\n[precache/malmoongchi] 완료: ok={ok}  skip={skip}  err={err}  {elapsed/60:.1f}m")
 
 
 if __name__ == "__main__":
-    import argparse
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--split", choices=["train", "val", "all"], default="all")
+    parser = argparse.ArgumentParser(description="원천 영상 -> MediaPipe keypoint 캐시 생성")
+    parser.add_argument("--split", choices=["train", "val", "all", "malmoongchi"], default="all")
+    parser.add_argument("--limit", type=int, default=None,
+                        help="테스트용: 처음 N개만 추출")
+    parser.add_argument("--force", action="store_true",
+                        help="기존 캐시 무시하고 재추출")
+    parser.add_argument("--model_complexity", type=int, choices=[0, 1, 2], default=1,
+                        help="MediaPipe Holistic model complexity (default: 1)")
+    parser.add_argument("--smooth_sigma", type=float, default=1.0,
+                        help="Temporal smoothing sigma (default: 1.0, 0=off)")
+    parser.add_argument("--frame_stride", type=int, default=1,
+                        help="Process every Nth frame for faster extraction (default: 1)")
+    parser.add_argument("--no_interpolate_hands", action="store_false", dest="interpolate_hands",
+                        help="Disable missing-hand interpolation")
+    parser.add_argument("--fast", action="store_true",
+                        help="Faster preset: model_complexity=0, frame_stride=2, smooth_sigma=0")
     args = parser.parse_args()
 
-    if args.split in ("train", "all"):
-        precache("train")
-    if args.split in ("val", "all"):
-        precache("val")
+    model_complexity = args.model_complexity
+    smooth_sigma = args.smooth_sigma
+    frame_stride = max(1, args.frame_stride)
+    interpolate_hands = args.interpolate_hands
+    if args.fast:
+        model_complexity = 0
+        frame_stride = max(frame_stride, 2)
+        smooth_sigma = 0.0
+
+    if args.split == "malmoongchi":
+        precache_malmoongchi(limit=args.limit, force=args.force)
+    elif args.split == "all":
+        precache("train", limit=args.limit, force=args.force,
+                 model_complexity=model_complexity, smooth_sigma=smooth_sigma,
+                 interpolate_hands=interpolate_hands, frame_stride=frame_stride)
+        precache("val",   limit=args.limit, force=args.force,
+                 model_complexity=model_complexity, smooth_sigma=smooth_sigma,
+                 interpolate_hands=interpolate_hands, frame_stride=frame_stride)
+        precache_malmoongchi(limit=args.limit, force=args.force)
+    else:
+        precache(args.split, limit=args.limit, force=args.force,
+                 model_complexity=model_complexity, smooth_sigma=smooth_sigma,
+                 interpolate_hands=interpolate_hands, frame_stride=frame_stride)

@@ -20,7 +20,7 @@ import torch
 from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
-from core.config import CACHE_DIR
+from core.config import CACHE_DIR, KEYPOINT_DIM
 from runtime.api.app.schemas import GlossRequest, SignToSpeechResponse
 from runtime.api.app.state  import state
 from runtime.api.app.timer  import PipelineTimer
@@ -35,7 +35,7 @@ AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 # ── 공통 헬퍼 ─────────────────────────────────────────────────────────────────
 
 def _ctc_infer(keypoints: np.ndarray) -> str:
-    """(T, 134) → 글로스 문자열. state.ctc_model 사용."""
+    """(T, KEYPOINT_DIM) → 글로스 문자열. state.ctc_model 사용."""
     from runtime.sign_to_speech.infer import ctc_decode
 
     model = state.ctc_model
@@ -44,7 +44,7 @@ def _ctc_infer(keypoints: np.ndarray) -> str:
         raise HTTPException(status_code=503, detail="CTC 모델 미로드 (checkpoints/best.pt 필요)")
 
     device = next(model.parameters()).device
-    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)   # (1, T, 134)
+    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)
     with torch.no_grad():
         log_probs, _ = model(x)
     return ctc_decode(log_probs, vocab)
@@ -93,7 +93,7 @@ def video_to_speech(file: UploadFile = File(..., description="수어 영상 파�
         # 1. MediaPipe keypoint 추출
         with timer.step("keypoint 추출 (MediaPipe)"):
             from core.data_utils.video_to_keypoints import video_to_keypoints
-            keypoints = video_to_keypoints(tmp_path)  # (T, 134) 정규화 완료
+            keypoints = video_to_keypoints(tmp_path)
 
         if keypoints is None or len(keypoints) == 0:
             raise HTTPException(
@@ -130,7 +130,7 @@ def video_to_speech(file: UploadFile = File(..., description="수어 영상 파�
 
 @router.post("/npy", response_model=SignToSpeechResponse,
              summary="npy 파일 업로드 → CTC부터 실행 (Swagger 테스트용)")
-def npy_to_speech(file: UploadFile = File(..., description="cache/*.npy (T, 134)")):
+def npy_to_speech(file: UploadFile = File(..., description="cache/*.npy (T, KEYPOINT_DIM)")):
     """
     .npy 파일 업로드 → CTC 추론 → 한국어 → TTS.
     MediaPipe 없이 캐시된 keypoint로 CTC 이후 파이프라인만 빠르게 테스트.
@@ -143,10 +143,10 @@ def npy_to_speech(file: UploadFile = File(..., description="cache/*.npy (T, 134)
     except Exception as e:
         raise HTTPException(status_code=422, detail=f"npy 파싱 실패: {e}")
 
-    if kp.ndim != 2 or kp.shape[1] != 134:
+    if kp.ndim != 2 or kp.shape[1] != KEYPOINT_DIM:
         raise HTTPException(
             status_code=422,
-            detail=f"shape 오류: {kp.shape} — (T, 134) 이어야 합니다",
+            detail=f"shape 오류: {kp.shape} — (T, {KEYPOINT_DIM}) 이어야 합니다",
         )
     print(f"    → {kp.shape[0]} frames")
 
