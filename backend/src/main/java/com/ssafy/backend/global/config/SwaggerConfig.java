@@ -49,7 +49,9 @@ public class SwaggerConfig {
                         .addSchemas("ApiErrorResponse", createApiErrorResponseSchema())
                         .addSchemas("Sign2SpeechApiResponse", createSign2SpeechApiResponseSchema())
                         .addSchemas("Speech2SignApiResponse", createSpeech2SignApiResponseSchema())
-                        .addSchemas("Speech2SignAudioRequest", createSpeech2SignAudioRequestSchema()));
+                        .addSchemas("Speech2SignAudioRequest", createSpeech2SignAudioRequestSchema())
+                        .addResponses("ValidationErrorResponse", createValidationErrorApiResponse())
+                        .addResponses("FastApiBadGatewayResponse", createFastApiBadGatewayApiResponse()));
     }
 
     @Bean
@@ -125,6 +127,14 @@ public class SwaggerConfig {
         schemas.putIfAbsent("Sign2SpeechApiResponse", createSign2SpeechApiResponseSchema());
         schemas.putIfAbsent("Speech2SignApiResponse", createSpeech2SignApiResponseSchema());
         schemas.putIfAbsent("Speech2SignAudioRequest", createSpeech2SignAudioRequestSchema());
+
+        if (openApi.getComponents().getResponses() == null) {
+            openApi.getComponents().setResponses(new LinkedHashMap<>());
+        }
+        openApi.getComponents().getResponses()
+                .putIfAbsent("ValidationErrorResponse", createValidationErrorApiResponse());
+        openApi.getComponents().getResponses()
+                .putIfAbsent("FastApiBadGatewayResponse", createFastApiBadGatewayApiResponse());
     }
 
     private RequestBody createSign2SpeechRequestBody() {
@@ -173,22 +183,8 @@ public class SwaggerConfig {
                                         .schema(new Schema<>().$ref("#/components/schemas/Sign2SpeechApiResponse"))
                                         .addExamples("success", new Example().value(createSign2SpeechSuccessExample()))
                         )))
-                .addApiResponse("400", new ApiResponse()
-                        .description("Invalid request payload")
-                        .content(new Content().addMediaType(
-                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
-                                new MediaType()
-                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
-                                        .addExamples("validation", new Example().value(createValidationErrorExample("frames must not be empty.")))
-                        )))
-                .addApiResponse("502", new ApiResponse()
-                        .description("FastAPI translation server error")
-                        .content(new Content().addMediaType(
-                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
-                                new MediaType()
-                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
-                                        .addExamples("fastapi", new Example().value(createFastApiErrorExample()))
-                        )));
+                .addApiResponse("400", new ApiResponse().$ref("#/components/responses/ValidationErrorResponse"))
+                .addApiResponse("502", new ApiResponse().$ref("#/components/responses/FastApiBadGatewayResponse"));
     }
 
     private ApiResponses createSpeech2SignResponses(String successDescription, Map<String, Object> successExample) {
@@ -201,22 +197,8 @@ public class SwaggerConfig {
                                         .schema(new Schema<>().$ref("#/components/schemas/Speech2SignApiResponse"))
                                         .addExamples("success", new Example().value(successExample))
                         )))
-                .addApiResponse("400", new ApiResponse()
-                        .description("Invalid request payload")
-                        .content(new Content().addMediaType(
-                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
-                                new MediaType()
-                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
-                                        .addExamples("validation", new Example().value(createValidationErrorExample("입력값이 올바르지 않습니다.")))
-                        )))
-                .addApiResponse("502", new ApiResponse()
-                        .description("FastAPI translation server error")
-                        .content(new Content().addMediaType(
-                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
-                                new MediaType()
-                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
-                                        .addExamples("fastapi", new Example().value(createFastApiErrorExample()))
-                        )));
+                .addApiResponse("400", new ApiResponse().$ref("#/components/responses/ValidationErrorResponse"))
+                .addApiResponse("502", new ApiResponse().$ref("#/components/responses/FastApiBadGatewayResponse"));
     }
 
     private Schema<?> createApiResponseSchema() {
@@ -278,6 +260,28 @@ public class SwaggerConfig {
                         .type("string")
                         .format("binary")
                         .description("Audio file uploaded as multipart/form-data"));
+    }
+
+    private ApiResponse createValidationErrorApiResponse() {
+        return new ApiResponse()
+                .description("Validation error response")
+                .content(new Content().addMediaType(
+                        org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                        new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
+                                .addExamples("validation", new Example().value(createValidationErrorExample("입력값이 올바르지 않습니다.")))
+                ));
+    }
+
+    private ApiResponse createFastApiBadGatewayApiResponse() {
+        return new ApiResponse()
+                .description("FastAPI translation server error")
+                .content(new Content().addMediaType(
+                        org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                        new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
+                                .addExamples("fastapi", new Example().value(createFastApiErrorExample()))
+                ));
     }
 
     private Map<String, Object> createSign2SpeechRequestExample() {
