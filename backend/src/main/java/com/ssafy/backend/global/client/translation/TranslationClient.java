@@ -39,18 +39,18 @@ public class TranslationClient {
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI sign2speech client error. status={}",
+                        log.error("FastAPI sign2speech 호출 중 클라이언트 오류가 발생했습니다. status={}",
                                 clientResponse.getStatusCode().value());
                         throw toClientException(clientResponse.getStatusCode());
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI sign2speech server error. status={}",
+                        log.error("FastAPI sign2speech 호출 중 서버 오류가 발생했습니다. status={}",
                                 clientResponse.getStatusCode().value());
                         throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
                     })
                     .body(Sign2SpeechResponse.class);
         } catch (ResourceAccessException exception) {
-            log.error("FastAPI sign2speech connection failed. message={}", exception.getMessage(), exception);
+            log.error("FastAPI sign2speech 서버 연결에 실패했습니다. message={}", exception.getMessage(), exception);
             throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
         }
     }
@@ -62,16 +62,9 @@ public class TranslationClient {
     ) {
         RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
 
-        // multipart/form-data 요청의 각 파트를 담는 컨테이너
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
-
-        // file 파트에 붙일 헤더
         HttpHeaders fileHeaders = new HttpHeaders();
-
-        // file 파트의 Content-Type 지정
         fileHeaders.setContentType(MediaType.parseMediaType(contentType));
-
-        // 파일 내용과 파트 헤더를 하나로 묶어 multipart body의 "file" 파트로 추가
         body.add("file", new HttpEntity<>(new NamedByteArrayResource(fileName, audioBytes), fileHeaders));
 
         try {
@@ -81,20 +74,20 @@ public class TranslationClient {
                     .body(body)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI speech2sign client error. status={}, fileName={}",
+                        log.error("FastAPI speech2sign 호출 중 클라이언트 오류가 발생했습니다. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw toClientException(clientResponse.getStatusCode());
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI speech2sign server error. status={}, fileName={}",
+                        log.error("FastAPI speech2sign 호출 중 서버 오류가 발생했습니다. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
                     })
                     .body(Speech2SignResponse.class);
         } catch (ResourceAccessException exception) {
-            log.error("FastAPI speech2sign connection failed. message={}, fileName={}, contentType={}",
+            log.error("FastAPI speech2sign 서버 연결에 실패했습니다. message={}, fileName={}, contentType={}",
                     exception.getMessage(),
                     fileName,
                     contentType,
@@ -111,13 +104,13 @@ public class TranslationClient {
                     .uri(properties.getAudioAssetPath() + "/{fileName}", fileName)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI audio asset client error. status={}, fileName={}",
+                        log.error("FastAPI audio asset 호출 중 클라이언트 오류가 발생했습니다. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw toClientException(clientResponse.getStatusCode());
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI audio asset server error. status={}, fileName={}",
+                        log.error("FastAPI audio asset 호출 중 서버 오류가 발생했습니다. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
@@ -134,7 +127,7 @@ public class TranslationClient {
                             : null)
                     .build();
         } catch (ResourceAccessException exception) {
-            log.error("FastAPI audio asset connection failed. message={}, fileName={}",
+            log.error("FastAPI audio asset 서버 연결에 실패했습니다. message={}, fileName={}",
                     exception.getMessage(),
                     fileName,
                     exception);
