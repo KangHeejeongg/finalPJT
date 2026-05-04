@@ -4,7 +4,7 @@ import {
   HandLandmarker,
   PoseLandmarker,
 } from '@mediapipe/tasks-vision';
-import type { RefObject } from 'react';
+import type { MutableRefObject, RefObject } from 'react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { SignerFrame } from '@/types/ws';
@@ -20,6 +20,9 @@ type UseMediaPipeResult = {
   startExtraction: (maxDurationSec?: number) => void;
   stopExtraction: () => SignerFrame[];
   cancelExtraction: () => void;
+  // 리렌더 없이 최신 프레임/누적 카운트 읽기 — 실시간 검출 상태 UI에서 사용
+  latestFrameRef: MutableRefObject<SignerFrame | null>;
+  framesCountRef: MutableRefObject<number>;
 };
 
 export const useMediaPipeKeypoints = (
@@ -33,6 +36,8 @@ export const useMediaPipeKeypoints = (
   const handRef = useRef<HandLandmarker | null>(null);
   const faceRef = useRef<FaceLandmarker | null>(null);
   const framesRef = useRef<SignerFrame[]>([]);
+  const latestFrameRef = useRef<SignerFrame | null>(null);
+  const framesCountRef = useRef(0);
   const lastFrameTimeRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
   const stopTimerRef = useRef<number | null>(null);
@@ -161,14 +166,17 @@ export const useMediaPipeKeypoints = (
         visibility: 0,
       }));
 
-      framesRef.current.push({
+      const frame: SignerFrame = {
         poseLandmarks,
         leftHandLandmarks,
         rightHandLandmarks,
         faceLandmarks,
         videoWidth: video.videoWidth,
         videoHeight: video.videoHeight,
-      });
+      };
+      framesRef.current.push(frame);
+      latestFrameRef.current = frame;
+      framesCountRef.current = framesRef.current.length;
     },
     [videoRef],
   );
@@ -204,6 +212,8 @@ export const useMediaPipeKeypoints = (
         return;
       }
       framesRef.current = [];
+      latestFrameRef.current = null;
+      framesCountRef.current = 0;
       lastFrameTimeRef.current = 0;
       extractingRef.current = true;
       setIsExtracting(true);
@@ -237,6 +247,8 @@ export const useMediaPipeKeypoints = (
   const cancelExtraction = useCallback(() => {
     stopExtraction();
     framesRef.current = [];
+    latestFrameRef.current = null;
+    framesCountRef.current = 0;
   }, [stopExtraction]);
 
   return {
@@ -246,5 +258,7 @@ export const useMediaPipeKeypoints = (
     startExtraction,
     stopExtraction,
     cancelExtraction,
+    latestFrameRef,
+    framesCountRef,
   };
 };
