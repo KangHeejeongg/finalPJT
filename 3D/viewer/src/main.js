@@ -226,7 +226,7 @@ async function loadWordIndex() {
     words.forEach((entry) => {
       const option = document.createElement('option');
       option.value = entry.word;
-      option.textContent = entry.word;
+      option.textContent = entry.label ?? entry.word;
       wordSelect.append(option);
     });
 
