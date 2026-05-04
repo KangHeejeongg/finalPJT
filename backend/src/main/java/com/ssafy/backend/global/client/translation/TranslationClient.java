@@ -3,14 +3,23 @@ package com.ssafy.backend.global.client.translation;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientErrorCode;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientException;
 import com.ssafy.backend.global.client.translation.request.Sign2SpeechRequest;
+import com.ssafy.backend.global.client.translation.request.Speech2SignTextRequest;
 import com.ssafy.backend.global.client.translation.response.AudioAssetResponse;
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
+import com.ssafy.backend.global.client.translation.response.Speech2SignResponse;
+import java.io.ByteArrayInputStream;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.ResponseEntity;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
+import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.util.MultiValueMap;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClient;
 
@@ -31,18 +40,89 @@ public class TranslationClient {
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI sign2speech 호출 중 클라이언트 오류가 발생했습니다. status={}",
+                        log.error("FastAPI sign2speech client error. status={}",
                                 clientResponse.getStatusCode().value());
                         throw toClientException(clientResponse.getStatusCode());
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI sign2speech 호출 중 외부 서버 오류가 발생했습니다. status={}",
+                        log.error("FastAPI sign2speech server error. status={}",
                                 clientResponse.getStatusCode().value());
                         throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
                     })
                     .body(Sign2SpeechResponse.class);
         } catch (ResourceAccessException exception) {
-            log.error("FastAPI sign2speech 서버 연결에 실패했습니다. message={}", exception.getMessage(), exception);
+            log.error("FastAPI sign2speech connection failed. message={}", exception.getMessage(), exception);
+            throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+        }
+    }
+
+    public Speech2SignResponse speech2sign(
+            @NonNull String fileName,
+            @NonNull String contentType,
+            @NonNull byte[] audioBytes
+    ) {
+        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
+
+        MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
+        HttpHeaders fileHeaders = new HttpHeaders();
+        fileHeaders.setContentType(MediaType.parseMediaType(contentType));
+        body.add("file", new HttpEntity<>(new NamedByteArrayResource(fileName, audioBytes), fileHeaders));
+
+        try {
+            return restClient.post()
+                    .uri(properties.getSpeech2signAudioPath())
+                    .contentType(MediaType.MULTIPART_FORM_DATA)
+                    .body(body)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI speech2sign audio client error. status={}, fileName={}",
+                                clientResponse.getStatusCode().value(),
+                                fileName);
+                        throw toClientException(clientResponse.getStatusCode());
+                    })
+                    .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI speech2sign audio server error. status={}, fileName={}",
+                                clientResponse.getStatusCode().value(),
+                                fileName);
+                        throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+                    })
+                    .body(Speech2SignResponse.class);
+        } catch (ResourceAccessException exception) {
+            log.error("FastAPI speech2sign audio connection failed. message={}, fileName={}, contentType={}",
+                    exception.getMessage(),
+                    fileName,
+                    contentType,
+                    exception);
+            throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+        }
+    }
+
+    public Speech2SignResponse text2sign(@NonNull String text) {
+        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
+        Speech2SignTextRequest request = Speech2SignTextRequest.builder()
+                .text(text)
+                .build();
+
+        try {
+            return restClient.post()
+                    .uri(properties.getSpeech2signTextPath())
+                    .body(request)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI speech2sign text client error. status={}",
+                                clientResponse.getStatusCode().value());
+                        throw toClientException(clientResponse.getStatusCode());
+                    })
+                    .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI speech2sign text server error. status={}",
+                                clientResponse.getStatusCode().value());
+                        throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+                    })
+                    .body(Speech2SignResponse.class);
+        } catch (ResourceAccessException exception) {
+            log.error("FastAPI speech2sign text connection failed. message={}",
+                    exception.getMessage(),
+                    exception);
             throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
         }
     }
@@ -55,13 +135,13 @@ public class TranslationClient {
                     .uri(properties.getAudioAssetPath() + "/{fileName}", fileName)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI audio asset 호출 중 클라이언트 오류가 발생했습니다. status={}, fileName={}",
+                        log.error("FastAPI audio asset client error. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw toClientException(clientResponse.getStatusCode());
                     })
                     .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
-                        log.error("FastAPI audio asset 호출 중 외부 서버 오류가 발생했습니다. status={}, fileName={}",
+                        log.error("FastAPI audio asset server error. status={}, fileName={}",
                                 clientResponse.getStatusCode().value(),
                                 fileName);
                         throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
@@ -78,7 +158,7 @@ public class TranslationClient {
                             : null)
                     .build();
         } catch (ResourceAccessException exception) {
-            log.error("FastAPI audio asset 서버 연결에 실패했습니다. message={}, fileName={}",
+            log.error("FastAPI audio asset connection failed. message={}, fileName={}",
                     exception.getMessage(),
                     fileName,
                     exception);
@@ -97,5 +177,27 @@ public class TranslationClient {
             return new TranslationClientException(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
         }
         return new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    private static final class NamedByteArrayResource extends InputStreamResource {
+
+        private final String fileName;
+        private final byte[] audioBytes;
+
+        private NamedByteArrayResource(String fileName, byte[] audioBytes) {
+            super(new ByteArrayInputStream(audioBytes));
+            this.fileName = fileName;
+            this.audioBytes = audioBytes;
+        }
+
+        @Override
+        public String getFilename() {
+            return fileName;
+        }
+
+        @Override
+        public long contentLength() {
+            return audioBytes.length;
+        }
     }
 }
