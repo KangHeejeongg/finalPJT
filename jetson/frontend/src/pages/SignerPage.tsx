@@ -47,7 +47,7 @@ const SignerPageContent = () => {
     ) : null;
 
   return (
-    <div className="relative h-full w-full">
+    <div className="bg-surface-page relative h-full w-full">
       <PageLayout
         header={
           <StatusBar
