@@ -107,6 +107,8 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
           break;
         case 'error':
           // 백엔드가 명시 에러를 보냈다면 응답이 도달한 것 — 타이머는 즉시 정리
+          // 콘솔 로깅 — AI팀이 새 에러 분기를 추가하거나 기존 메시지를 바꿀 때 빠르게 확인용
+          console.warn('[SignerSession] BE error:', msg.message);
           clearResponseTimeout();
           if (RECOGNITION_FAILURE_MESSAGES.has(msg.message)) {
             setRecognitionError(msg.message);
