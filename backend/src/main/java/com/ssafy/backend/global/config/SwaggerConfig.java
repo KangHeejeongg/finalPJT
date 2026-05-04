@@ -11,6 +11,7 @@ import io.swagger.v3.oas.models.media.MediaType;
 import io.swagger.v3.oas.models.media.ObjectSchema;
 import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.parameters.RequestBody;
+import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.oas.models.servers.Server;
@@ -66,6 +67,7 @@ public class SwaggerConfig {
             customizeSign2Speech(openApi.getPaths().get("/api/translation/sign-to-speech"));
             customizeSpeech2SignAudio(openApi.getPaths().get("/api/translation/speech-to-sign/audio"));
             customizeSpeech2SignText(openApi.getPaths().get("/api/translation/speech-to-sign/text"));
+            customizeAudioAsset(openApi.getPaths().get("/api/assets/audio/{fileName}"));
         };
     }
 
@@ -109,6 +111,23 @@ public class SwaggerConfig {
                         "Speech-to-sign translation from text completed successfully",
                         createSpeech2SignTextSuccessExample()
                 ));
+    }
+
+    private void customizeAudioAsset(PathItem pathItem) {
+        if (pathItem == null || pathItem.getGet() == null) {
+            return;
+        }
+
+        pathItem.getGet()
+                .summary("Get generated audio asset")
+                .description("Returns the generated mp3 audio file through the Spring proxy endpoint.")
+                .parameters(List.of(new Parameter()
+                        .name("fileName")
+                        .in("path")
+                        .required(true)
+                        .description("Generated audio file name")
+                        .schema(new Schema<String>().type("string").example("59c4857720354182a2dbc00fe9dcb83c.mp3"))))
+                .responses(createAudioAssetResponses());
     }
 
     private void ensureComponentSchemas(OpenAPI openApi) {
@@ -198,6 +217,20 @@ public class SwaggerConfig {
                                         .addExamples("success", new Example().value(successExample))
                         )))
                 .addApiResponse("400", new ApiResponse().$ref("#/components/responses/ValidationErrorResponse"))
+                .addApiResponse("502", new ApiResponse().$ref("#/components/responses/FastApiBadGatewayResponse"));
+    }
+
+    private ApiResponses createAudioAssetResponses() {
+        return new ApiResponses()
+                .addApiResponse("200", new ApiResponse()
+                        .description("Generated audio file returned successfully")
+                        .content(new Content().addMediaType(
+                                "audio/mpeg",
+                                new MediaType()
+                                        .schema(new Schema<String>()
+                                                .type("string")
+                                                .format("binary"))
+                        )))
                 .addApiResponse("502", new ApiResponse().$ref("#/components/responses/FastApiBadGatewayResponse"));
     }
 
