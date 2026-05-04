@@ -277,7 +277,16 @@ function wordIndexPlugin(urlPath, rootDir) {
               if (sourceCompare !== 0) {
                 return sourceCompare;
               }
-              const kindRank = { source: 0, mlp_QA_full: 1, mlp_QA: 2, qa: 3 };
+              const kindRank = {
+                source: 0,
+                mlp_QA: 1,
+                mlp_QA_full: 2,
+                mlp_v0_5_QA: 3,
+                mlp_v0_5_QA_full: 4,
+                post_v0_5_QA_full: 5,
+                post_v0_5_QA: 6,
+                qa: 7,
+              };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
                 return rankCompare;
@@ -297,13 +306,35 @@ function wordIndexPlugin(urlPath, rootDir) {
 }
 
 function wordQaInfo(word) {
+  const v05Match = /^mlp_v0_5_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (v05Match) {
+    const isFull = Boolean(v05Match[1]);
+    const sourceWord = v05Match[3];
+    return {
+      kind: isFull ? 'mlp_v0_5_QA_full' : 'mlp_v0_5_QA',
+      sourceWord,
+      label: `${isFull ? 'qa_0.5_full' : 'qa_0.5'} ${sourceWord}`,
+    };
+  }
+
+  const postV05Match = /^post_v0_5_QA_(full_)?(?:mlp_v0_5_QA_(?:full_)?)?(\d+)_(.+)$/.exec(word);
+  if (postV05Match) {
+    const isFull = Boolean(postV05Match[1]);
+    const sourceWord = postV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_QA_full' : 'post_v0_5_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_full' : 'post_0.5'} ${sourceWord}`,
+    };
+  }
+
   const fullMatch = /^mlp_QA_full_(\d+)_(.+)$/.exec(word);
   if (fullMatch) {
     const sourceWord = fullMatch[2];
     return {
       kind: 'mlp_QA_full',
       sourceWord,
-      label: `${sourceWord} - MLP QA`,
+      label: `qa_0_full ${sourceWord}`,
     };
   }
 
@@ -313,14 +344,14 @@ function wordQaInfo(word) {
     return {
       kind: 'mlp_QA',
       sourceWord,
-      label: `${sourceWord} - MLP QA smoke`,
+      label: `qa_0 ${sourceWord}`,
     };
   }
 
   return {
     kind: 'source',
     sourceWord: word,
-    label: word,
+    label: `normal ${word}`,
   };
 }
 
