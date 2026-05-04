@@ -47,11 +47,13 @@ public class SwaggerConfig {
                 .components(new Components()
                         .addSchemas("ApiResponse", createApiResponseSchema())
                         .addSchemas("ApiErrorResponse", createApiErrorResponseSchema())
-                        .addSchemas("Sign2SpeechApiResponse", createSign2SpeechApiResponseSchema()));
+                        .addSchemas("Sign2SpeechApiResponse", createSign2SpeechApiResponseSchema())
+                        .addSchemas("Speech2SignApiResponse", createSpeech2SignApiResponseSchema())
+                        .addSchemas("Speech2SignAudioRequest", createSpeech2SignAudioRequestSchema()));
     }
 
     @Bean
-    public OpenApiCustomizer sign2SpeechOpenApiCustomizer() {
+    public OpenApiCustomizer translationOpenApiCustomizer() {
         return openApi -> {
             ensureComponentSchemas(openApi);
 
@@ -59,17 +61,52 @@ public class SwaggerConfig {
                 return;
             }
 
-            PathItem pathItem = openApi.getPaths().get("/api/translation/sign-to-speech");
-            if (pathItem == null || pathItem.getPost() == null) {
-                return;
-            }
-
-            pathItem.getPost()
-                    .summary("Sign to speech translation")
-                    .description("Receives a MediaPipe keypoint frame sequence and returns recognized glosses, Korean text, and a proxy audio URL.")
-                    .requestBody(createSign2SpeechRequestBody())
-                    .responses(createSign2SpeechResponses());
+            customizeSign2Speech(openApi.getPaths().get("/api/translation/sign-to-speech"));
+            customizeSpeech2SignAudio(openApi.getPaths().get("/api/translation/speech-to-sign/audio"));
+            customizeSpeech2SignText(openApi.getPaths().get("/api/translation/speech-to-sign/text"));
         };
+    }
+
+    private void customizeSign2Speech(PathItem pathItem) {
+        if (pathItem == null || pathItem.getPost() == null) {
+            return;
+        }
+
+        pathItem.getPost()
+                .summary("Sign to speech translation")
+                .description("Receives a MediaPipe keypoint frame sequence and returns recognized glosses, Korean text, and a proxy audio URL.")
+                .requestBody(createSign2SpeechRequestBody())
+                .responses(createSign2SpeechResponses());
+    }
+
+    private void customizeSpeech2SignAudio(PathItem pathItem) {
+        if (pathItem == null || pathItem.getPost() == null) {
+            return;
+        }
+
+        pathItem.getPost()
+                .summary("Speech to sign translation from audio")
+                .description("Receives an audio file as multipart/form-data and returns glosses, Korean text, and keypoint payload data.")
+                .requestBody(createSpeech2SignAudioRequestBody())
+                .responses(createSpeech2SignResponses(
+                        "Speech-to-sign translation from audio completed successfully",
+                        createSpeech2SignAudioSuccessExample()
+                ));
+    }
+
+    private void customizeSpeech2SignText(PathItem pathItem) {
+        if (pathItem == null || pathItem.getPost() == null) {
+            return;
+        }
+
+        pathItem.getPost()
+                .summary("Speech to sign translation from text")
+                .description("Receives Korean text as JSON and returns glosses, Korean text, and keypoint payload data.")
+                .requestBody(createSpeech2SignTextRequestBody())
+                .responses(createSpeech2SignResponses(
+                        "Speech-to-sign translation from text completed successfully",
+                        createSpeech2SignTextSuccessExample()
+                ));
     }
 
     private void ensureComponentSchemas(OpenAPI openApi) {
@@ -86,6 +123,8 @@ public class SwaggerConfig {
         schemas.putIfAbsent("ApiResponse", createApiResponseSchema());
         schemas.putIfAbsent("ApiErrorResponse", createApiErrorResponseSchema());
         schemas.putIfAbsent("Sign2SpeechApiResponse", createSign2SpeechApiResponseSchema());
+        schemas.putIfAbsent("Speech2SignApiResponse", createSpeech2SignApiResponseSchema());
+        schemas.putIfAbsent("Speech2SignAudioRequest", createSpeech2SignAudioRequestSchema());
     }
 
     private RequestBody createSign2SpeechRequestBody() {
@@ -97,6 +136,30 @@ public class SwaggerConfig {
                         new MediaType()
                                 .schema(new Schema<>().$ref("#/components/schemas/Sign2SpeechRequest"))
                                 .addExamples("default", new Example().value(createSign2SpeechRequestExample()))
+                ));
+    }
+
+    private RequestBody createSpeech2SignAudioRequestBody() {
+        return new RequestBody()
+                .required(true)
+                .description("Audio upload for speech-to-sign translation")
+                .content(new Content().addMediaType(
+                        org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE,
+                        new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/Speech2SignAudioRequest"))
+                                .addExamples("default", new Example().value(createSpeech2SignAudioRequestExample()))
+                ));
+    }
+
+    private RequestBody createSpeech2SignTextRequestBody() {
+        return new RequestBody()
+                .required(true)
+                .description("Korean text input for speech-to-sign translation")
+                .content(new Content().addMediaType(
+                        org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                        new MediaType()
+                                .schema(new Schema<>().$ref("#/components/schemas/Speech2SignTextRequest"))
+                                .addExamples("default", new Example().value(createSpeech2SignTextRequestExample()))
                 ));
     }
 
@@ -116,7 +179,35 @@ public class SwaggerConfig {
                                 org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
                                 new MediaType()
                                         .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
-                                        .addExamples("validation", new Example().value(createValidationErrorExample()))
+                                        .addExamples("validation", new Example().value(createValidationErrorExample("frames must not be empty.")))
+                        )))
+                .addApiResponse("502", new ApiResponse()
+                        .description("FastAPI translation server error")
+                        .content(new Content().addMediaType(
+                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                                new MediaType()
+                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
+                                        .addExamples("fastapi", new Example().value(createFastApiErrorExample()))
+                        )));
+    }
+
+    private ApiResponses createSpeech2SignResponses(String successDescription, Map<String, Object> successExample) {
+        return new ApiResponses()
+                .addApiResponse("200", new ApiResponse()
+                        .description(successDescription)
+                        .content(new Content().addMediaType(
+                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                                new MediaType()
+                                        .schema(new Schema<>().$ref("#/components/schemas/Speech2SignApiResponse"))
+                                        .addExamples("success", new Example().value(successExample))
+                        )))
+                .addApiResponse("400", new ApiResponse()
+                        .description("Invalid request payload")
+                        .content(new Content().addMediaType(
+                                org.springframework.http.MediaType.APPLICATION_JSON_VALUE,
+                                new MediaType()
+                                        .schema(new Schema<>().$ref("#/components/schemas/ApiErrorResponse"))
+                                        .addExamples("validation", new Example().value(createValidationErrorExample("입력값이 올바르지 않습니다.")))
                         )))
                 .addApiResponse("502", new ApiResponse()
                         .description("FastAPI translation server error")
@@ -170,6 +261,25 @@ public class SwaggerConfig {
                 .addProperty("data", new Schema<>().$ref("#/components/schemas/Sign2SpeechResponse"));
     }
 
+    private Schema<?> createSpeech2SignApiResponseSchema() {
+        return new ObjectSchema()
+                .addProperty("code", new Schema<String>()
+                        .type("string")
+                        .example("SUCCESS"))
+                .addProperty("message", new Schema<String>()
+                        .type("string")
+                        .example("요청이 성공했습니다."))
+                .addProperty("data", new Schema<>().$ref("#/components/schemas/Speech2SignResponse"));
+    }
+
+    private Schema<?> createSpeech2SignAudioRequestSchema() {
+        return new ObjectSchema()
+                .addProperty("file", new Schema<String>()
+                        .type("string")
+                        .format("binary")
+                        .description("Audio file uploaded as multipart/form-data"));
+    }
+
     private Map<String, Object> createSign2SpeechRequestExample() {
         Map<String, Object> landmark = new LinkedHashMap<>();
         landmark.put("x", 0.5);
@@ -188,6 +298,18 @@ public class SwaggerConfig {
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("type", "signer_keypoints");
         request.put("frames", List.of(frame));
+        return request;
+    }
+
+    private Map<String, Object> createSpeech2SignAudioRequestExample() {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("file", "(binary audio/webm file)");
+        return request;
+    }
+
+    private Map<String, Object> createSpeech2SignTextRequestExample() {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("text", "어디로 가고 싶으세요?");
         return request;
     }
 
@@ -212,10 +334,62 @@ public class SwaggerConfig {
         return response;
     }
 
-    private Map<String, Object> createValidationErrorExample() {
+    private Map<String, Object> createSpeech2SignAudioSuccessExample() {
+        Map<String, Object> keypointPayload = new LinkedHashMap<>();
+        keypointPayload.put("version", "sign-sentence-keypoints/v1");
+        keypointPayload.put("frames", List.of(createSpeech2SignFrameExample()));
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", "speech_to_sign_result");
+        data.put("source", "hearing");
+        data.put("korean", "어디로 가고 싶으세요?");
+        data.put("glosses", List.of("화장실", "가다", "원하다"));
+        data.put("gloss_str", "화장실 가다 원하다");
+        data.put("keypoint_url", "/static/json/abc123.json");
+        data.put("keypoint_path", "/app/static/json/abc123.json");
+        data.put("keypoint_payload", keypointPayload);
+        data.put("resolved_glosses", List.of());
+        data.put("missing_glosses", List.of("화장실", "가다", "원하다"));
+        data.put("coverage", 0.0);
+        data.put("timings", Map.of("stt", 0.52, "korean_to_gloss", 0.12));
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("code", "SUCCESS");
+        response.put("message", "요청이 성공했습니다.");
+        response.put("data", data);
+        return response;
+    }
+
+    private Map<String, Object> createSpeech2SignTextSuccessExample() {
+        Map<String, Object> keypointPayload = new LinkedHashMap<>();
+        keypointPayload.put("version", "sign-sentence-keypoints/v1");
+        keypointPayload.put("frames", List.of(createSpeech2SignFrameExample()));
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("type", "speech_to_sign_result");
+        data.put("source", "hearing");
+        data.put("korean", "어디로 가고 싶으세요?");
+        data.put("glosses", List.of("화장실", "가다", "원하다"));
+        data.put("gloss_str", "화장실 가다 원하다");
+        data.put("keypoint_url", "/static/json/abc123.json");
+        data.put("keypoint_path", "/app/static/json/abc123.json");
+        data.put("keypoint_payload", keypointPayload);
+        data.put("resolved_glosses", List.of());
+        data.put("missing_glosses", List.of("화장실", "가다", "원하다"));
+        data.put("coverage", 0.0);
+        data.put("timings", Map.of("korean_to_gloss", 0.12));
+
+        Map<String, Object> response = new LinkedHashMap<>();
+        response.put("code", "SUCCESS");
+        response.put("message", "요청이 성공했습니다.");
+        response.put("data", data);
+        return response;
+    }
+
+    private Map<String, Object> createValidationErrorExample(String message) {
         Map<String, Object> response = new LinkedHashMap<>();
         response.put("code", "VALIDATION_ERROR");
-        response.put("message", "frames must not be empty.");
+        response.put("message", message);
         response.put("data", null);
         return response;
     }
@@ -226,5 +400,29 @@ public class SwaggerConfig {
         response.put("message", "번역 서버 처리 중 오류가 발생했습니다.");
         response.put("data", null);
         return response;
+    }
+
+    private Map<String, Object> createSpeech2SignFrameExample() {
+        Map<String, Object> posePoint = new LinkedHashMap<>();
+        posePoint.put("x", 0.5);
+        posePoint.put("y", 0.18);
+        posePoint.put("z", 0.0);
+
+        Map<String, Object> leftHandPoint = new LinkedHashMap<>();
+        leftHandPoint.put("x", 0.35);
+        leftHandPoint.put("y", 0.50);
+        leftHandPoint.put("z", 0.0);
+
+        Map<String, Object> rightHandPoint = new LinkedHashMap<>();
+        rightHandPoint.put("x", 0.65);
+        rightHandPoint.put("y", 0.50);
+        rightHandPoint.put("z", 0.0);
+
+        Map<String, Object> frame = new LinkedHashMap<>();
+        frame.put("frame_index", 0);
+        frame.put("pose", List.of(posePoint));
+        frame.put("left_hand", List.of(leftHandPoint));
+        frame.put("right_hand", List.of(rightHandPoint));
+        return frame;
     }
 }
