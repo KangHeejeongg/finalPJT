@@ -259,19 +259,68 @@ function wordIndexPlugin(urlPath, rootDir) {
             .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
             .map((entry) => {
               const word = entry.name.slice(0, -'.json'.length);
+              const qaInfo = wordQaInfo(word);
               return {
                 word,
+                label: qaInfo.label,
+                sourceWord: qaInfo.sourceWord,
+                qaKind: qaInfo.kind,
                 file: entry.name,
                 path: `/words/${encodeURIComponent(word)}.json`,
               };
             })
-            .sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+            .sort((a, b) => {
+              const sourceCompare = a.sourceWord.localeCompare(b.sourceWord, 'ko', {
+                numeric: true,
+                sensitivity: 'base',
+              });
+              if (sourceCompare !== 0) {
+                return sourceCompare;
+              }
+              const kindRank = { source: 0, mlp_QA_full: 1, mlp_QA: 2, qa: 3 };
+              const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
+              if (rankCompare !== 0) {
+                return rankCompare;
+              }
+              return a.word.localeCompare(b.word, 'ko', {
+                numeric: true,
+                sensitivity: 'base',
+              });
+            });
 
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ words }));
         });
       });
     },
+  };
+}
+
+function wordQaInfo(word) {
+  const fullMatch = /^mlp_QA_full_(\d+)_(.+)$/.exec(word);
+  if (fullMatch) {
+    const sourceWord = fullMatch[2];
+    return {
+      kind: 'mlp_QA_full',
+      sourceWord,
+      label: `${sourceWord} - MLP QA`,
+    };
+  }
+
+  const smokeMatch = /^mlp_QA_(\d+)_(.+)$/.exec(word);
+  if (smokeMatch) {
+    const sourceWord = smokeMatch[2];
+    return {
+      kind: 'mlp_QA',
+      sourceWord,
+      label: `${sourceWord} - MLP QA smoke`,
+    };
+  }
+
+  return {
+    kind: 'source',
+    sourceWord: word,
+    label: word,
   };
 }
 
