@@ -11,12 +11,17 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.backend.domain.translation.service.request.LandmarkServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.MediaPipeFrameServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Speech2SignTextServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
+import com.ssafy.backend.domain.translation.service.response.Speech2SignServiceResponse;
 import com.ssafy.backend.global.client.translation.TranslationClient;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientErrorCode;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientException;
 import com.ssafy.backend.global.client.translation.request.Sign2SpeechRequest;
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
+import com.ssafy.backend.global.client.translation.response.Speech2SignResponse;
+import java.util.Map;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -116,6 +121,184 @@ class TranslationServiceTest {
         assertClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
     }
 
+    @DisplayName("speech2sign 호출이 성공하면 FastAPI 응답을 Service 응답으로 변환한다")
+    @Test
+    void speech2sign_success() throws Exception {
+        // given
+        Speech2SignServiceRequest request = Speech2SignServiceRequest.builder()
+                .fileName("recording.webm")
+                .contentType("audio/webm")
+                .audioBytes(new byte[]{1, 2, 3})
+                .build();
+        Speech2SignResponse clientResponse = readSpeech2SignResponse("""
+                {
+                  "korean": "어디로 가고 싶으세요?",
+                  "glosses": ["화장실", "가다", "원하다"],
+                  "gloss_str": "화장실 가다 원하다",
+                  "keypoint_url": "/static/json/abc123.json",
+                  "keypoint_path": "/app/static/json/abc123.json",
+                  "keypoint_payload": {
+                    "version": "sign-sentence-keypoints/v1",
+                    "frames": [
+                      {
+                        "frame_index": 0,
+                        "pose": [
+                          { "x": 0.5, "y": 0.18, "z": 0.0 }
+                        ],
+                        "left_hand": [],
+                        "right_hand": []
+                      }
+                    ]
+                  },
+                  "resolved_glosses": [],
+                  "missing_glosses": ["화장실", "가다", "원하다"],
+                  "coverage": 0.0,
+                  "timings": {
+                    "stt": 0.52,
+                    "korean_to_gloss": 0.12
+                  }
+                }
+                """);
+        given(translationClient.speech2sign("recording.webm", "audio/webm", new byte[]{1, 2, 3}))
+                .willReturn(clientResponse);
+
+        // when
+        Speech2SignServiceResponse response = translationService.speech2sign(request);
+
+        // then
+        assertThat(response.getType()).isEqualTo("speech_to_sign_result");
+        assertThat(response.getSource()).isEqualTo("hearing");
+        assertThat(response.getKorean()).isEqualTo("어디로 가고 싶으세요?");
+        assertThat(response.getGlosses()).containsExactly("화장실", "가다", "원하다");
+        assertThat(response.getGlossStr()).isEqualTo("화장실 가다 원하다");
+        assertThat(response.getKeypointUrl()).isEqualTo("/static/json/abc123.json");
+        assertThat(response.getKeypointPath()).isEqualTo("/app/static/json/abc123.json");
+        assertThat(response.getResolvedGlosses()).isEmpty();
+        assertThat(response.getMissingGlosses()).containsExactly("화장실", "가다", "원하다");
+        assertThat(response.getCoverage()).isEqualTo(0.0);
+        assertThat(response.getTimings()).containsEntry("stt", 0.52);
+        assertThat(response.getKeypointPayload())
+                .containsEntry("version", "sign-sentence-keypoints/v1");
+        assertThat(response.getKeypointPayload().get("frames")).isInstanceOf(List.class);
+    }
+
+    @DisplayName("speech2sign 호출 중 FastAPI 400 예외가 발생하면 그대로 전파한다")
+    @Test
+    void speech2sign_fastapiBadRequest() {
+        assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("speech2sign 호출 중 FastAPI 인증 예외가 발생하면 그대로 전파한다")
+    @Test
+    void speech2sign_fastapiUnauthorized() {
+        assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
+    }
+
+    @DisplayName("speech2sign 호출 중 FastAPI 404 예외가 발생하면 그대로 전파한다")
+    @Test
+    void speech2sign_fastapiNotFound() {
+        assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("speech2sign 호출 중 FastAPI 5xx 예외가 발생하면 그대로 전파한다")
+    @Test
+    void speech2sign_fastapiServerError() {
+        assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("speech2sign 호출 중 FastAPI 연결 실패 예외가 발생하면 그대로 전파한다")
+    @Test
+    void speech2sign_fastapiConnectionFailed() {
+        assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
+    @DisplayName("text2sign 호출이 성공하면 FastAPI 응답을 Service 응답으로 변환한다")
+    @Test
+    void text2sign_success() throws Exception {
+        // given
+        Speech2SignTextServiceRequest request = Speech2SignTextServiceRequest.builder()
+                .text("어디로 가고 싶으세요?")
+                .build();
+        Speech2SignResponse clientResponse = readSpeech2SignResponse("""
+                {
+                  "korean": "어디로 가고 싶으세요?",
+                  "glosses": ["화장실", "가다", "원하다"],
+                  "gloss_str": "화장실 가다 원하다",
+                  "keypoint_url": "/static/json/abc123.json",
+                  "keypoint_path": "/app/static/json/abc123.json",
+                  "keypoint_payload": {
+                    "version": "sign-sentence-keypoints/v1",
+                    "frames": [
+                      {
+                        "frame_index": 0,
+                        "pose": [
+                          { "x": 0.5, "y": 0.18, "z": 0.0 }
+                        ],
+                        "left_hand": [],
+                        "right_hand": []
+                      }
+                    ]
+                  },
+                  "resolved_glosses": [],
+                  "missing_glosses": ["화장실", "가다", "원하다"],
+                  "coverage": 0.0,
+                  "timings": {
+                    "korean_to_gloss": 0.12
+                  }
+                }
+                """);
+        given(translationClient.text2sign("어디로 가고 싶으세요?")).willReturn(clientResponse);
+
+        // when
+        Speech2SignServiceResponse response = translationService.text2sign(request);
+
+        // then
+        assertThat(response.getType()).isEqualTo("speech_to_sign_result");
+        assertThat(response.getSource()).isEqualTo("hearing");
+        assertThat(response.getKorean()).isEqualTo("어디로 가고 싶으세요?");
+        assertThat(response.getGlosses()).containsExactly("화장실", "가다", "원하다");
+        assertThat(response.getGlossStr()).isEqualTo("화장실 가다 원하다");
+        assertThat(response.getKeypointUrl()).isEqualTo("/static/json/abc123.json");
+        assertThat(response.getKeypointPath()).isEqualTo("/app/static/json/abc123.json");
+        assertThat(response.getResolvedGlosses()).isEmpty();
+        assertThat(response.getMissingGlosses()).containsExactly("화장실", "가다", "원하다");
+        assertThat(response.getCoverage()).isEqualTo(0.0);
+        assertThat(response.getTimings()).containsEntry("korean_to_gloss", 0.12);
+        assertThat(response.getKeypointPayload())
+                .containsEntry("version", "sign-sentence-keypoints/v1");
+        assertThat(response.getKeypointPayload().get("frames")).isInstanceOf(List.class);
+    }
+
+    @DisplayName("text2sign 호출 중 FastAPI 400 예외가 발생하면 그대로 전파된다")
+    @Test
+    void text2sign_fastapiBadRequest() {
+        assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("text2sign 호출 중 FastAPI 인증 예외가 발생하면 그대로 전파된다")
+    @Test
+    void text2sign_fastapiUnauthorized() {
+        assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
+    }
+
+    @DisplayName("text2sign 호출 중 FastAPI 404 예외가 발생하면 그대로 전파된다")
+    @Test
+    void text2sign_fastapiNotFound() {
+        assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("text2sign 호출 중 FastAPI 5xx 예외가 발생하면 그대로 전파된다")
+    @Test
+    void text2sign_fastapiServerError() {
+        assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("text2sign 호출 중 FastAPI 연결 실패 예외가 발생하면 그대로 전파된다")
+    @Test
+    void text2sign_fastapiConnectionFailed() {
+        assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
     private void assertClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
         // given
         Sign2SpeechServiceRequest request = createServiceRequest();
@@ -124,6 +307,44 @@ class TranslationServiceTest {
 
         // when & then
         assertThatThrownBy(() -> translationService.sign2speech(request))
+                .isInstanceOf(TranslationClientException.class)
+                .satisfies(exception -> {
+                    TranslationClientException clientException = (TranslationClientException) exception;
+                    assertThat(clientException.getErrorCode()).isEqualTo(errorCode);
+                    assertThat(clientException.getMessage()).isEqualTo(errorCode.getMessage());
+                });
+    }
+
+    private void assertSpeech2SignClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
+        // given
+        Speech2SignServiceRequest request = Speech2SignServiceRequest.builder()
+                .fileName("recording.webm")
+                .contentType("audio/webm")
+                .audioBytes(new byte[]{1, 2, 3})
+                .build();
+        given(translationClient.speech2sign("recording.webm", "audio/webm", new byte[]{1, 2, 3}))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        assertThatThrownBy(() -> translationService.speech2sign(request))
+                .isInstanceOf(TranslationClientException.class)
+                .satisfies(exception -> {
+                    TranslationClientException clientException = (TranslationClientException) exception;
+                    assertThat(clientException.getErrorCode()).isEqualTo(errorCode);
+                    assertThat(clientException.getMessage()).isEqualTo(errorCode.getMessage());
+                });
+    }
+
+    private void assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
+        // given
+        Speech2SignTextServiceRequest request = Speech2SignTextServiceRequest.builder()
+                .text("어디로 가고 싶으세요?")
+                .build();
+        given(translationClient.text2sign("어디로 가고 싶으세요?"))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        assertThatThrownBy(() -> translationService.text2sign(request))
                 .isInstanceOf(TranslationClientException.class)
                 .satisfies(exception -> {
                     TranslationClientException clientException = (TranslationClientException) exception;
@@ -157,5 +378,9 @@ class TranslationServiceTest {
 
     private Sign2SpeechResponse readResponse(String json) throws JsonProcessingException {
         return objectMapper.readValue(json, Sign2SpeechResponse.class);
+    }
+
+    private Speech2SignResponse readSpeech2SignResponse(String json) throws JsonProcessingException {
+        return objectMapper.readValue(json, Speech2SignResponse.class);
     }
 }
