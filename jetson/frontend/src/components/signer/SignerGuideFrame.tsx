@@ -1,32 +1,24 @@
 /**
- * 농인 수어 녹화 화면의 상반신 실루엣 가이드.
- * 와이어프레임 cam-silhouette 대응: 머리 타원 + 어깨 곡선 (점선).
- * 카메라 풀스크린 위에 absolute로 오버레이하는 용도.
+ * 농인 수어 녹화 화면의 코너 브래킷 가이드.
+ * 권장 위치 영역의 4개 코너 마커 — CSS border만으로 구성, 베지어 곡선 없음.
+ * 카메라 풀스크린 위에 absolute로 오버레이.
  */
-export const SignerGuideFrame = () => (
-  <svg
-    className="pointer-events-none absolute top-1/2 left-1/2 h-[92%] w-[42%] -translate-x-1/2 -translate-y-1/2 opacity-75"
-    viewBox="0 0 200 280"
-    preserveAspectRatio="xMidYMid meet"
-    fill="none"
-    aria-hidden="true"
-  >
-    <ellipse
-      cx="100"
-      cy="78"
-      rx="42"
-      ry="44"
-      stroke="var(--color-signer-border)"
-      strokeWidth="2"
-      strokeDasharray="6 5"
-      strokeLinecap="round"
-    />
-    <path
-      d="M0 280 C4 188, 38 150, 100 146 C162 150, 196 188, 200 280"
-      stroke="var(--color-signer-border)"
-      strokeWidth="2"
-      strokeDasharray="6 5"
-      strokeLinecap="round"
-    />
-  </svg>
-);
+export const SignerGuideFrame = () => {
+  const cornerBase = 'absolute h-12 w-12 border-signer-border opacity-85';
+  return (
+    <div className="pointer-events-none absolute inset-0">
+      <div
+        className={`${cornerBase} top-[8%] left-[22%] rounded-tl-xl border-t-[3px] border-l-[3px]`}
+      />
+      <div
+        className={`${cornerBase} top-[8%] right-[22%] rounded-tr-xl border-t-[3px] border-r-[3px]`}
+      />
+      <div
+        className={`${cornerBase} bottom-[8%] left-[22%] rounded-bl-xl border-b-[3px] border-l-[3px]`}
+      />
+      <div
+        className={`${cornerBase} bottom-[8%] right-[22%] rounded-br-xl border-b-[3px] border-r-[3px]`}
+      />
+    </div>
+  );
+};
