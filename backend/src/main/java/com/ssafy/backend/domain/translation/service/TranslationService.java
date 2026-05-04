@@ -2,6 +2,7 @@ package com.ssafy.backend.domain.translation.service;
 
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Speech2SignTextServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechAudioServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Speech2SignServiceResponse;
@@ -85,6 +86,39 @@ public class TranslationService {
         int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
         int frameCount = extractKeypointFrameCount(serviceResponse.getKeypointPayload());
         log.info("speech-to-sign service 응답 종료 - glossCount={}, frameCount={}, elapsedMs={}",
+                glossCount,
+                frameCount,
+                elapsedMs);
+
+        return serviceResponse;
+    }
+
+    public Speech2SignServiceResponse text2sign(Speech2SignTextServiceRequest request) {
+        long startAt = System.currentTimeMillis();
+        log.info("text-to-sign service request start - textLength={}",
+                request.getText() != null ? request.getText().length() : 0);
+
+        Speech2SignResponse response = translationClient.text2sign(request.getText());
+
+        Speech2SignServiceResponse serviceResponse = Speech2SignServiceResponse.builder()
+                .type("speech_to_sign_result")
+                .source("hearing")
+                .korean(response.getKorean())
+                .glosses(response.getGlosses())
+                .glossStr(response.getGlossStr())
+                .keypointUrl(response.getKeypointUrl())
+                .keypointPath(response.getKeypointPath())
+                .keypointPayload(response.getKeypointPayload())
+                .resolvedGlosses(response.getResolvedGlosses())
+                .missingGlosses(response.getMissingGlosses())
+                .coverage(response.getCoverage())
+                .timings(response.getTimings())
+                .build();
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
+        int frameCount = extractKeypointFrameCount(serviceResponse.getKeypointPayload());
+        log.info("text-to-sign service response end - glossCount={}, frameCount={}, elapsedMs={}",
                 glossCount,
                 frameCount,
                 elapsedMs);
