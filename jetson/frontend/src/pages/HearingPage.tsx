@@ -13,6 +13,12 @@ import { HearingProvider } from '../contexts/HearingProvider';
 import { HearingSessionProvider } from '../contexts/HearingSessionProvider';
 import { useHearingSession } from '../hooks/useHearingSession';
 
+// 페이지 전체에 깔리는 배경 — StatusBar 영역까지 동일한 라벤더 톤으로 이어지게
+const hearingPageBackground =
+  'radial-gradient(ellipse 70% 60% at 20% 15%, rgba(181, 174, 229, 0.22) 0%, transparent 60%), ' +
+  'radial-gradient(ellipse 60% 50% at 85% 90%, rgba(181, 174, 229, 0.16) 0%, transparent 65%), ' +
+  'var(--color-surface-page)';
+
 // SessionProvider 내부에서만 useHearingSession 호출 가능 — 별도 컴포넌트로 분리
 const HearingPageContent = () => {
   const {
@@ -49,17 +55,17 @@ const HearingPageContent = () => {
     ) : null;
 
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full" style={{ background: hearingPageBackground }}>
       <PageLayout
         header={
           <StatusBar
-            left={<StateBadge state={state} />}
-            right={
+            left={
               <>
+                <StateBadge state={state} />
                 <PeerStatusBadge peerConnected={peerConnected} peerLabel="고객" />
-                <TtsToggle />
               </>
             }
+            right={<TtsToggle />}
           />
         }
         notification={notification}
