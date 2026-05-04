@@ -24,10 +24,10 @@ public class MediaPipeFrameRequest {
     @Valid
     private List<LandmarkRequest> faceLandmarks;
 
-    @Min(value = 1, message = "videoWidth는 1 이상이어야 합니다.")
+    @Min(value = 1, message = "videoWidth must be greater than or equal to 1.")
     private Integer videoWidth;
 
-    @Min(value = 1, message = "videoHeight는 1 이상이어야 합니다.")
+    @Min(value = 1, message = "videoHeight must be greater than or equal to 1.")
     private Integer videoHeight;
 
     public MediaPipeFrameServiceRequest toServiceRequest() {
