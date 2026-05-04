@@ -1,12 +1,17 @@
 package com.ssafy.backend.domain.translation.service;
 
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechAudioServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
+import com.ssafy.backend.domain.translation.service.response.Speech2SignServiceResponse;
 import com.ssafy.backend.global.client.translation.TranslationClient;
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechAudioResponse;
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
+import com.ssafy.backend.global.client.translation.response.Speech2SignResponse;
 import java.net.URI;
+import java.util.List;
+import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -47,7 +52,47 @@ public class TranslationService {
         return serviceResponse;
     }
 
-    private Sign2SpeechAudioServiceResponse toAudioResponse( Sign2SpeechAudioResponse response) {
+    public Speech2SignServiceResponse speech2sign(Speech2SignServiceRequest request) {
+        int audioSize = request.getAudioBytes() != null ? request.getAudioBytes().length : 0;
+        long startAt = System.currentTimeMillis();
+        log.info("speech-to-sign service 요청 시작 - fileName={}, contentType={}, audioSize={}",
+                request.getFileName(),
+                request.getContentType(),
+                audioSize);
+
+        Speech2SignResponse response = translationClient.speech2sign(
+                request.getFileName(),
+                request.getContentType(),
+                request.getAudioBytes()
+        );
+
+        Speech2SignServiceResponse serviceResponse = Speech2SignServiceResponse.builder()
+                .type("speech_to_sign_result")
+                .source("hearing")
+                .korean(response.getKorean())
+                .glosses(response.getGlosses())
+                .glossStr(response.getGlossStr())
+                .keypointUrl(response.getKeypointUrl())
+                .keypointPath(response.getKeypointPath())
+                .keypointPayload(response.getKeypointPayload())
+                .resolvedGlosses(response.getResolvedGlosses())
+                .missingGlosses(response.getMissingGlosses())
+                .coverage(response.getCoverage())
+                .timings(response.getTimings())
+                .build();
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
+        int frameCount = extractKeypointFrameCount(serviceResponse.getKeypointPayload());
+        log.info("speech-to-sign service 응답 종료 - glossCount={}, frameCount={}, elapsedMs={}",
+                glossCount,
+                frameCount,
+                elapsedMs);
+
+        return serviceResponse;
+    }
+
+    private Sign2SpeechAudioServiceResponse toAudioResponse(Sign2SpeechAudioResponse response) {
         if (response == null) {
             return null;
         }
@@ -60,9 +105,6 @@ public class TranslationService {
     }
 
     private String toSpringAudioUrl(String audioUrl) {
-        // FastAPI가 준 오디오 경로에서 파일명만 추출해서 Spring 프록시 경로로 다시 만든다.
-        // 예: "/static/audio/abc.mp3" -> "/api/assets/audio/abc.mp3"
-        // 예: "https://runpod.example.com/static/audio/abc.mp3" -> "/api/assets/audio/abc.mp3"
         if (audioUrl == null || audioUrl.isBlank()) {
             return audioUrl;
         }
@@ -73,13 +115,22 @@ public class TranslationService {
     }
 
     private String extractPath(String urlOrPath) {
-        // 절대 URL이 들어오면 호스트/스킴을 제거하고 path만 남긴다.
-        // 예: "https://runpod.example.com/static/audio/abc.mp3" -> "/static/audio/abc.mp3"
-        // 이미 상대 경로가 들어오면 그대로 반환한다.
-        // 예: "/static/audio/abc.mp3" -> "/static/audio/abc.mp3"
         if (urlOrPath.startsWith("http://") || urlOrPath.startsWith("https://")) {
             return URI.create(urlOrPath).getPath();
         }
         return urlOrPath;
+    }
+
+    private int extractKeypointFrameCount(Map<String, Object> keypointPayload) {
+        if (keypointPayload == null) {
+            return 0;
+        }
+
+        Object frames = keypointPayload.get("frames");
+        if (frames instanceof List<?> frameList) {
+            return frameList.size();
+        }
+
+        return 0;
     }
 }
