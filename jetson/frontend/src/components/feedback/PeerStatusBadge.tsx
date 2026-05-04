@@ -6,12 +6,14 @@ type PeerStatusBadgeProps = {
 export const PeerStatusBadge = ({ peerConnected, peerLabel }: PeerStatusBadgeProps) => {
   return (
     <span
-      className={`rounded-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-xs whitespace-nowrap ${
-        peerConnected ? 'text-text-secondary' : 'text-text-muted'
+      className={`rounded-pill inline-flex items-center gap-2 px-3 py-1 text-sm font-medium whitespace-nowrap ${
+        peerConnected
+          ? 'bg-status-info-bg text-status-info-text'
+          : 'bg-neutral-100 text-text-muted'
       }`}
     >
       <span
-        className={`rounded-pill h-1.5 w-1.5 ${
+        className={`rounded-pill h-2 w-2 ${
           peerConnected
             ? 'bg-[#6dc88a] shadow-[0_0_0_2px_rgba(109,200,138,0.18)]'
             : 'bg-neutral-300'
