@@ -2,17 +2,25 @@ package com.ssafy.backend.domain.translation.controller;
 
 import com.ssafy.backend.domain.translation.controller.request.Sign2SpeechRequest;
 import com.ssafy.backend.domain.translation.controller.response.Sign2SpeechResponse;
+import com.ssafy.backend.domain.translation.controller.response.Speech2SignResponse;
 import com.ssafy.backend.domain.translation.service.TranslationService;
+import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
+import com.ssafy.backend.domain.translation.service.response.Speech2SignServiceResponse;
 import com.ssafy.backend.global.response.ApiResponse;
 import jakarta.validation.Valid;
+import java.io.IOException;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
 @RestController
 @RequestMapping("/api/translation")
@@ -44,5 +52,42 @@ public class TranslationController {
                 elapsedMs);
 
         return ResponseEntity.ok(ApiResponse.success(Sign2SpeechResponse.from(serviceResponse)));
+    }
+
+    @PostMapping(value = "/speech-to-sign/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ApiResponse<Speech2SignResponse>> speech2sign(
+            @RequestPart("file") MultipartFile file
+    ) throws IOException {
+        long startAt = System.currentTimeMillis();
+        String fileName = file.getOriginalFilename();
+        String contentType = file.getContentType();
+        long audioSize = file.getSize();
+
+        log.info("speech-to-sign 요청 수신 - fileName={}, contentType={}, audioSize={}",
+                fileName,
+                contentType,
+                audioSize);
+
+        Speech2SignServiceRequest serviceRequest = Speech2SignServiceRequest.builder()
+                .fileName(fileName)
+                .contentType(contentType)
+                .audioBytes(file.getBytes())
+                .build();
+
+        Speech2SignServiceResponse serviceResponse = translationService.speech2sign(serviceRequest);
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
+        Object frames = serviceResponse.getKeypointPayload() != null
+                ? serviceResponse.getKeypointPayload().get("frames")
+                : null;
+        int frameCount = frames instanceof List<?> frameList ? frameList.size() : 0;
+
+        log.info("speech-to-sign 응답 반환 - glossCount={}, frameCount={}, elapsedMs={}",
+                glossCount,
+                frameCount,
+                elapsedMs);
+
+        return ResponseEntity.ok(ApiResponse.success(Speech2SignResponse.from(serviceResponse)));
     }
 }
