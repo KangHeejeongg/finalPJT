@@ -12,11 +12,11 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 public class Sign2SpeechRequest {
 
-    @NotBlank(message = "type은 비어 있을 수 없습니다.")
+    @NotBlank(message = "type must not be blank.")
     private String type;
 
     @Valid
-    @NotEmpty(message = "frames는 비어 있을 수 없습니다.")
+    @NotEmpty(message = "frames must not be empty.")
     private List<MediaPipeFrameRequest> frames;
 
     public Sign2SpeechServiceRequest toServiceRequest() {
