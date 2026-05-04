@@ -15,8 +15,13 @@ const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 
 type UseMediaPipeResult = {
   isReady: boolean;
+  isDetecting: boolean;
   isExtracting: boolean;
   errorMessage: string | null;
+  // 검출(rAF + landmark inference) — latestFrameRef 업데이트만, 프레임 누적/타이머 없음
+  startDetection: () => void;
+  stopDetection: () => void;
+  // 녹화(extraction) — 프레임 누적 + maxDurationSec 타이머. 검출이 켜져 있어야 동작
   startExtraction: (maxDurationSec?: number) => void;
   stopExtraction: () => SignerFrame[];
   cancelExtraction: () => void;
@@ -29,6 +34,7 @@ export const useMediaPipeKeypoints = (
   videoRef: RefObject<HTMLVideoElement | null>,
 ): UseMediaPipeResult => {
   const [isReady, setIsReady] = useState(false);
+  const [isDetecting, setIsDetecting] = useState(false);
   const [isExtracting, setIsExtracting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -41,6 +47,7 @@ export const useMediaPipeKeypoints = (
   const lastFrameTimeRef = useRef(0);
   const rafIdRef = useRef<number | null>(null);
   const stopTimerRef = useRef<number | null>(null);
+  const detectionRef = useRef(false);
   const extractingRef = useRef(false);
 
   // 마운트 시 4 landmarker 초기화 (pose / hand / face)
@@ -104,6 +111,8 @@ export const useMediaPipeKeypoints = (
 
     return () => {
       mounted = false;
+      detectionRef.current = false;
+      extractingRef.current = false;
       if (rafIdRef.current !== null) {
         cancelAnimationFrame(rafIdRef.current);
         rafIdRef.current = null;
@@ -121,7 +130,8 @@ export const useMediaPipeKeypoints = (
     };
   }, [videoRef]);
 
-  // 1프레임 추론: 3 landmarker 동기 detectForVideo → SignerFrame 어댑터
+  // 1프레임 추론: 3 landmarker 동기 detectForVideo → SignerFrame 어댑터.
+  // latestFrameRef는 항상 갱신, framesRef는 extraction 중일 때만 누적.
   const captureFrame = useCallback(
     (timestamp: number) => {
       const video = videoRef.current;
@@ -174,16 +184,20 @@ export const useMediaPipeKeypoints = (
         videoWidth: video.videoWidth,
         videoHeight: video.videoHeight,
       };
-      framesRef.current.push(frame);
+
       latestFrameRef.current = frame;
-      framesCountRef.current = framesRef.current.length;
+
+      if (extractingRef.current) {
+        framesRef.current.push(frame);
+        framesCountRef.current = framesRef.current.length;
+      }
     },
     [videoRef],
   );
 
   const tick = useCallback(
     function tick() {
-      if (!extractingRef.current) return;
+      if (!detectionRef.current) return;
       const video = videoRef.current;
 
       if (video && video.readyState >= 2) {
@@ -198,27 +212,53 @@ export const useMediaPipeKeypoints = (
         }
       }
 
-      if (extractingRef.current) {
+      if (detectionRef.current) {
         rafIdRef.current = requestAnimationFrame(tick);
       }
     },
     [videoRef, captureFrame],
   );
 
+  const startDetection = useCallback(() => {
+    if (detectionRef.current) return;
+    if (!poseRef.current || !handRef.current || !faceRef.current) {
+      console.warn('[useMediaPipeKeypoints] 아직 초기화 안 됨');
+      return;
+    }
+    detectionRef.current = true;
+    setIsDetecting(true);
+    lastFrameTimeRef.current = 0;
+    latestFrameRef.current = null;
+    rafIdRef.current = requestAnimationFrame(tick);
+  }, [tick]);
+
+  const stopDetection = useCallback(() => {
+    detectionRef.current = false;
+    setIsDetecting(false);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    latestFrameRef.current = null;
+  }, []);
+
   const startExtraction = useCallback(
     (maxDurationSec?: number) => {
-      if (!poseRef.current || !handRef.current || !faceRef.current) {
-        console.warn('[useMediaPipeKeypoints] 아직 초기화 안 됨');
-        return;
+      if (!detectionRef.current) {
+        // 검출이 꺼진 상태에서 호출되면 자동으로 켬
+        if (!poseRef.current || !handRef.current || !faceRef.current) {
+          console.warn('[useMediaPipeKeypoints] 아직 초기화 안 됨');
+          return;
+        }
+        detectionRef.current = true;
+        setIsDetecting(true);
+        lastFrameTimeRef.current = 0;
+        rafIdRef.current = requestAnimationFrame(tick);
       }
       framesRef.current = [];
-      latestFrameRef.current = null;
       framesCountRef.current = 0;
-      lastFrameTimeRef.current = 0;
       extractingRef.current = true;
       setIsExtracting(true);
-
-      rafIdRef.current = requestAnimationFrame(tick);
 
       if (maxDurationSec && maxDurationSec > 0) {
         stopTimerRef.current = window.setTimeout(() => {
@@ -233,10 +273,6 @@ export const useMediaPipeKeypoints = (
   const stopExtraction = useCallback((): SignerFrame[] => {
     extractingRef.current = false;
     setIsExtracting(false);
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
     if (stopTimerRef.current !== null) {
       window.clearTimeout(stopTimerRef.current);
       stopTimerRef.current = null;
@@ -247,14 +283,16 @@ export const useMediaPipeKeypoints = (
   const cancelExtraction = useCallback(() => {
     stopExtraction();
     framesRef.current = [];
-    latestFrameRef.current = null;
     framesCountRef.current = 0;
   }, [stopExtraction]);
 
   return {
     isReady,
+    isDetecting,
     isExtracting,
     errorMessage,
+    startDetection,
+    stopDetection,
     startExtraction,
     stopExtraction,
     cancelExtraction,
