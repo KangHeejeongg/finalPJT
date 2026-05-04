@@ -10,7 +10,7 @@ from fastapi import HTTPException
 
 from app.container import RuntimeContainer
 from app.services.timing import PipelineTimer
-from core.config import CACHE_DIR
+from core.config import CACHE_DIR, KEYPOINT_DIM
 
 
 class SignToSpeechService:
@@ -86,7 +86,7 @@ class SignToSpeechService:
     ) -> dict[str, Any]:
         if keypoints is None or len(keypoints) == 0:
             raise HTTPException(status_code=422, detail="No keypoints were extracted.")
-        if keypoints.ndim != 2 or keypoints.shape[1] != 134:
+        if keypoints.ndim != 2 or keypoints.shape[1] != KEYPOINT_DIM:
             raise HTTPException(status_code=422, detail=f"Unexpected keypoint shape: {keypoints.shape}")
 
         timer = timer or PipelineTimer(pipeline_name or "sign_to_speech.keypoints")
