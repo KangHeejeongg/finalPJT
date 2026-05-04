@@ -1,6 +1,7 @@
 package com.ssafy.backend.domain.translation.controller;
 
 import com.ssafy.backend.domain.translation.controller.request.Sign2SpeechRequest;
+import com.ssafy.backend.domain.translation.controller.request.Speech2SignTextRequest;
 import com.ssafy.backend.domain.translation.controller.response.Sign2SpeechResponse;
 import com.ssafy.backend.domain.translation.controller.response.Speech2SignResponse;
 import com.ssafy.backend.domain.translation.service.TranslationService;
@@ -84,6 +85,31 @@ public class TranslationController {
         int frameCount = frames instanceof List<?> frameList ? frameList.size() : 0;
 
         log.info("speech-to-sign 응답 반환 - glossCount={}, frameCount={}, elapsedMs={}",
+                glossCount,
+                frameCount,
+                elapsedMs);
+
+        return ResponseEntity.ok(ApiResponse.success(Speech2SignResponse.from(serviceResponse)));
+    }
+
+    @PostMapping("/speech-to-sign/text")
+    public ResponseEntity<ApiResponse<Speech2SignResponse>> text2sign(
+            @RequestBody @Valid Speech2SignTextRequest request
+    ) {
+        long startAt = System.currentTimeMillis();
+        log.info("text-to-sign request received - textLength={}",
+                request.getText() != null ? request.getText().length() : 0);
+
+        Speech2SignServiceResponse serviceResponse = translationService.text2sign(request.toServiceRequest());
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        int glossCount = serviceResponse.getGlosses() != null ? serviceResponse.getGlosses().size() : 0;
+        Object frames = serviceResponse.getKeypointPayload() != null
+                ? serviceResponse.getKeypointPayload().get("frames")
+                : null;
+        int frameCount = frames instanceof List<?> frameList ? frameList.size() : 0;
+
+        log.info("text-to-sign response returned - glossCount={}, frameCount={}, elapsedMs={}",
                 glossCount,
                 frameCount,
                 elapsedMs);

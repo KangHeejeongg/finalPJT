@@ -165,6 +165,82 @@ class TranslationControllerTest extends RestControllerTestSupport {
         assertSpeech2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
     }
 
+    @DisplayName("text-to-sign 텍스트 요청이 성공하면 변환 결과를 응답한다")
+    @Test
+    void text2sign_success() throws Exception {
+        // given
+        Speech2SignServiceResponse serviceResponse = Speech2SignServiceResponse.builder()
+                .type("speech_to_sign_result")
+                .source("hearing")
+                .korean("어디로 가고 싶으세요?")
+                .glosses(List.of("화장실", "가다", "원하다"))
+                .glossStr("화장실 가다 원하다")
+                .keypointUrl("/static/json/abc123.json")
+                .keypointPath("/app/static/json/abc123.json")
+                .keypointPayload(Map.of(
+                        "version", "sign-sentence-keypoints/v1",
+                        "frames", List.of(Map.of("frame_index", 0))
+                ))
+                .resolvedGlosses(List.of())
+                .missingGlosses(List.of("화장실", "가다", "원하다"))
+                .coverage(0.0)
+                .timings(Map.of("korean_to_gloss", 0.12))
+                .build();
+        given(translationService.text2sign(any())).willReturn(serviceResponse);
+
+        // when & then
+        mockMvc.perform(post("/api/translation/speech-to-sign/text")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "어디로 가고 싶으세요?"
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.message").value("요청이 성공했습니다."))
+                .andExpect(jsonPath("$.data.type").value("speech_to_sign_result"))
+                .andExpect(jsonPath("$.data.source").value("hearing"))
+                .andExpect(jsonPath("$.data.korean").value("어디로 가고 싶으세요?"))
+                .andExpect(jsonPath("$.data.glosses[0]").value("화장실"))
+                .andExpect(jsonPath("$.data.gloss_str").value("화장실 가다 원하다"))
+                .andExpect(jsonPath("$.data.keypoint_url").value("/static/json/abc123.json"))
+                .andExpect(jsonPath("$.data.keypoint_path").value("/app/static/json/abc123.json"))
+                .andExpect(jsonPath("$.data.keypoint_payload.version").value("sign-sentence-keypoints/v1"))
+                .andExpect(jsonPath("$.data.missing_glosses[0]").value("화장실"))
+                .andExpect(jsonPath("$.data.coverage").value(0.0));
+    }
+
+    @DisplayName("text-to-sign 서비스에서 FastAPI 400 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void text2sign_fastapiBadRequest() throws Exception {
+        assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("text-to-sign 서비스에서 FastAPI 인증 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void text2sign_fastapiUnauthorized() throws Exception {
+        assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
+    }
+
+    @DisplayName("text-to-sign 서비스에서 FastAPI 404 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void text2sign_fastapiNotFound() throws Exception {
+        assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("text-to-sign 서비스에서 FastAPI 5xx 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void text2sign_fastapiServerError() throws Exception {
+        assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("text-to-sign 서비스에서 FastAPI 연결 실패 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void text2sign_fastapiConnectionFailed() throws Exception {
+        assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
     private void assertSign2SpeechServiceExceptionResponse(TranslationClientErrorCode errorCode) throws Exception {
         // given
         given(translationService.sign2speech(any()))
@@ -195,6 +271,25 @@ class TranslationControllerTest extends RestControllerTestSupport {
         // when & then
         mockMvc.perform(multipart("/api/translation/speech-to-sign/audio")
                         .file(file))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(errorCode.name()))
+                .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    private void assertText2SignServiceExceptionResponse(TranslationClientErrorCode errorCode) throws Exception {
+        // given
+        given(translationService.text2sign(any()))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        mockMvc.perform(post("/api/translation/speech-to-sign/text")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "text": "어디로 가고 싶으세요?"
+                                }
+                                """))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value(errorCode.name()))
                 .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
