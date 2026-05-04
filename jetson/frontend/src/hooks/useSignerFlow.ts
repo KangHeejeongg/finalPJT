@@ -23,7 +23,10 @@ const signerReducer = (state: SignerState, action: SignerAction): SignerState =>
     case 'DELIVERED':
       return state === 'loading' ? 'delivered' : state;
     case 'RECEIVE_REPLY':
-      return state === 'loading' || state === 'delivered' ? 'result' : state;
+      // idle 포함 — 청인이 먼저 음성/텍스트 입력해 농인이 입력 중이지 않은 상태에서도 결과 도달
+      return state === 'idle' || state === 'loading' || state === 'delivered'
+        ? 'result'
+        : state;
     case 'ANSWER':
       return state === 'result' ? 'recording' : state;
     case 'REPLAY':
