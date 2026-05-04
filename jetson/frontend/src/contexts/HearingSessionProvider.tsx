@@ -136,6 +136,10 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
     (text: string) => {
       send({ type: 'hearing_text', text });
       dispatch({ type: 'STOP_RECORDING' });
+      // BE가 hearing 채널로 전달 확인 메시지를 보내지 않으므로 WS 송신 직후
+      // 자체적으로 delivered로 전이. 이후 농인 답변(sign_to_speech_result)
+      // 도달 시 RECEIVE_REPLY로 result 진입, 미도달 시 30초 타임아웃이 fail-safe.
+      dispatch({ type: 'DELIVERED' });
       startResponseTimeout();
     },
     [send, dispatch, startResponseTimeout],
@@ -145,6 +149,10 @@ export const HearingSessionProvider = ({ children }: HearingSessionProviderProps
     (audioBase64: string, format: AudioFormat) => {
       send({ type: 'hearing_audio', audio_base64: audioBase64, format });
       dispatch({ type: 'STOP_RECORDING' });
+      // BE가 hearing 채널로 전달 확인 메시지를 보내지 않으므로 WS 송신 직후
+      // 자체적으로 delivered로 전이. 이후 농인 답변(sign_to_speech_result)
+      // 도달 시 RECEIVE_REPLY로 result 진입, 미도달 시 30초 타임아웃이 fail-safe.
+      dispatch({ type: 'DELIVERED' });
       startResponseTimeout();
     },
     [send, dispatch, startResponseTimeout],

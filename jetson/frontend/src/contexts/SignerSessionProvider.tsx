@@ -142,6 +142,10 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
     (frames: SignerFrame[]) => {
       send({ type: 'signer_keypoints', frames });
       dispatch({ type: 'STOP_RECORDING' });
+      // BE가 signer 채널로 송신 확인 메시지를 보내지 않으므로 WS 송신 직후
+      // 자체적으로 delivered로 전이. 이후 청인 답변(speech_to_sign_result)
+      // 도달 시 RECEIVE_REPLY로 result 진입, 미도달 시 30초 타임아웃이 fail-safe.
+      dispatch({ type: 'DELIVERED' });
       startResponseTimeout();
     },
     [send, dispatch, startResponseTimeout],
