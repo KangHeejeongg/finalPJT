@@ -1,3 +1,4 @@
+import { Pause, Play } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import type { AudioPayload } from '@/types/ws';
@@ -116,7 +117,7 @@ export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replay
   };
 
   return (
-    <div className="border-border-light bg-surface-screen flex items-center gap-2.5 rounded-md border px-3 py-2.5 shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
+    <div className="border-border-light bg-surface-screen flex items-center gap-4 rounded-2xl border px-5 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.04)]">
       <audio ref={audioRef} preload="auto" />
 
       <button
@@ -124,30 +125,27 @@ export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replay
         onClick={togglePlay}
         disabled={disabled}
         aria-label={playing ? '일시정지' : '재생'}
-        className="bg-hearing-action flex size-7 flex-shrink-0 items-center justify-center rounded-full disabled:opacity-50"
+        className="bg-hearing-action hover:bg-hearing-action-hover flex size-14 flex-shrink-0 items-center justify-center rounded-full shadow-[0_6px_16px_rgba(181,174,229,0.45)] transition-transform active:scale-[0.96] disabled:opacity-50 disabled:active:scale-100"
       >
         {playing ? (
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <rect x="2" y="1.5" width="2" height="7" fill="white" />
-            <rect x="6" y="1.5" width="2" height="7" fill="white" />
-          </svg>
+          <Pause size={24} fill="white" stroke="white" strokeWidth={1.5} />
         ) : (
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
-            <path d="M2.5 1.5v7l6-3.5-6-3.5z" fill="white" />
-          </svg>
+          <Play size={24} fill="white" stroke="white" strokeWidth={1.5} className="translate-x-[1px]" />
         )}
       </button>
 
-      <div className="h-[3px] flex-1 overflow-hidden rounded-sm bg-neutral-200">
-        <div
-          className="bg-hearing-action h-full rounded-sm"
-          style={{ width: `${progressPct}%` }}
-        />
+      <div className="flex flex-1 flex-col gap-2">
+        <div className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-200">
+          <div
+            className="bg-hearing-action h-full rounded-full transition-[width] duration-150"
+            style={{ width: `${progressPct}%` }}
+          />
+        </div>
+        <div className="text-text-secondary flex justify-between text-base tabular-nums">
+          <span>{formatTime(currentTime)}</span>
+          <span>{formatTime(duration)}</span>
+        </div>
       </div>
-
-      <span className="text-text-secondary text-xs tabular-nums">
-        {formatTime(currentTime)} / {formatTime(duration)}
-      </span>
     </div>
   );
 };
