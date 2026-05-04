@@ -8,3 +8,4 @@ sign2speech:
     sign2speech-path: ${SIGN2SPEECH_FASTAPI_SIGN2SPEECH_PATH:/sign2speech}
     audio-asset-path: ${SIGN2SPEECH_FASTAPI_AUDIO_ASSET_PATH:/static/audio}
     speech2sign-audio-path: ${SIGN2SPEECH_FASTAPI_SPEECH2SIGN_AUDIO_PATH:/speech-to-sign/audio}
+    speech2sign-text-path: ${SIGN2SPEECH_FASTAPI_SPEECH2SIGN_TEXT_PATH:/speech-to-sign/text/keypoints}
