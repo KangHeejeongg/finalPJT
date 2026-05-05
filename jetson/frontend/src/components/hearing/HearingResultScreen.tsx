@@ -30,17 +30,17 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-1 flex-col gap-4 overflow-auto px-4 py-4">
-        <div className="text-text-muted text-sm tracking-wide">고객이 보낸 내용</div>
+      <div className="flex flex-1 flex-col gap-5 overflow-auto px-4 py-4">
+        <div className="text-text-muted text-2xl tracking-wide">고객이 보낸 내용</div>
 
-        <div className="bg-surface-screen border-hearing-bg flex flex-col items-center gap-3 rounded-2xl border px-5 py-5 text-center shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
-          <div className="text-text-primary text-2xl leading-snug font-semibold">{korean}</div>
+        <div className="bg-surface-screen border-hearing-bg flex flex-col items-center gap-4 rounded-2xl border px-6 py-6 text-center shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
+          <div className="text-text-primary text-4xl leading-snug font-bold">{korean}</div>
           {glosses.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               {glosses.map((gloss, idx) => (
                 <span
                   key={`${gloss}-${idx}`}
-                  className="border-border-default text-text-secondary rounded-full border bg-neutral-50 px-2.5 py-1 text-sm"
+                  className="border-border-default text-text-secondary rounded-full border bg-neutral-50 px-3 py-1.5 text-base"
                 >
                   {gloss}
                 </span>
@@ -57,8 +57,8 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
             </div>
           </div>
         ) : (
-          <div className="border-border-default text-text-secondary flex items-center gap-2.5 rounded-2xl border bg-neutral-50 px-5 py-4 text-base">
-            <VolumeX size={20} strokeWidth={2} aria-hidden="true" />
+          <div className="border-border-default text-text-secondary flex items-center gap-3 rounded-2xl border bg-neutral-50 px-6 py-5 text-2xl">
+            <VolumeX size={28} strokeWidth={2} aria-hidden="true" />
             음성 재생이 꺼져 있어요
           </div>
         )}
