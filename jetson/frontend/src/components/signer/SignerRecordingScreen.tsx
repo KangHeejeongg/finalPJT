@@ -11,6 +11,11 @@ import { ErrorInline } from '../feedback/ErrorInline';
 import { SignerGuideFrame } from './SignerGuideFrame';
 import { SignerLiveStatus } from './SignerLiveStatus';
 
+// 농인 가독성을 위해 UI 카피는 글로스 형태로 작성.
+// 평문 원본 ↔ 글로스 매핑:
+//   - 짧음 에러: '수어가 너무 짧아요. 조금 더 길게 다시 해주세요.' → '수어 너무 짧음 / 길게 다시'
+//   - 전송 중: '전송 중...' → '전송 중'
+
 type Props = { dispatch: SignerDispatch };
 
 const SIGNER_MAX_DURATION_SEC = 30;
@@ -91,7 +96,7 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
       // 수어가 너무 짧음/빈약 — BE 송신 차단. 사용자한테 안내하고 REC 즉시 새로 시작해 재시도 가능
       setIsSubmitting(false);
       setRecSeconds(0);
-      setTooShortError('수어가 너무 짧아요. 조금 더 길게 다시 해주세요.');
+      setTooShortError('수어 너무 짧음 / 길게 다시');
       mp.startExtraction(SIGNER_MAX_DURATION_SEC);
       return;
     }
@@ -180,7 +185,7 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
           onClick={handleStop}
           disabled={!mp.isExtracting || isSubmitting}
         >
-          {isSubmitting ? '전송 중...' : '수어 완료 →'}
+          {isSubmitting ? '전송 중' : '수어 완료 →'}
         </ActionButton>
       </ActionBar>
     </div>
