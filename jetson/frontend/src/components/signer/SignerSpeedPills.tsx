@@ -7,7 +7,7 @@ export const SignerSpeedPills = () => {
   const { playbackSpeed, setPlaybackSpeed } = useSigner();
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex items-center gap-2">
       {SPEEDS.map((speed) => {
         const active = speed === playbackSpeed;
         return (
@@ -16,10 +16,10 @@ export const SignerSpeedPills = () => {
             type="button"
             onClick={() => setPlaybackSpeed(speed)}
             aria-pressed={active}
-            className={`rounded-md px-2 py-0.5 text-xs transition-colors ${
+            className={`rounded-pill px-5 py-2 text-xl transition-all duration-150 active:scale-[0.97] ${
               active
-                ? 'bg-signer-action text-signer-action-fg font-medium'
-                : 'border-border-default text-text-secondary border bg-neutral-100'
+                ? 'bg-signer-action text-signer-action-fg font-semibold'
+                : 'border-border-default text-text-secondary hover:bg-neutral-200 border bg-neutral-100'
             }`}
           >
             {speed}x
