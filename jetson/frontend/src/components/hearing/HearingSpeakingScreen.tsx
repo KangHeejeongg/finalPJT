@@ -62,20 +62,20 @@ export const HearingSpeakingScreen = ({ dispatch }: HearingSpeakingScreenProps) 
         </div>
       )}
 
-      <div className="flex flex-1 flex-col gap-2.5 overflow-auto px-4 py-3.5">
-        <div className="text-text-muted text-xs tracking-wider uppercase">음성 인식</div>
+      <div className="flex flex-1 flex-col gap-4 overflow-auto px-4 py-3.5">
+        <div className="text-text-muted text-base tracking-wider uppercase">음성 인식</div>
 
-        <div className="bg-hearing-bg flex flex-col gap-2.5 rounded-xl px-4 py-3.5">
-          <div className="flex items-center gap-1.5">
-            <div className="h-2 w-2 rounded-full bg-red-500" />
-            <span className="text-hearing-action-hover text-base font-semibold tabular-nums">
+        <div className="bg-hearing-bg flex flex-col gap-4 rounded-xl px-6 py-5">
+          <div className="flex items-center gap-2">
+            <div className="size-3 rounded-full bg-red-500" />
+            <span className="text-hearing-action-hover text-2xl font-semibold tabular-nums">
               녹음 중 · {formatTime(mic.durationSec)}
             </span>
           </div>
 
           <Waveform />
 
-          <div className="text-hearing-action-hover text-base leading-relaxed">
+          <div className="text-hearing-action-hover text-2xl leading-relaxed">
             {mic.status === 'recording' ? '음성을 입력해주세요...' : '녹음 준비 중...'}
           </div>
         </div>
