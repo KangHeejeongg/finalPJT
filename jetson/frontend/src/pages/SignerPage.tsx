@@ -12,6 +12,12 @@ import { SignerProvider } from '../contexts/SignerProvider';
 import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { useSignerSession } from '../hooks/useSignerSession';
 
+// 페이지 전체에 깔리는 배경 — StatusBar 영역까지 동일한 코랄 톤으로 이어지게
+const signerPageBackground =
+  'radial-gradient(ellipse 70% 60% at 20% 15%, rgba(245, 174, 188, 0.22) 0%, transparent 60%), ' +
+  'radial-gradient(ellipse 60% 50% at 85% 90%, rgba(245, 174, 188, 0.16) 0%, transparent 65%), ' +
+  'var(--color-surface-page)';
+
 const SignerPageContent = () => {
   const {
     state,
@@ -47,7 +53,7 @@ const SignerPageContent = () => {
     ) : null;
 
   return (
-    <div className="bg-surface-page relative h-full w-full">
+    <div className="relative h-full w-full" style={{ background: signerPageBackground }}>
       <PageLayout
         header={
           <StatusBar
