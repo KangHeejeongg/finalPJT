@@ -10,11 +10,11 @@ type ErrorInlineProps = {
 
 const sizeStyles = {
   hearing: {
-    container: 'gap-3 p-3 rounded-md',
-    icon: 'h-5 w-5 text-xs',
-    title: 'text-sm font-semibold',
-    message: 'text-sm',
-    dismiss: 'text-lg',
+    container: 'gap-5 p-5 rounded-xl',
+    icon: 'h-9 w-9 text-lg',
+    title: 'text-3xl font-bold',
+    message: 'text-2xl',
+    dismiss: 'text-3xl',
   },
   signer: {
     container: 'gap-5 p-5 rounded-xl',
