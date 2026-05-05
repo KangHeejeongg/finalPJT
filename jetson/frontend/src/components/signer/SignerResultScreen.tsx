@@ -1,6 +1,9 @@
 import { Fragment, useState } from 'react';
 
+import { AvatarThreeRenderer } from '@/components/avatar/AvatarThreeRenderer';
 import { useSigner } from '@/hooks/useSigner';
+import type { ViewerFrame } from '@/lib/avatar-renderer/avatarTypes';
+import { normalizeAvatarPayload } from '@/lib/avatar-renderer/normalizeAvatarPayload';
 
 import type { SignerDispatch } from '../../hooks/useSignerFlow';
 import { useSignerSession } from '../../hooks/useSignerSession';
@@ -24,11 +27,8 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   const [isPlaying, setIsPlaying] = useState(false);
 
   const glosses = lastResult?.glosses ?? [];
-  // keypoint_payload는 형식이 미확정 — 더미는 { type: 'signer_keypoints', frames: SignerFrame[] } 모양.
-  // AvatarVideoPlayer는 길이만 사용하므로 frames 배열만 있으면 rAF 루프가 동작해 다시 보기 버튼이 살아난다.
-  // 실제 아바타 렌더링은 AI 팀이 renderFrame 콜백 추가하면 그때부터 노출.
-  const framesRaw = (lastResult?.keypoint_payload as { frames?: unknown } | undefined)?.frames;
-  const keypointSequence = Array.isArray(framesRaw) && framesRaw.length > 0 ? framesRaw : undefined;
+  // 서버의 단일 keypoint_payload만 사용한다. 형식이 맞지 않으면 기존 placeholder가 유지된다.
+  const avatarPayload = normalizeAvatarPayload(lastResult?.keypoint_payload);
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시
 
   const handleReplay = () => {
@@ -47,12 +47,15 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
         <div className="min-h-0 min-w-0">
           <SignerAvatarStage>
             <AvatarVideoPlayer
-              keypointSequence={keypointSequence}
+              keypointSequence={avatarPayload.frames}
+              fps={avatarPayload.fps}
               playbackSpeed={playbackSpeed}
               replayNonce={replayNonce}
               onPlay={handlePlay}
               onEnded={handleEnded}
-              // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
+              renderFrame={(frame, frameIndex) => (
+                <AvatarThreeRenderer frame={frame as ViewerFrame} frameIndex={frameIndex} />
+              )}
             />
           </SignerAvatarStage>
         </div>
