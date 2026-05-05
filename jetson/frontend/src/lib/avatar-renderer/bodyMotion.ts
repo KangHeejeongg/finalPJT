@@ -13,11 +13,11 @@ import {
 } from './keypointUtils';
 import type { ApplyBoneQuaternion, AvatarRigState } from './rigController';
 import {
-  computeArmCorrectionFeaturesFromFrame,
-  evaluateCorrectionProfile,
   type ArmCorrectionMetrics,
   type ArmCorrectionResult,
   type ArmCorrectionSide,
+  computeArmCorrectionFeaturesFromFrame,
+  evaluateCorrectionProfile,
 } from './senCorrection';
 
 export {

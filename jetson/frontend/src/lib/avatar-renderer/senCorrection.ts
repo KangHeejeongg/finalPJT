@@ -28,15 +28,26 @@ export type ArmCorrectionResult = {
 };
 
 export const computeArmCorrectionFeaturesFromFrame = (
-  _frameData: ViewerFrame,
-  _handSide: ArmCorrectionSide,
-): ArmCorrectionMetrics | null => null;
+  frameData: ViewerFrame,
+  handSide: ArmCorrectionSide,
+): ArmCorrectionMetrics | null => {
+  void frameData;
+  void handSide;
+
+  return null;
+};
 
 export const evaluateCorrectionProfile = (
-  _correctionProfile: unknown,
-  _metrics: ArmCorrectionMetrics,
-  _correctionMode: unknown,
-): ArmCorrectionResult => ({
-  elbowForwardNorm: 0,
-  wristForwardNorm: 0,
-});
+  correctionProfile: unknown,
+  metrics: ArmCorrectionMetrics,
+  correctionMode: unknown,
+): ArmCorrectionResult => {
+  void correctionProfile;
+  void metrics;
+  void correctionMode;
+
+  return {
+    elbowForwardNorm: 0,
+    wristForwardNorm: 0,
+  };
+};

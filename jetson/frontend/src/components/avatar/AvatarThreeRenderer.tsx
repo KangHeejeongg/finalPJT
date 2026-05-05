@@ -12,7 +12,7 @@ import {
   pointDirection,
 } from '@/lib/avatar-renderer/bodyMotion';
 import { computeHeadFaceStrategy, DEFAULT_FACE_MODE } from '@/lib/avatar-renderer/headFaceStrategies';
-import { createRigController, type AvatarRigState, type MorphMesh } from '@/lib/avatar-renderer/rigController';
+import { type AvatarRigState, createRigController, type MorphMesh } from '@/lib/avatar-renderer/rigController';
 
 type AvatarThreeRendererProps = {
   frame: ViewerFrame;
