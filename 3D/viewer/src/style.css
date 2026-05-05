@@ -289,7 +289,7 @@ select {
 }
 
 .word-page .sentence-controls-grid {
-  grid-template-columns: minmax(160px, 1.3fr) minmax(220px, 1.7fr) repeat(6, minmax(72px, 1fr));
+  grid-template-columns: minmax(160px, 1.3fr) minmax(220px, 1.7fr) repeat(8, minmax(72px, 1fr));
 }
 
 .frame-input {
@@ -309,6 +309,11 @@ select {
   border-radius: 10px;
   background: rgba(2, 6, 23, 0.8);
   color: #e2e8f0;
+}
+
+.sequence-select--small {
+  padding-inline: 8px;
+  font-size: 12px;
 }
 
 .action-button {
@@ -334,6 +339,12 @@ select {
 .action-button:hover {
   border-color: rgba(56, 189, 248, 0.55);
   transform: translateY(-1px);
+}
+
+.action-button.is-active {
+  border-color: rgba(56, 189, 248, 0.7);
+  background: rgba(14, 116, 144, 0.45);
+  color: #f8fafc;
 }
 
 .action-button--small {

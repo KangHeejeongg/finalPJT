@@ -259,19 +259,125 @@ function wordIndexPlugin(urlPath, rootDir) {
             .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
             .map((entry) => {
               const word = entry.name.slice(0, -'.json'.length);
+              const qaInfo = wordQaInfo(word);
               return {
                 word,
+                label: qaInfo.label,
+                sourceWord: qaInfo.sourceWord,
+                qaKind: qaInfo.kind,
                 file: entry.name,
                 path: `/words/${encodeURIComponent(word)}.json`,
               };
             })
-            .sort((a, b) => a.word.localeCompare(b.word, 'ko'));
+            .sort((a, b) => {
+              const sourceCompare = a.sourceWord.localeCompare(b.sourceWord, 'ko', {
+                numeric: true,
+                sensitivity: 'base',
+              });
+              if (sourceCompare !== 0) {
+                return sourceCompare;
+              }
+              const kindRank = {
+                source: 0,
+                mlp_QA: 1,
+                mlp_QA_full: 2,
+                mlp_v0_5_QA: 3,
+                mlp_v0_5_QA_full: 4,
+                post_v0_5_QA_full: 5,
+                post_v0_5_ik_QA_full: 6,
+                post_v0_5_motion_ik_QA_full: 7,
+                post_v0_5_QA: 8,
+                post_v0_5_ik_QA: 9,
+                post_v0_5_motion_ik_QA: 10,
+                qa: 11,
+              };
+              const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
+              if (rankCompare !== 0) {
+                return rankCompare;
+              }
+              return a.word.localeCompare(b.word, 'ko', {
+                numeric: true,
+                sensitivity: 'base',
+              });
+            });
 
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify({ words }));
         });
       });
     },
+  };
+}
+
+function wordQaInfo(word) {
+  const postMotionIkV05Match = /^post_v0_5_motion_ik_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (postMotionIkV05Match) {
+    const isFull = Boolean(postMotionIkV05Match[1]);
+    const sourceWord = postMotionIkV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_motion_ik_QA_full' : 'post_v0_5_motion_ik_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_motion_ik_full' : 'post_0.5_motion_ik'} ${sourceWord}`,
+    };
+  }
+
+  const postIkV05Match = /^post_v0_5_ik_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (postIkV05Match) {
+    const isFull = Boolean(postIkV05Match[1]);
+    const sourceWord = postIkV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_ik_QA_full' : 'post_v0_5_ik_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_ik_full' : 'post_0.5_ik'} ${sourceWord}`,
+    };
+  }
+
+  const v05Match = /^mlp_v0_5_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (v05Match) {
+    const isFull = Boolean(v05Match[1]);
+    const sourceWord = v05Match[3];
+    return {
+      kind: isFull ? 'mlp_v0_5_QA_full' : 'mlp_v0_5_QA',
+      sourceWord,
+      label: `${isFull ? 'qa_0.5_full' : 'qa_0.5'} ${sourceWord}`,
+    };
+  }
+
+  const postV05Match = /^post_v0_5_QA_(full_)?(?:mlp_v0_5_QA_(?:full_)?)?(\d+)_(.+)$/.exec(word);
+  if (postV05Match) {
+    const isFull = Boolean(postV05Match[1]);
+    const sourceWord = postV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_QA_full' : 'post_v0_5_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_full' : 'post_0.5'} ${sourceWord}`,
+    };
+  }
+
+  const fullMatch = /^mlp_QA_full_(\d+)_(.+)$/.exec(word);
+  if (fullMatch) {
+    const sourceWord = fullMatch[2];
+    return {
+      kind: 'mlp_QA_full',
+      sourceWord,
+      label: `qa_0_full ${sourceWord}`,
+    };
+  }
+
+  const smokeMatch = /^mlp_QA_(\d+)_(.+)$/.exec(word);
+  if (smokeMatch) {
+    const sourceWord = smokeMatch[2];
+    return {
+      kind: 'mlp_QA',
+      sourceWord,
+      label: `qa_0 ${sourceWord}`,
+    };
+  }
+
+  return {
+    kind: 'source',
+    sourceWord: word,
+    label: `normal ${word}`,
   };
 }
 

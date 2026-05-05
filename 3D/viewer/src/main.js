@@ -31,6 +31,8 @@ const frameInput = document.querySelector('#word-frame-input');
 const loadButton = document.querySelector('#load-word');
 const playButton = document.querySelector('#play-word');
 const stopButton = document.querySelector('#stop-word');
+const qaWordFilterButton = document.querySelector('#qa-word-filter');
+const playbackSpeedSelect = document.querySelector('#playback-speed');
 const showFrameButton = document.querySelector('#show-word-frame');
 const expandButtons = document.querySelectorAll('.expand-button');
 
@@ -38,6 +40,9 @@ const urlParams = new URLSearchParams(window.location.search);
 const initialWord = urlParams.get('word') || urlParams.get('src') || '0';
 const autoplayOnReady = urlParams.get('autoplay') === '1';
 wordInput.value = initialWord;
+
+let wordIndexEntries = [];
+let qaOnlyWords = false;
 
 const {
   configureKeypointCanvas,
@@ -178,6 +183,11 @@ function wordFps() {
   return Number(avatarState.word?.sample?.segment?.fps) || 30;
 }
 
+function playbackSpeed() {
+  const value = Number(playbackSpeedSelect?.value || 1);
+  return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 1);
+}
+
 function setStatus(message) {
   frameLabelEl.textContent = message;
 }
@@ -209,31 +219,8 @@ async function fetchJson(url) {
 async function loadWordIndex() {
   try {
     const payload = await fetchJson('/words-index.json');
-    const words = Array.isArray(payload.words) ? payload.words : [];
-
-    wordSelect.innerHTML = '';
-
-    if (!words.length) {
-      const option = document.createElement('option');
-      option.value = '';
-      option.textContent = 'No words';
-      wordSelect.append(option);
-      wordSelect.disabled = true;
-      return;
-    }
-
-    wordSelect.disabled = false;
-    words.forEach((entry) => {
-      const option = document.createElement('option');
-      option.value = entry.word;
-      option.textContent = entry.word;
-      wordSelect.append(option);
-    });
-
-    const initialOption = Array.from(wordSelect.options).find((option) => option.value === initialWord);
-    if (initialOption) {
-      wordSelect.value = initialWord;
-    }
+    wordIndexEntries = Array.isArray(payload.words) ? payload.words : [];
+    renderWordOptions();
   } catch (error) {
     console.warn(error);
     wordSelect.innerHTML = '';
@@ -242,6 +229,55 @@ async function loadWordIndex() {
     option.textContent = 'Word list unavailable';
     wordSelect.append(option);
     wordSelect.disabled = true;
+  }
+}
+
+function qaSourceWords(entries) {
+  const sources = new Set();
+  entries.forEach((entry) => {
+    if (entry.qaKind && entry.qaKind !== 'source') {
+      sources.add(entry.sourceWord);
+    }
+  });
+  return sources;
+}
+
+function renderWordOptions() {
+  const qaSources = qaSourceWords(wordIndexEntries);
+  const words = qaOnlyWords
+    ? wordIndexEntries.filter((entry) => qaSources.has(entry.sourceWord))
+    : wordIndexEntries;
+
+  wordSelect.innerHTML = '';
+
+  if (!words.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = qaOnlyWords ? 'No QA words' : 'No words';
+    wordSelect.append(option);
+    wordSelect.disabled = true;
+    return;
+  }
+
+  wordSelect.disabled = false;
+  words.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.word;
+    option.textContent = entry.label ?? entry.word;
+    wordSelect.append(option);
+  });
+
+  const currentValue = String(wordInput.value || initialWord);
+  const selectedOption = Array.from(wordSelect.options).find((option) => option.value === currentValue)
+    ?? Array.from(wordSelect.options).find((option) => option.value === initialWord);
+  if (selectedOption) {
+    wordSelect.value = selectedOption.value;
+  }
+
+  if (qaWordFilterButton) {
+    qaWordFilterButton.classList.toggle('is-active', qaOnlyWords);
+    qaWordFilterButton.textContent = qaOnlyWords ? 'All Words' : 'QA Only';
+    qaWordFilterButton.title = qaOnlyWords ? 'Show all words' : 'Show only words that have QA copies';
   }
 }
 
@@ -293,7 +329,11 @@ function build3DFrame(imageFrame, depthFrame, explicitFrame, imageSpace) {
   });
 }
 
-function pick3DBlock(keypoints) {
+function pick3DBlock(keypoints, wordName = '') {
+  if (wordName.startsWith('post_v0_5') && keypoints?.postprocessed_3d) {
+    return keypoints.postprocessed_3d;
+  }
+
   if (keypoints?.estimated_3d) {
     return keypoints.estimated_3d;
   }
@@ -310,7 +350,7 @@ function buildWordFrames(payload) {
   const keypoints = sample?.keypoints;
   const image2d = keypoints?.image_2d;
   const depthHint = keypoints?.depth_hint;
-  const explicit3d = pick3DBlock(keypoints);
+  const explicit3d = pick3DBlock(keypoints, String(payload?.word || ''));
   const imageSpace = sample?.spaces?.image_2d;
 
   if (!sample || !image2d) {
@@ -372,7 +412,7 @@ async function loadWord(input = wordInput.value) {
   avatarState.pendingFrameIndex = 0;
   frameInput.value = '0';
   wordInput.value = payload.word || input;
-  setStatus(`Loaded ${payload.word || input} | ${frames.length} frames @ ${wordFps()}fps`);
+  setStatus(`Loaded ${payload.word || input} | ${frames.length} frames @ ${wordFps()}fps | ${playbackSpeed()}x`);
   configureKeypointCanvas();
   showFrame(0);
 
@@ -574,7 +614,7 @@ function applyFrameData(frameData, frameIndex, options = {}) {
 
   renderKeypointPreview(frameData);
   frameInput.value = String(frameIndex);
-  setStatus(`Word ${avatarState.word?.word ?? '-'} | Frame ${frameIndex + 1}/${wordFrames().length} | ${wordFps()}fps`);
+  setStatus(`Word ${avatarState.word?.word ?? '-'} | Frame ${frameIndex + 1}/${wordFrames().length} | ${wordFps()}fps | ${playbackSpeed()}x`);
 }
 
 function showFrame(rawFrameIndex, options = {}) {
@@ -614,7 +654,7 @@ function playWord() {
     }
 
     const elapsedSec = (performance.now() - avatarState.playbackStartedAt) / 1000;
-    const nextFrame = avatarState.playbackStartFrame + Math.floor(elapsedSec * wordFps());
+    const nextFrame = avatarState.playbackStartFrame + Math.floor(elapsedSec * wordFps() * playbackSpeed());
 
     if (nextFrame >= frames.length) {
       showFrame(frames.length - 1, {
@@ -657,6 +697,19 @@ function setupUi() {
   });
   playButton.addEventListener('click', () => playWord());
   stopButton.addEventListener('click', () => stopPlayback());
+  playbackSpeedSelect?.addEventListener('change', () => {
+    if (avatarState.isPlaying) {
+      playWord();
+      return;
+    }
+    if (avatarState.frames.length) {
+      showFrame(frameInput.value);
+    }
+  });
+  qaWordFilterButton?.addEventListener('click', () => {
+    qaOnlyWords = !qaOnlyWords;
+    renderWordOptions();
+  });
   showFrameButton.addEventListener('click', () => {
     try {
       stopPlayback();
