@@ -32,6 +32,9 @@
   --color-red-500: #d9525e;
   --color-red-700: #8c4148;
 
+  /* === Green (상태 - 연결됨) === */
+  --color-green-500: #6dc88a;
+
   /* === Semantic — Surface === */
   --color-surface-page: var(--color-neutral-bg);
   --color-surface-screen: var(--color-neutral-0);
@@ -80,6 +83,8 @@
   --color-status-error-text: var(--color-red-700);
   --color-status-error-dot: var(--color-red-500);
   --color-status-error-border: #f2c5ca;
+
+  --color-status-online: var(--color-green-500);
 
   /* === Typography === */
   --font-sans: 'Pretendard Variable', -apple-system, 'Apple SD Gothic Neo',
