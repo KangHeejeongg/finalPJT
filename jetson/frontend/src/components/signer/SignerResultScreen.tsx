@@ -10,6 +10,11 @@ import { AvatarVideoPlayer } from '../shared/AvatarVideoPlayer';
 import { SignerAvatarStage } from './SignerAvatarStage';
 import { SignerSpeedPills } from './SignerSpeedPills';
 
+// 농인 가독성을 위해 UI 카피는 글로스 형태로 작성.
+// 평문 원본 ↔ 글로스 매핑:
+//   - 라벨: '직원이 보낸 내용' → '직원 보낸 내용'
+//   - 빈상태: '(아직 도착한 결과가 없습니다)' → '(결과 없음)'
+
 type Props = { dispatch: SignerDispatch };
 
 export const SignerResultScreen = ({ dispatch }: Props) => {
@@ -38,7 +43,7 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="bg-surface-page grid flex-1 grid-cols-2 items-stretch gap-6 overflow-hidden px-6 py-4">
+      <div className="grid flex-1 grid-cols-2 items-stretch gap-6 overflow-hidden px-6 py-4">
         <div className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-3">
           <div className="min-h-0 w-full flex-1">
             <SignerAvatarStage>
@@ -55,22 +60,22 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
           <SignerSpeedPills />
         </div>
         <div className="flex min-w-0 flex-col justify-center gap-5 overflow-y-auto">
-          <div className="text-signer-action-hover text-base font-medium tracking-wider uppercase">
-            직원이 보낸 내용
+          <div className="text-signer-action-hover text-2xl font-medium tracking-wider uppercase">
+            직원 보낸 내용
           </div>
           {glosses.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-4">
               {glosses.map((gloss, i) => (
                 <Fragment key={`${gloss}-${i}`}>
-                  {i > 0 && <span className="text-signer-action text-2xl">/</span>}
-                  <span className="bg-surface-screen border-signer-bg text-signer-action-hover rounded-lg border px-5 py-3 text-3xl font-semibold leading-tight">
+                  {i > 0 && <span className="text-signer-action text-3xl">/</span>}
+                  <span className="bg-surface-screen border-signer-bg text-signer-action-hover rounded-lg border px-6 py-3.5 text-3xl font-semibold leading-tight">
                     {gloss}
                   </span>
                 </Fragment>
               ))}
             </div>
           ) : (
-            <div className="text-text-muted text-lg">(아직 도착한 결과가 없습니다)</div>
+            <div className="text-text-muted text-3xl">(결과 없음)</div>
           )}
         </div>
       </div>
