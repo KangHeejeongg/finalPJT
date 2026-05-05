@@ -44,24 +44,24 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   return (
     <div className="flex h-full flex-col">
       <div className="grid flex-1 grid-cols-2 items-stretch gap-6 overflow-hidden px-6 py-4">
-        <div className="flex min-h-0 min-w-0 flex-col items-center justify-center gap-3">
-          <div className="min-h-0 w-full flex-1">
-            <SignerAvatarStage>
-              <AvatarVideoPlayer
-                keypointSequence={keypointSequence}
-                playbackSpeed={playbackSpeed}
-                replayNonce={replayNonce}
-                onPlay={handlePlay}
-                onEnded={handleEnded}
-                // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
-              />
-            </SignerAvatarStage>
-          </div>
-          <SignerSpeedPills />
+        <div className="min-h-0 min-w-0">
+          <SignerAvatarStage>
+            <AvatarVideoPlayer
+              keypointSequence={keypointSequence}
+              playbackSpeed={playbackSpeed}
+              replayNonce={replayNonce}
+              onPlay={handlePlay}
+              onEnded={handleEnded}
+              // renderFrame: AI 팀 three.js AvatarRenderer 연결 시 추가 예정
+            />
+          </SignerAvatarStage>
         </div>
-        <div className="flex min-w-0 flex-col justify-center gap-5 overflow-y-auto">
-          <div className="text-signer-action-hover text-2xl font-medium tracking-wider uppercase">
-            직원 보낸 내용
+        <div className="flex min-w-0 flex-col gap-5 overflow-y-auto">
+          <div className="flex items-center justify-between gap-4">
+            <div className="text-signer-action-hover text-2xl font-medium tracking-wider uppercase">
+              직원 보낸 내용
+            </div>
+            <SignerSpeedPills />
           </div>
           {glosses.length > 0 ? (
             <div className="flex flex-wrap items-center gap-4">
