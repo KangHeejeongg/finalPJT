@@ -48,7 +48,11 @@ const SignerPageContent = () => {
     showConnectionBanner || showErrorInline ? (
       <div className="flex flex-col gap-2">
         {showConnectionBanner && <ConnectionStatusBanner readyState={readyState} />}
-        {showErrorInline && <ErrorInline onDismiss={clearError}>{errorMessage}</ErrorInline>}
+        {showErrorInline && (
+          <ErrorInline tone="signer" onDismiss={clearError}>
+            {errorMessage}
+          </ErrorInline>
+        )}
       </div>
     ) : null;
 

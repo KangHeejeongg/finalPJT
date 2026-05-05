@@ -128,12 +128,14 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
     <div className="flex h-full flex-col">
       {error && (
         <div className="px-4 pt-2">
-          <ErrorInline>{error}</ErrorInline>
+          <ErrorInline tone="signer">{error}</ErrorInline>
         </div>
       )}
       {!error && tooShortError && (
         <div className="px-4 pt-2">
-          <ErrorInline onDismiss={() => setTooShortError(null)}>{tooShortError}</ErrorInline>
+          <ErrorInline tone="signer" onDismiss={() => setTooShortError(null)}>
+            {tooShortError}
+          </ErrorInline>
         </div>
       )}
 

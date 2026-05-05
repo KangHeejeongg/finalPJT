@@ -27,7 +27,7 @@ export const SignerIdleScreen = ({ dispatch }: Props) => {
     <div className="relative flex h-full flex-col items-center justify-center gap-8 px-8 pt-10 pb-8">
       {errorMessage && (
         <div className="absolute top-4 right-4 left-4">
-          <ErrorInline>{errorMessage}</ErrorInline>
+          <ErrorInline tone="signer">{errorMessage}</ErrorInline>
         </div>
       )}
 
