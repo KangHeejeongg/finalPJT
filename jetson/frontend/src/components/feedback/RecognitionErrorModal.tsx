@@ -14,12 +14,12 @@ const toneActionStyles: Record<'hearing' | 'signer', string> = {
 
 const sizeStyles = {
   hearing: {
-    card: 'max-w-[320px] gap-1.5 px-6 pt-6 pb-4',
-    iconWrap: 'mb-1.5',
-    iconSize: 36,
-    title: 'text-lg font-semibold',
-    description: 'text-sm mb-3',
-    button: 'text-sm py-2.5 rounded-md',
+    card: 'max-w-[460px] gap-3 px-8 pt-8 pb-6',
+    iconWrap: 'mb-3',
+    iconSize: 52,
+    title: 'text-3xl font-bold',
+    description: 'text-2xl mb-5',
+    button: 'text-2xl py-4 rounded-xl',
   },
   signer: {
     card: 'max-w-[460px] gap-3 px-8 pt-8 pb-6',
