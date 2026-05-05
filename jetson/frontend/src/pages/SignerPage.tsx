@@ -59,7 +59,6 @@ const SignerPageContent = () => {
           <StatusBar
             left={<SignerStateBadge state={state} />}
             right={<PeerStatusBadge peerConnected={peerConnected} peerLabel="직원" />}
-            tone="signer"
           />
         }
         notification={notification}
