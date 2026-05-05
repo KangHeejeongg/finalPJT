@@ -117,7 +117,7 @@ export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replay
   };
 
   return (
-    <div className="border-border-light bg-surface-screen flex items-center gap-4 rounded-2xl border px-5 py-5 shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.04)]">
+    <div className="border-border-light bg-surface-screen flex items-center gap-5 rounded-2xl border px-6 py-6 shadow-[0_8px_24px_rgba(0,0,0,0.06),0_2px_6px_rgba(0,0,0,0.04)]">
       <audio ref={audioRef} preload="auto" />
 
       <button
@@ -125,23 +125,23 @@ export const VoicePlayer = ({ audio, playbackSpeed = 1, autoPlay = false, replay
         onClick={togglePlay}
         disabled={disabled}
         aria-label={playing ? '일시정지' : '재생'}
-        className="bg-hearing-action hover:bg-hearing-action-hover flex size-14 flex-shrink-0 items-center justify-center rounded-full shadow-[0_6px_16px_rgba(181,174,229,0.45)] transition-transform active:scale-[0.96] disabled:opacity-50 disabled:active:scale-100"
+        className="bg-hearing-action hover:bg-hearing-action-hover flex size-16 flex-shrink-0 items-center justify-center rounded-full shadow-[0_6px_16px_rgba(181,174,229,0.45)] transition-transform active:scale-[0.96] disabled:opacity-50 disabled:active:scale-100"
       >
         {playing ? (
-          <Pause size={24} fill="white" stroke="white" strokeWidth={1.5} />
+          <Pause size={28} fill="white" stroke="white" strokeWidth={1.5} />
         ) : (
-          <Play size={24} fill="white" stroke="white" strokeWidth={1.5} className="translate-x-[1px]" />
+          <Play size={28} fill="white" stroke="white" strokeWidth={1.5} className="translate-x-[1px]" />
         )}
       </button>
 
-      <div className="flex flex-1 flex-col gap-2">
-        <div className="h-2.5 w-full overflow-hidden rounded-full bg-neutral-200">
+      <div className="flex flex-1 flex-col gap-3">
+        <div className="h-3 w-full overflow-hidden rounded-full bg-neutral-200">
           <div
             className="bg-hearing-action h-full rounded-full transition-[width] duration-150"
             style={{ width: `${progressPct}%` }}
           />
         </div>
-        <div className="text-text-secondary flex justify-between text-base tabular-nums">
+        <div className="text-text-secondary flex justify-between text-2xl tabular-nums">
           <span>{formatTime(currentTime)}</span>
           <span>{formatTime(duration)}</span>
         </div>
