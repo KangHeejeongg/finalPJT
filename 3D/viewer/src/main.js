@@ -185,7 +185,7 @@ function wordFps() {
 
 function playbackSpeed() {
   const value = Number(playbackSpeedSelect?.value || 1);
-  return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.5, 1);
+  return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 1);
 }
 
 function setStatus(message) {
