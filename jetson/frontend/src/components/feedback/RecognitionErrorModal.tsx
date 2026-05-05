@@ -57,10 +57,10 @@ export const RecognitionErrorModal = ({
             fill="none"
             aria-hidden="true"
           >
-            <circle cx="12" cy="12" r="11" fill="#D9525E" />
+            <circle cx="12" cy="12" r="11" className="fill-red-500" />
             <path
               d="M12 7v5.5M12 16v.5"
-              stroke="#FFFFFF"
+              className="stroke-neutral-0"
               strokeWidth="2.2"
               strokeLinecap="round"
             />
