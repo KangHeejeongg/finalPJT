@@ -6,11 +6,29 @@ type ConnectionStatusBannerProps = {
   readyState: ReadyState;
   // 끊김 노출 임계 (ms). 잠깐 깜빡이는 건 무시. 기본 2000ms
   delayMs?: number;
+  // signer tone은 농인 가독성 베이스라인 사이즈 + 글로스 카피 적용. hearing 기본값.
+  tone?: 'hearing' | 'signer';
 };
+
+// 평문 원본 ↔ 글로스 매핑 (signer tone):
+//   - '지금 연결을 다시 시도하고 있어요...' → '연결 / 다시 시도'
+const styleConfig = {
+  hearing: {
+    container: 'gap-2.5 px-3 py-2.5 text-sm rounded-md',
+    dot: 'size-2',
+    message: '지금 연결을 다시 시도하고 있어요...',
+  },
+  signer: {
+    container: 'gap-4 px-5 py-3.5 text-2xl rounded-xl font-medium',
+    dot: 'size-3',
+    message: '연결 / 다시 시도',
+  },
+} as const;
 
 export const ConnectionStatusBanner = ({
   readyState,
   delayMs = 2000,
+  tone = 'hearing',
 }: ConnectionStatusBannerProps) => {
   const [visible, setVisible] = useState(false);
 
@@ -33,14 +51,16 @@ export const ConnectionStatusBanner = ({
 
   if (!visible) return null;
 
+  const style = styleConfig[tone];
+
   return (
     <div
-      className="border-border-default bg-neutral-100 text-text-primary flex items-center gap-2.5 rounded-md border px-3 py-2.5 text-sm"
+      className={`border-border-default bg-neutral-100 text-text-primary flex items-center border ${style.container}`}
       role="status"
       aria-live="polite"
     >
-      <div className="size-2 flex-shrink-0 animate-pulse rounded-full bg-amber-500" />
-      <span>지금 연결을 다시 시도하고 있어요...</span>
+      <div className={`flex-shrink-0 animate-pulse rounded-full bg-amber-500 ${style.dot}`} />
+      <span>{style.message}</span>
     </div>
   );
 };
