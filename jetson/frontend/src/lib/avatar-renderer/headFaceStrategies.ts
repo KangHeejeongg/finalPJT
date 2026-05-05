@@ -74,8 +74,10 @@ const emptyMorphs = () => ({
 
 export const computeHeadFaceStrategy = (
   frameData: ViewerFrame,
-  _options: { faceCalibration?: unknown; mode?: FaceMode } = {},
+  options: { faceCalibration?: unknown; mode?: FaceMode } = {},
 ): HeadFaceResult => {
+  void options;
+
   const face2d = frameData.people.face_keypoints_2d;
   const face3d = frameData.people.face_keypoints_3d;
   const leftEye = face2d.length ? face2d.slice(36 * 3, 42 * 3) : [];
