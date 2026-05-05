@@ -284,8 +284,12 @@ function wordIndexPlugin(urlPath, rootDir) {
                 mlp_v0_5_QA: 3,
                 mlp_v0_5_QA_full: 4,
                 post_v0_5_QA_full: 5,
-                post_v0_5_QA: 6,
-                qa: 7,
+                post_v0_5_ik_QA_full: 6,
+                post_v0_5_motion_ik_QA_full: 7,
+                post_v0_5_QA: 8,
+                post_v0_5_ik_QA: 9,
+                post_v0_5_motion_ik_QA: 10,
+                qa: 11,
               };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
@@ -306,6 +310,28 @@ function wordIndexPlugin(urlPath, rootDir) {
 }
 
 function wordQaInfo(word) {
+  const postMotionIkV05Match = /^post_v0_5_motion_ik_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (postMotionIkV05Match) {
+    const isFull = Boolean(postMotionIkV05Match[1]);
+    const sourceWord = postMotionIkV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_motion_ik_QA_full' : 'post_v0_5_motion_ik_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_motion_ik_full' : 'post_0.5_motion_ik'} ${sourceWord}`,
+    };
+  }
+
+  const postIkV05Match = /^post_v0_5_ik_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (postIkV05Match) {
+    const isFull = Boolean(postIkV05Match[1]);
+    const sourceWord = postIkV05Match[3];
+    return {
+      kind: isFull ? 'post_v0_5_ik_QA_full' : 'post_v0_5_ik_QA',
+      sourceWord,
+      label: `${isFull ? 'post_0.5_ik_full' : 'post_0.5_ik'} ${sourceWord}`,
+    };
+  }
+
   const v05Match = /^mlp_v0_5_QA_(full_)?(\d+)_(.+)$/.exec(word);
   if (v05Match) {
     const isFull = Boolean(v05Match[1]);
