@@ -6,7 +6,7 @@ type Props = { dispatch: SignerDispatch };
 
 export const SignerDeliveredScreen = ({ dispatch }: Props) => (
   <div className="flex h-full flex-col">
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 px-4 py-6 text-center">
+    <div className="flex flex-1 flex-col items-center justify-center gap-2.5 px-4 py-6 text-center">
       <div className="bg-signer-action flex size-[44px] items-center justify-center rounded-full shadow-[0_6px_16px_rgba(245,174,188,0.45)]">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <path
@@ -19,8 +19,8 @@ export const SignerDeliveredScreen = ({ dispatch }: Props) => (
         </svg>
       </div>
 
-      <div className="text-text-primary text-xl font-semibold">직원에게 전달되었습니다</div>
-      <div className="text-text-muted text-base leading-relaxed">
+      <div className="text-text-primary text-base font-semibold">직원에게 전달되었습니다</div>
+      <div className="text-text-muted text-sm leading-relaxed">
         직원 답변을 기다리는 중...
       </div>
     </div>

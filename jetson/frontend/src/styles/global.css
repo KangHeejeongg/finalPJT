@@ -23,7 +23,8 @@
   --color-pink-100: #feeff1; /* 연한 핑크 - 헤더 배경 */
   --color-pink-300: #fbcfd8; /* 중간 - border, divider */
   --color-pink-500: #f5aebc; /* 메인 핑크 - 액션 버튼, 상태 점 */
-  --color-pink-700: #d68798; /* 진한 핑크 - 호버, 강조 */
+  --color-pink-600: #ec90a3; /* 호버용 - 500 채도 유지하면서 명도만 살짝 다운 */
+  --color-pink-700: #d68798; /* 진한 핑크 - 강조, 포커스 링 */
 
   /* === Red (에러 전용) === */
   --color-red-100: #fce4e6;
@@ -64,7 +65,7 @@
   --color-signer-bg: var(--color-pink-100);
   --color-signer-border: var(--color-pink-300);
   --color-signer-action: var(--color-pink-500);
-  --color-signer-action-hover: var(--color-pink-700);
+  --color-signer-action-hover: var(--color-pink-600);
   --color-signer-action-fg: var(--color-text-primary);
   --color-signer-dot: var(--color-pink-500);
   --color-signer-focus-ring: var(--color-pink-700);
