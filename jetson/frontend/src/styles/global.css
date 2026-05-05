@@ -16,7 +16,8 @@
   --color-lavender-100: #f1eff7; /* 연한 라벤더 - 헤더 배경 */
   --color-lavender-300: #dbd6ef; /* 중간 - border, divider */
   --color-lavender-500: #b5aee5; /* 메인 라벤더 - 액션 버튼, 상태 점 */
-  --color-lavender-700: #9389cf; /* 진한 라벤더 - 호버, 강조 */
+  --color-lavender-600: #a59ddc; /* 호버용 - 500 채도 유지하면서 명도만 살짝 다운 */
+  --color-lavender-700: #9389cf; /* 진한 라벤더 - 강조, 포커스 링 */
 
   /* === Pink scale (농인 / Signer) === */
   --color-pink-50: #fff8f9; /* 가장 옅음 - subtle tint */
@@ -56,7 +57,7 @@
   --color-hearing-bg: var(--color-lavender-100);
   --color-hearing-border: var(--color-lavender-300);
   --color-hearing-action: var(--color-lavender-500);
-  --color-hearing-action-hover: var(--color-lavender-700);
+  --color-hearing-action-hover: var(--color-lavender-600);
   --color-hearing-action-fg: var(--color-text-primary);
   --color-hearing-dot: var(--color-lavender-500);
   --color-hearing-focus-ring: var(--color-lavender-700);
