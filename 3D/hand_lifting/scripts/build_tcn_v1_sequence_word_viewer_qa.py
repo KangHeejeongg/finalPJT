@@ -64,6 +64,12 @@ def parse_args() -> argparse.Namespace:
         default="mlp_v0_5_QA_full",
         help="Existing QA prefix whose source words should be mirrored.",
     )
+    parser.add_argument(
+        "--source-mode",
+        choices=("original", "matched-copy"),
+        default="original",
+        help="Use original source word JSON or the matched QA copy as inference input.",
+    )
     parser.add_argument("--limit", type=int, default=0, help="Optional cap after mirrored QA files are sorted.")
     parser.add_argument("--batch-size", type=int, default=512)
     parser.add_argument("--window-size", type=int, default=15)
@@ -309,20 +315,24 @@ def main() -> int:
     for item in sources:
         source_word = item["source_word"]
         source_path = args.word_root / f"{source_word}.json"
+        inference_path = Path(item["matched_file"]) if args.source_mode == "matched-copy" else source_path
         output_word = f"{args.prefix}_{item['index']:02d}_{source_word}"
         output_path = args.word_root / f"{output_word}.json"
         if args.skip_existing and output_path.exists():
             skipped_existing.append({"source_word": source_word, "output": str(output_path)})
             continue
         try:
-            if not source_path.exists():
-                raise FileNotFoundError(source_path)
-            payload = build_estimated_word(load_json(source_path), model, checkpoint, device, args, output_word, source_word)
+            if not inference_path.exists():
+                raise FileNotFoundError(inference_path)
+            payload = build_estimated_word(load_json(inference_path), model, checkpoint, device, args, output_word, source_word)
+            payload["viewer_qa_alias"]["inference_source_file"] = inference_path.name
+            payload["viewer_qa_alias"]["source_mode"] = args.source_mode
             write_json(output_path, payload)
             created.append(
                 {
                     "source_word": source_word,
                     "qa_word": output_word,
+                    "inference_source": str(inference_path),
                     "output": str(output_path),
                     "processed": payload["sample"]["processing"]["estimated_3d_frame_count_processed"],
                     "skipped": payload["sample"]["processing"]["estimated_3d_frame_count_skipped"],
@@ -338,6 +348,7 @@ def main() -> int:
         "checkpoint": str(args.checkpoint),
         "prefix": args.prefix,
         "match_prefix": args.match_prefix,
+        "source_mode": args.source_mode,
         "window_size": args.window_size,
         "center_index": args.center_index,
         "requested_count": len(sources),
