@@ -11,6 +11,8 @@ from fastapi import File, UploadFile
 from app.api.deps import get_container
 from app.api.schemas import (
     HealthResponse,
+    RecommendRequest,
+    RecommendResponse,
     SignToSpeechApiResponse,
     SignToSpeechAudioPayload,
     SignToSpeechRequest,
@@ -100,6 +102,12 @@ def text_to_sign(
     payload: TextRequest,
     container: RuntimeContainer = Depends(get_container),
 ) -> SpeechToSignKeypointResponse:
-    
     service = SpeechToSignService(container)
     return SpeechToSignKeypointResponse(**service.text_to_keypoints(payload.text))
+
+
+@router.post("/gloss/recommend", response_model=RecommendResponse)
+def recommend(req: RecommendRequest) -> RecommendResponse:
+    return RecommendResponse(
+        recommendations=["나", "아프다", "병원", "어디", "약", "없다", "많이", "심하다"]
+    )
