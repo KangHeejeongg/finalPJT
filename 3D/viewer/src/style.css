@@ -51,6 +51,7 @@ body.embed-mode #app {
 }
 
 body.embed-mode .left-column,
+body.embed-mode .sentence-left-column,
 body.embed-mode .controls-card {
   display: none;
 }
