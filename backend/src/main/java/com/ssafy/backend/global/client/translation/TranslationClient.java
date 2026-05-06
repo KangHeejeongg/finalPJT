@@ -11,6 +11,7 @@ import java.io.ByteArrayInputStream;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -28,14 +29,12 @@ import org.springframework.web.client.RestClient;
 @RequiredArgsConstructor
 public class TranslationClient {
 
-    private final RestClient.Builder restClientBuilder;
+    private final RestClient translationRestClient;
     private final TranslationProperties properties;
 
     public Sign2SpeechResponse sign2speech(Sign2SpeechRequest request) {
-        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
-
         try {
-            return restClient.post()
+            return translationRestClient.post()
                     .uri(properties.getSignToSpeechPath())
                     .body(request)
                     .retrieve()
@@ -61,15 +60,13 @@ public class TranslationClient {
             @NonNull String contentType,
             @NonNull byte[] audioBytes
     ) {
-        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
-
         MultiValueMap<String, Object> body = new LinkedMultiValueMap<>();
         HttpHeaders fileHeaders = new HttpHeaders();
         fileHeaders.setContentType(MediaType.parseMediaType(contentType));
         body.add("file", new HttpEntity<>(new NamedByteArrayResource(fileName, audioBytes), fileHeaders));
 
         try {
-            return restClient.post()
+            return translationRestClient.post()
                     .uri(properties.getSpeechToSignPath())
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .body(body)
@@ -98,13 +95,12 @@ public class TranslationClient {
     }
 
     public Speech2SignResponse text2sign(@NonNull String text) {
-        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
         Speech2SignTextRequest request = Speech2SignTextRequest.builder()
                 .text(text)
                 .build();
 
         try {
-            return restClient.post()
+            return translationRestClient.post()
                     .uri(properties.getTextToSignPath())
                     .body(request)
                     .retrieve()
@@ -128,10 +124,8 @@ public class TranslationClient {
     }
 
     public AudioAssetResponse getAudioAsset(@NonNull String fileName) {
-        RestClient restClient = restClientBuilder.baseUrl(properties.getBaseUrl()).build();
-
         try {
-            ResponseEntity<byte[]> response = restClient.get()
+            ResponseEntity<byte[]> response = translationRestClient.get()
                     .uri(properties.getAudioAssetPath() + "/{fileName}", fileName)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
