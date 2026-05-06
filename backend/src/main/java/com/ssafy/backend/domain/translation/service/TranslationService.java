@@ -3,6 +3,7 @@ package com.ssafy.backend.domain.translation.service;
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Speech2SignTextServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.GlossesToSpeechServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechAudioServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
 import com.ssafy.backend.domain.translation.service.response.Speech2SignServiceResponse;
@@ -121,6 +122,31 @@ public class TranslationService {
         log.info("text-to-sign service response end - glossCount={}, frameCount={}, elapsedMs={}",
                 glossCount,
                 frameCount,
+                elapsedMs);
+
+        return serviceResponse;
+    }
+
+    public Sign2SpeechServiceResponse glossesToSpeech(GlossesToSpeechServiceRequest request) {
+        List<String> glosses = request.getGlosses() != null ? request.getGlosses() : List.of();
+        long startAt = System.currentTimeMillis();
+        log.info("glosses-to-speech service request start - glossCount={}", glosses.size());
+
+        Sign2SpeechResponse response = translationClient.glossesToSpeech(glosses);
+        Sign2SpeechServiceResponse serviceResponse = Sign2SpeechServiceResponse.builder()
+                .type(response.getType())
+                .source(response.getSource())
+                .glosses(response.getGlosses())
+                .korean(response.getKorean())
+                .audioUrl(toSpringAudioUrl(response.getAudioUrl()))
+                .audio(toAudioResponse(response.getAudio()))
+                .build();
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        boolean hasAudio = serviceResponse.getAudioUrl() != null && !serviceResponse.getAudioUrl().isBlank();
+        log.info("glosses-to-speech service response end - glossCount={}, hasAudio={}, elapsedMs={}",
+                glosses.size(),
+                hasAudio,
                 elapsedMs);
 
         return serviceResponse;

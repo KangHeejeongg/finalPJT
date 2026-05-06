@@ -15,7 +15,7 @@ export const PeerStatusBadge = ({ peerConnected, peerLabel }: PeerStatusBadgePro
       <span
         className={`rounded-pill h-2 w-2 ${
           peerConnected
-            ? 'bg-[#6dc88a] shadow-[0_0_0_2px_rgba(109,200,138,0.18)]'
+            ? 'bg-status-online ring-status-online/20 ring-2'
             : 'bg-neutral-300'
         }`}
       />

@@ -1,4 +1,7 @@
 from fastapi import WebSocket
+import logging
+
+logger = logging.getLogger(__name__)
 
 
 class ConnectionManager:
@@ -7,7 +10,20 @@ class ConnectionManager:
         self.signer: WebSocket | None = None
 
     async def connect(self, role: str, websocket: WebSocket) -> None:
+
+        logger.info(
+            "WebSocket connect requested: role=%s client=%s",
+            role,
+            websocket.client,
+        )
+
         await websocket.accept()
+
+        logger.info(
+            "WebSocket connected: role=%s client=%s",
+            role,
+            websocket.client,
+        )
 
         previous = self._get(role)
         if previous is not None:
@@ -67,12 +83,13 @@ class ConnectionManager:
                 {"type": "processing", "pipeline": pipeline},
             )
 
-    async def send_error(self, role: str, message: str) -> None:
+    async def send_error(self, role: str, message: str | dict) -> None:
         websocket = self._get(role)
         if websocket is not None:
+            payload = {"type": "error", "message": message} if isinstance(message, str) else {"type": "error", **message}
             await self._safe_send(
                 websocket,
-                {"type": "error", "message": message},
+                payload,
             )
 
     def _get(self, role: str) -> WebSocket | None:
