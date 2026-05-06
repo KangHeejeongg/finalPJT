@@ -12,12 +12,12 @@ export const TtsToggle = () => {
       aria-checked={ttsEnabled}
       aria-label="음성 듣기 토글"
       onClick={toggleTts}
-      className="rounded-pill bg-hearing-bg text-text-secondary inline-flex select-none items-center gap-2.5 px-3 py-1.5 text-sm transition-transform active:scale-[0.98]"
+      className="rounded-pill bg-hearing-bg text-text-secondary inline-flex select-none items-center gap-3 px-4 py-2 text-base transition-transform active:scale-[0.98]"
     >
       {ttsEnabled ? (
-        <Volume2 size={16} strokeWidth={2} aria-hidden="true" />
+        <Volume2 size={18} strokeWidth={2} aria-hidden="true" />
       ) : (
-        <VolumeX size={16} strokeWidth={2} aria-hidden="true" />
+        <VolumeX size={18} strokeWidth={2} aria-hidden="true" />
       )}
       <span>음성 듣기</span>
       <span

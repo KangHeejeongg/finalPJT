@@ -14,8 +14,8 @@ type ConnectionStatusBannerProps = {
 //   - '지금 연결을 다시 시도하고 있어요...' → '연결 / 다시 시도'
 const styleConfig = {
   hearing: {
-    container: 'gap-2.5 px-3 py-2.5 text-sm rounded-md',
-    dot: 'size-2',
+    container: 'gap-4 px-5 py-3.5 text-2xl rounded-xl font-medium',
+    dot: 'size-3',
     message: '지금 연결을 다시 시도하고 있어요...',
   },
   signer: {

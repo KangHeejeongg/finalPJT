@@ -2,6 +2,7 @@ package com.ssafy.backend.domain.translation.controller;
 
 import com.ssafy.backend.domain.translation.controller.request.Sign2SpeechRequest;
 import com.ssafy.backend.domain.translation.controller.request.Speech2SignTextRequest;
+import com.ssafy.backend.domain.translation.controller.request.GlossesToSpeechRequest;
 import com.ssafy.backend.domain.translation.controller.response.Sign2SpeechResponse;
 import com.ssafy.backend.domain.translation.controller.response.Speech2SignResponse;
 import com.ssafy.backend.domain.translation.service.TranslationService;
@@ -55,7 +56,7 @@ public class TranslationController {
         return ResponseEntity.ok(ApiResponse.success(Sign2SpeechResponse.from(serviceResponse)));
     }
 
-    @PostMapping(value = "/speech-to-sign/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/speech-to-sign", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Speech2SignResponse>> speech2sign(
             @RequestPart("file") MultipartFile file
     ) throws IOException {
@@ -92,7 +93,7 @@ public class TranslationController {
         return ResponseEntity.ok(ApiResponse.success(Speech2SignResponse.from(serviceResponse)));
     }
 
-    @PostMapping("/speech-to-sign/text")
+    @PostMapping("/text-to-sign")
     public ResponseEntity<ApiResponse<Speech2SignResponse>> text2sign(
             @RequestBody @Valid Speech2SignTextRequest request
     ) {
@@ -115,5 +116,27 @@ public class TranslationController {
                 elapsedMs);
 
         return ResponseEntity.ok(ApiResponse.success(Speech2SignResponse.from(serviceResponse)));
+    }
+
+    @PostMapping("/glosses-to-speech")
+    public ResponseEntity<ApiResponse<Sign2SpeechResponse>> glossesToSpeech(
+            @RequestBody @Valid GlossesToSpeechRequest request
+    ) {
+        int glossCount = request.getGlosses() != null ? request.getGlosses().size() : 0;
+        long startAt = System.currentTimeMillis();
+
+        log.info("glosses-to-speech request received - glossCount={}", glossCount);
+
+        Sign2SpeechServiceResponse serviceResponse = translationService.glossesToSpeech(request.toServiceRequest());
+
+        long elapsedMs = System.currentTimeMillis() - startAt;
+        boolean hasAudio = serviceResponse.getAudioUrl() != null && !serviceResponse.getAudioUrl().isBlank();
+
+        log.info("glosses-to-speech response returned - glossCount={}, hasAudio={}, elapsedMs={}",
+                glossCount,
+                hasAudio,
+                elapsedMs);
+
+        return ResponseEntity.ok(ApiResponse.success(Sign2SpeechResponse.from(serviceResponse)));
     }
 }
