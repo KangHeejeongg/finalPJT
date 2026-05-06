@@ -9,6 +9,15 @@ class TextRequest(BaseModel):
     text: str = Field(..., min_length=1)
 
 
+class RecommendRequest(BaseModel):
+    category: str
+    sequence: list[str]
+
+
+class RecommendResponse(BaseModel):
+    recommendations: list[str]
+
+
 class GlossRequest(BaseModel):
     gloss: str = Field(..., min_length=1)
 
