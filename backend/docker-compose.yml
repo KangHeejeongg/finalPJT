@@ -7,7 +7,7 @@ services:
       - "8081:8080"
     restart: always
     env_file:
-      - .env
+      - /home/ubuntu/env/backend.env
     environment:
       - SIGN2SPEECH_FASTAPI_BASE_URL=${SIGN2SPEECH_FASTAPI_BASE_URL}
       - SIGN2SPEECH_FASTAPI_SIGN2SPEECH_PATH=${SIGN2SPEECH_FASTAPI_SIGN2SPEECH_PATH}
