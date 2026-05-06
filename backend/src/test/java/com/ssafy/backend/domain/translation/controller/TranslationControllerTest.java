@@ -88,7 +88,7 @@ class TranslationControllerTest extends RestControllerTestSupport {
         );
 
         // when & then
-        mockMvc.perform(multipart("/api/translation/speech-to-sign/audio")
+        mockMvc.perform(multipart("/api/translation/speech-to-sign")
                         .file(file))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("SUCCESS"))
@@ -189,7 +189,7 @@ class TranslationControllerTest extends RestControllerTestSupport {
         given(translationService.text2sign(any())).willReturn(serviceResponse);
 
         // when & then
-        mockMvc.perform(post("/api/translation/speech-to-sign/text")
+        mockMvc.perform(post("/api/translation/text-to-sign")
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {
@@ -342,7 +342,7 @@ class TranslationControllerTest extends RestControllerTestSupport {
         );
 
         // when & then
-        mockMvc.perform(multipart("/api/translation/speech-to-sign/audio")
+        mockMvc.perform(multipart("/api/translation/speech-to-sign")
                         .file(file))
                 .andExpect(status().isBadGateway())
                 .andExpect(jsonPath("$.code").value(errorCode.name()))
@@ -356,7 +356,7 @@ class TranslationControllerTest extends RestControllerTestSupport {
                 .willThrow(new TranslationClientException(errorCode));
 
         // when & then
-        mockMvc.perform(post("/api/translation/speech-to-sign/text")
+        mockMvc.perform(post("/api/translation/text-to-sign")
                         .contentType(APPLICATION_JSON)
                         .content("""
                                 {

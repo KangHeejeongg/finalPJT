@@ -56,7 +56,7 @@ public class TranslationController {
         return ResponseEntity.ok(ApiResponse.success(Sign2SpeechResponse.from(serviceResponse)));
     }
 
-    @PostMapping(value = "/speech-to-sign/audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/speech-to-sign", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<ApiResponse<Speech2SignResponse>> speech2sign(
             @RequestPart("file") MultipartFile file
     ) throws IOException {
@@ -93,7 +93,7 @@ public class TranslationController {
         return ResponseEntity.ok(ApiResponse.success(Speech2SignResponse.from(serviceResponse)));
     }
 
-    @PostMapping("/speech-to-sign/text")
+    @PostMapping("/text-to-sign")
     public ResponseEntity<ApiResponse<Speech2SignResponse>> text2sign(
             @RequestBody @Valid Speech2SignTextRequest request
     ) {
