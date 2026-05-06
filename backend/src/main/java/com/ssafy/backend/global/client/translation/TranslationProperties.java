@@ -26,4 +26,7 @@ public class TranslationProperties {
 
     @NotBlank
     private String textToSignPath;
+
+    @NotBlank
+    private String glossRecommendPath;
 }
