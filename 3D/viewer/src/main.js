@@ -467,6 +467,14 @@ async function loadWord(input = wordInput.value) {
   setStatus(`Loaded ${payload.word || input} | ${frames.length} frames @ ${wordFps()}fps | ${playbackSpeed()}x`);
   configureKeypointCanvas();
   showFrame(0);
+  if (embeddedMode && window.parent !== window) {
+    window.parent.postMessage({
+      type: 'word-viewer:loaded',
+      word: payload.word || input,
+      frameCount: frames.length,
+      fps: wordFps(),
+    }, window.location.origin);
+  }
 
   if (autoplayOnReady) {
     playWord();
