@@ -25,7 +25,7 @@ export const ActionButton = ({
   return (
     <button
       type="button"
-      className={`rounded-md px-6 py-3 text-base font-semibold transition-transform active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${variantStyles[variant]} ${className ?? ''}`}
+      className={`rounded-xl px-7 py-4 text-2xl font-semibold transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 ${variantStyles[variant]} ${className ?? ''}`}
       {...rest}
     >
       {children}

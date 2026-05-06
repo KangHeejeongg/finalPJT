@@ -18,21 +18,17 @@ repositories {
 }
 
 dependencies {
-	// Spring MVC, REST API, 내장 Tomcat 지원
 	implementation 'org.springframework.boot:spring-boot-starter-web'
-	// Bean Validation 지원 (@Valid, @NotNull, @NotBlank 등)
 	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	// 메인 소스에서 Lombok 어노테이션 사용
+
+	// swagger
+	implementation 'org.apache.commons:commons-lang3:3.18.0'
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.8.13'
 	compileOnly 'org.projectlombok:lombok'
-	// 컴파일 시 Lombok 기반 코드 생성
 	annotationProcessor 'org.projectlombok:lombok'
-	// Spring Boot 테스트 지원 (JUnit, MockMvc, AssertJ 등)
 	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	// JUnit Platform 기반 테스트 실행 지원
 	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-	// 테스트 소스에서 Lombok 어노테이션 사용
 	testCompileOnly 'org.projectlombok:lombok'
-	// 테스트 컴파일 시 Lombok 기반 코드 생성
 	testAnnotationProcessor 'org.projectlombok:lombok'
 }
 

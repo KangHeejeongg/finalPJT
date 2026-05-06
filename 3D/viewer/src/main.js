@@ -4,19 +4,12 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
   DEFAULT_FACE_MODE,
-  FACE_MODES,
-  buildSequenceFaceCalibrationFromFrames,
   computeHeadFaceStrategy,
 } from './lib/head-face-strategies.js';
 import { createKeypointPreview } from './preview/keypoint-preview.js';
-import {
-  buildCompareViewerUrl,
-  createSequenceStore,
-  getFrameNumberFromName,
-  pickRandomMiddleFrameName,
-} from './data/sequence-store.js';
 import { createRigController } from './viewer/rig-controller.js';
 import {
+  getKeypoint3DConfidence,
   getKeypoint3D,
   pointDirection,
 } from './viewer/keypoint-utils.js';
@@ -27,27 +20,33 @@ import {
 } from './viewer/body-motion.js';
 
 const container = document.querySelector('#viewer-canvas');
-const frameLabelEl = document.querySelector('#frame-label');
-const referenceVideoEl = document.querySelector('#reference-video');
+const frameLabelEl = document.querySelector('#word-frame-label');
 const keypointCanvas = document.querySelector('#keypoint-canvas');
+const referenceVideoEl = document.querySelector('#reference-video');
 const referenceFaceCanvas = document.querySelector('#reference-face-canvas');
 const keypointFaceCanvas = document.querySelector('#keypoint-face-canvas');
-const sequenceSelectEl = document.querySelector('#sequence-select');
+const wordSelect = document.querySelector('#word-select');
+const wordInput = document.querySelector('#word-input');
+const frameInput = document.querySelector('#word-frame-input');
+const loadButton = document.querySelector('#load-word');
+const playButton = document.querySelector('#play-word');
+const stopButton = document.querySelector('#stop-word');
+const qaWordFilterButton = document.querySelector('#qa-word-filter');
+const playbackSpeedSelect = document.querySelector('#playback-speed');
+const showFrameButton = document.querySelector('#show-word-frame');
 const expandButtons = document.querySelectorAll('.expand-button');
-const toggleKeypointCardButton = document.querySelector('#toggle-keypoint-card');
 
-const applyRandomFrameButton = document.querySelector('#apply-random-frame');
-const applySpecificFrameButton = document.querySelector('#apply-specific-frame');
-const playSequenceButton = document.querySelector('#play-sequence');
-const stopSequenceButton = document.querySelector('#stop-sequence');
-const frameNumberInput = document.querySelector('#frame-number-input');
-const compareLinkSummaryEl = document.querySelector('#compare-link-summary');
-const compareVersionSelectEl = document.querySelector('#compare-version-select');
-const openCompareVersionButton = document.querySelector('#open-compare-version');
+const urlParams = new URLSearchParams(window.location.search);
+const initialWord = urlParams.get('word') || urlParams.get('src') || '0';
+const autoplayOnReady = urlParams.get('autoplay') === '1';
+wordInput.value = initialWord;
+
+let wordIndexEntries = [];
+let qaOnlyWords = false;
+
 const {
   configureKeypointCanvas,
   renderKeypointPreview,
-  renderReferenceFaceZoom,
 } = createKeypointPreview({
   keypointCanvas,
   referenceVideoEl,
@@ -98,41 +97,22 @@ floor.rotation.x = -Math.PI / 2;
 floor.position.y = -0.02;
 scene.add(floor);
 
-const grid = new THREE.GridHelper(8, 16, '#475569', '#1f2937');
-scene.add(grid);
-
+scene.add(new THREE.GridHelper(8, 16, '#475569', '#1f2937'));
 const axes = new THREE.AxesHelper(0.75);
 axes.position.set(-1.2, 0.05, 0);
 scene.add(axes);
 
-const loader = new GLTFLoader();
-const urlParams = new URLSearchParams(window.location.search);
-const urlCorrectionMode = urlParams.get('correctionMode');
-const urlFaceMode = urlParams.get('faceMode');
-const manifestPath =
-  urlParams.get('manifest') ||
-  import.meta.env?.VITE_SEQUENCE_MANIFEST_PATH ||
-  '/data/sequence-manifest.json';
-const initialSequenceId = urlParams.get('sequence');
-const autoplayOnReady = urlParams.get('autoplay') === '1';
-const isEmbedMode = urlParams.get('embed') === '1';
-document.body.classList.toggle('embed-mode', isEmbedMode);
 const avatarState = {
   loaded: false,
-  waving: false,
-  correctionProfile: undefined,
-  correctionMode: urlCorrectionMode === 'linear' || urlCorrectionMode === 'rule'
-    ? urlCorrectionMode
-    : null,
-  faceMode: FACE_MODES.includes(urlFaceMode) ? urlFaceMode : DEFAULT_FACE_MODE,
-  faceCalibrationCache: new Map(),
-  faceCalibrationPromises: new Map(),
-  currentFrameName: null,
-  playbackAnimationFrame: null,
-  playbackFrameIndex: 0,
-  playbackFiles: [],
-  isSequencePlaying: false,
+  faceMode: DEFAULT_FACE_MODE,
   currentFrameData: null,
+  playbackAnimationFrame: null,
+  isPlaying: false,
+  playbackStartedAt: 0,
+  playbackStartFrame: 0,
+  pendingFrameIndex: 0,
+  word: null,
+  frames: [],
   bones: new Map(),
   bindRotations: new Map(),
   morphMeshes: [],
@@ -174,22 +154,7 @@ const avatarState = {
     jawRight: 0,
     jawForward: 0,
   },
-  sequenceReady: false,
-  viewerReadyEmitted: false,
-  isKeypointCardVisible: true,
 };
-const {
-  loadFrameManifest,
-  loadCompareManifestRegistry,
-  selectSequence,
-  getActiveSequence,
-  getActiveSequenceFiles,
-  loadFrameByName,
-  preloadAllFrames,
-  getCachedFrame,
-  buildFrameNameFromNumber,
-  resolveFrameNameAndIndex,
-} = createSequenceStore({ manifestPath });
 
 const {
   applyBoneQuaternion,
@@ -210,55 +175,250 @@ const {
   setBoneTowardDirectionFromParentSpace,
 });
 
-function postHostMessage(type, payload = {}) {
-  if (window.parent === window) {
+function wordFrames() {
+  return avatarState.frames;
+}
+
+function wordFps() {
+  return Number(avatarState.word?.sample?.segment?.fps) || 30;
+}
+
+function playbackSpeed() {
+  const value = Number(playbackSpeedSelect?.value || 1);
+  return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 1);
+}
+
+function setStatus(message) {
+  frameLabelEl.textContent = message;
+}
+
+function resolveWordUrl(input) {
+  const value = String(input || '').trim();
+
+  if (!value) {
+    throw new Error('Enter a word or word JSON path.');
+  }
+
+  if (value.endsWith('.json') || value.startsWith('/') || value.startsWith('http')) {
+    return value;
+  }
+
+  return `/words/${encodeURIComponent(value)}.json`;
+}
+
+async function fetchJson(url) {
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Failed to load ${url}: ${response.status}`);
+  }
+
+  return response.json();
+}
+
+async function loadWordIndex() {
+  try {
+    const payload = await fetchJson('/words-index.json');
+    wordIndexEntries = Array.isArray(payload.words) ? payload.words : [];
+    renderWordOptions();
+  } catch (error) {
+    console.warn(error);
+    wordSelect.innerHTML = '';
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = 'Word list unavailable';
+    wordSelect.append(option);
+    wordSelect.disabled = true;
+  }
+}
+
+function qaSourceWords(entries) {
+  const sources = new Set();
+  entries.forEach((entry) => {
+    if (entry.qaKind && entry.qaKind !== 'source') {
+      sources.add(entry.sourceWord);
+    }
+  });
+  return sources;
+}
+
+function renderWordOptions() {
+  const qaSources = qaSourceWords(wordIndexEntries);
+  const words = qaOnlyWords
+    ? wordIndexEntries.filter((entry) => qaSources.has(entry.sourceWord))
+    : wordIndexEntries;
+
+  wordSelect.innerHTML = '';
+
+  if (!words.length) {
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = qaOnlyWords ? 'No QA words' : 'No words';
+    wordSelect.append(option);
+    wordSelect.disabled = true;
     return;
   }
 
-  window.parent.postMessage(
-    {
-      source: 'sign-avatar-viewer',
-      type,
-      ...payload,
+  wordSelect.disabled = false;
+  words.forEach((entry) => {
+    const option = document.createElement('option');
+    option.value = entry.word;
+    option.textContent = entry.label ?? entry.word;
+    wordSelect.append(option);
+  });
+
+  const currentValue = String(wordInput.value || initialWord);
+  const selectedOption = Array.from(wordSelect.options).find((option) => option.value === currentValue)
+    ?? Array.from(wordSelect.options).find((option) => option.value === initialWord);
+  if (selectedOption) {
+    wordSelect.value = selectedOption.value;
+  }
+
+  if (qaWordFilterButton) {
+    qaWordFilterButton.classList.toggle('is-active', qaOnlyWords);
+    qaWordFilterButton.textContent = qaOnlyWords ? 'All Words' : 'QA Only';
+    qaWordFilterButton.title = qaOnlyWords ? 'Show all words' : 'Show only words that have QA copies';
+  }
+}
+
+function valuesFor(block, partName) {
+  const values = block?.[partName]?.values;
+  return Array.isArray(values) ? values : null;
+}
+
+function flattenPoints(points, fallbackSize) {
+  if (!Array.isArray(points)) {
+    return [];
+  }
+
+  const output = [];
+  points.forEach((point) => {
+    for (let index = 0; index < fallbackSize; index += 1) {
+      output.push(Number(point?.[index]) || 0);
+    }
+  });
+  return output;
+}
+
+function build3DFrame(imageFrame, depthFrame, explicitFrame, imageSpace) {
+  if (Array.isArray(explicitFrame)) {
+    return explicitFrame.flatMap((point, index) => {
+      const imagePoint = imageFrame?.[index] ?? [];
+      const x = Number(point?.[0]) || 0;
+      const y = Number(point?.[1]) || 0;
+      const z = Number(point?.[2]) || 0;
+      const confidence = Number(point?.[3] ?? imagePoint?.[2]) || 0;
+      return [x, y, z, confidence];
+    });
+  }
+
+  const width = Number(imageSpace?.width) || 1920;
+  const height = Number(imageSpace?.height) || 1080;
+  const coordinateScale = Math.max(1, height);
+
+  return (imageFrame ?? []).flatMap((point, index) => {
+    const depthPoint = depthFrame?.[index] ?? [];
+    const x = ((Number(point?.[0]) || 0) - width * 0.5) / coordinateScale;
+    const y = ((Number(point?.[1]) || 0) - height * 0.5) / coordinateScale;
+    const z = -(Number(depthPoint?.[0]) || 0);
+    const confidence = Math.min(
+      Number(point?.[2]) || 0,
+      Number(depthPoint?.[1] ?? point?.[2]) || 0,
+    );
+    return [x, y, z, confidence];
+  });
+}
+
+function pick3DBlock(keypoints, wordName = '') {
+  if (wordName.startsWith('post_v0_5') && keypoints?.postprocessed_3d) {
+    return keypoints.postprocessed_3d;
+  }
+
+  if (keypoints?.estimated_3d) {
+    return keypoints.estimated_3d;
+  }
+
+  if (keypoints?.calibrated_3d) {
+    return keypoints.calibrated_3d;
+  }
+
+  return null;
+}
+
+function buildWordFrames(payload) {
+  const sample = payload?.sample;
+  const keypoints = sample?.keypoints;
+  const image2d = keypoints?.image_2d;
+  const depthHint = keypoints?.depth_hint;
+  const explicit3d = pick3DBlock(keypoints, String(payload?.word || ''));
+  const imageSpace = sample?.spaces?.image_2d;
+
+  if (!sample || !image2d) {
+    throw new Error('Word JSON must contain sample.keypoints.image_2d.');
+  }
+
+  const pose2d = valuesFor(image2d, 'pose');
+  const left2d = valuesFor(image2d, 'left_hand');
+  const right2d = valuesFor(image2d, 'right_hand');
+  const face2d = valuesFor(image2d, 'face');
+
+  if (!pose2d || !left2d || !right2d || !face2d) {
+    throw new Error('Word JSON is missing 2D pose, hand, or face keypoints.');
+  }
+
+  const pose3d = valuesFor(explicit3d, 'pose');
+  const left3d = valuesFor(explicit3d, 'left_hand');
+  const right3d = valuesFor(explicit3d, 'right_hand');
+  const face3d = valuesFor(explicit3d, 'face');
+  const poseDepth = valuesFor(depthHint, 'pose');
+  const leftDepth = valuesFor(depthHint, 'left_hand');
+  const rightDepth = valuesFor(depthHint, 'right_hand');
+  const faceDepth = valuesFor(depthHint, 'face');
+  const frameCount = Number(sample.segment?.frame_count) || pose2d.length;
+
+  return Array.from({ length: frameCount }, (_, frameIndex) => ({
+    frame_index: frameIndex,
+    people: {
+      pose_keypoints_2d: flattenPoints(pose2d[frameIndex], 3),
+      hand_left_keypoints_2d: flattenPoints(left2d[frameIndex], 3),
+      hand_right_keypoints_2d: flattenPoints(right2d[frameIndex], 3),
+      face_keypoints_2d: flattenPoints(face2d[frameIndex], 3),
+      pose_keypoints_3d: build3DFrame(pose2d[frameIndex], poseDepth?.[frameIndex], pose3d?.[frameIndex], imageSpace),
+      hand_left_keypoints_3d: build3DFrame(left2d[frameIndex], leftDepth?.[frameIndex], left3d?.[frameIndex], imageSpace),
+      hand_right_keypoints_3d: build3DFrame(right2d[frameIndex], rightDepth?.[frameIndex], right3d?.[frameIndex], imageSpace),
+      face_keypoints_3d: build3DFrame(face2d[frameIndex], faceDepth?.[frameIndex], face3d?.[frameIndex], imageSpace),
     },
-    '*',
+  }));
+}
+
+function hasReliableHandBasis(handPoints, minConfidence = 0.05) {
+  return [0, 5, 9, 13].every((index) =>
+    getKeypoint3DConfidence(handPoints, index) >= minConfidence,
   );
 }
 
-function updateKeypointToggleButton() {
-  if (!toggleKeypointCardButton) {
-    return;
+async function loadWord(input = wordInput.value) {
+  stopPlayback();
+  const url = resolveWordUrl(input);
+  const payload = await fetchJson(url);
+  const frames = buildWordFrames(payload);
+
+  if (!frames.length) {
+    throw new Error('Word JSON contains no frames.');
   }
 
-  toggleKeypointCardButton.textContent = avatarState.isKeypointCardVisible
-    ? 'Keypoint On'
-    : 'Keypoint Off';
-}
+  avatarState.word = payload;
+  avatarState.frames = frames;
+  avatarState.pendingFrameIndex = 0;
+  frameInput.value = '0';
+  wordInput.value = payload.word || input;
+  setStatus(`Loaded ${payload.word || input} | ${frames.length} frames @ ${wordFps()}fps | ${playbackSpeed()}x`);
+  configureKeypointCanvas();
+  showFrame(0);
 
-function toggleKeypointCard() {
-  avatarState.isKeypointCardVisible = !avatarState.isKeypointCardVisible;
-  document.body.classList.toggle('keypoint-collapsed', !avatarState.isKeypointCardVisible);
-  updateKeypointToggleButton();
-  onResize();
-}
-
-function toggleFaceZoom(targetCanvasId) {
-  if (!targetCanvasId) {
-    return;
+  if (autoplayOnReady) {
+    playWord();
   }
-
-  const targetCanvas = document.getElementById(targetCanvasId);
-
-  if (!targetCanvas) {
-    return;
-  }
-
-  targetCanvas.classList.toggle('is-hidden');
-
-  expandButtons.forEach((button) => {
-    const linkedCanvas = document.getElementById(button.dataset.faceTarget);
-    button.textContent = linkedCanvas?.classList.contains('is-hidden') ? 'Face Off' : 'Face On';
-  });
 }
 
 function applyHeadPose(headPose, smoothing = 1) {
@@ -276,59 +436,6 @@ function applyHeadPose(headPose, smoothing = 1) {
     new THREE.Euler(headPose.headPitch ?? 0, headPose.headYaw ?? 0, headPose.headRoll ?? 0),
     smoothing,
   );
-}
-
-function getSequenceFaceCalibration(sequence = getActiveSequence()) {
-  if (!sequence) {
-    return null;
-  }
-
-  return avatarState.faceCalibrationCache.get(sequence.key) ?? null;
-}
-
-async function buildSequenceFaceCalibration(sequence) {
-  const files = Array.isArray(sequence?.files) ? sequence.files : [];
-
-  if (!files.length) {
-    return null;
-  }
-
-  const frameDataList = await Promise.all(
-    files.map((frameName) => loadFrameByName(frameName, sequence)),
-  );
-  return buildSequenceFaceCalibrationFromFrames(frameDataList);
-}
-
-async function ensureSequenceFaceCalibration(sequence) {
-  if (!sequence) {
-    return null;
-  }
-
-  if (avatarState.faceCalibrationCache.has(sequence.key)) {
-    return avatarState.faceCalibrationCache.get(sequence.key);
-  }
-
-  if (avatarState.faceCalibrationPromises.has(sequence.key)) {
-    return avatarState.faceCalibrationPromises.get(sequence.key);
-  }
-
-  const calibrationPromise = buildSequenceFaceCalibration(sequence)
-    .then((calibration) => {
-      if (calibration) {
-        avatarState.faceCalibrationCache.set(sequence.key, calibration);
-      }
-
-      avatarState.faceCalibrationPromises.delete(sequence.key);
-      return calibration;
-    })
-    .catch((error) => {
-      avatarState.faceCalibrationPromises.delete(sequence.key);
-      console.error(error);
-      return null;
-    });
-
-  avatarState.faceCalibrationPromises.set(sequence.key, calibrationPromise);
-  return calibrationPromise;
 }
 
 function setBoneTowardDirection(boneName, childName, targetDirectionWorld, options = {}) {
@@ -390,225 +497,13 @@ function setBoneTowardDirectionFromParentSpace(boneName, bindParentDirection, ta
   applyBoneQuaternion(boneName, targetQuaternion, smoothing);
 }
 
-function emitViewerReadyIfPossible() {
-  if (!avatarState.loaded || !avatarState.sequenceReady || avatarState.viewerReadyEmitted) {
-    return;
-  }
-
-  const activeSequence = getActiveSequence();
-  avatarState.viewerReadyEmitted = true;
-  postHostMessage('viewer-ready', {
-    sequenceId: activeSequence?.id ?? null,
-    frameCount: activeSequence?.files?.length ?? 0,
-    fps: activeSequence?.fps ?? 30,
-  });
-}
-
-function renderCompareLaunchLinks(registry) {
-  if (!compareVersionSelectEl || !openCompareVersionButton || !compareLinkSummaryEl || isEmbedMode) {
-    return;
-  }
-
-  const entries = Array.isArray(registry?.entries) ? registry.entries : [];
-  compareVersionSelectEl.innerHTML = '';
-
-  if (!entries.length) {
-    compareLinkSummaryEl.textContent = '?�록??보간 비교 버전???�습?�다.';
-    compareVersionSelectEl.disabled = true;
-    openCompareVersionButton.disabled = true;
-    return;
-  }
-
-  compareLinkSummaryEl.textContent = `?�재 ${entries.length}개의 보간 버전 �??�나�??�택??비교?????�습?�다.`;
-  compareVersionSelectEl.disabled = false;
-  openCompareVersionButton.disabled = false;
-
-  entries.forEach((entry) => {
-    const option = document.createElement('option');
-    option.value = entry.id;
-    option.textContent = entry.label ?? entry.id;
-    option.dataset.compareUrl = buildCompareViewerUrl(entry);
-    option.dataset.description = entry.description ?? '?�본 keypoint?� word 기반 보간 결과�?비교?�니??';
-    compareVersionSelectEl.append(option);
-  });
-
-  const selectedOption = compareVersionSelectEl.selectedOptions[0];
-  if (selectedOption?.dataset.description) {
-    compareLinkSummaryEl.textContent = selectedOption.dataset.description;
-  }
-}
-
-function setupCompareLaunchControls() {
-  if (!compareVersionSelectEl || !openCompareVersionButton) {
-    return;
-  }
-
-  compareVersionSelectEl.addEventListener('change', () => {
-    const selectedOption = compareVersionSelectEl.selectedOptions[0];
-    if (selectedOption?.dataset.description && compareLinkSummaryEl) {
-      compareLinkSummaryEl.textContent = selectedOption.dataset.description;
-    }
-  });
-
-  openCompareVersionButton.addEventListener('click', () => {
-    const selectedOption = compareVersionSelectEl.selectedOptions[0];
-    const compareUrl = selectedOption?.dataset.compareUrl;
-    if (compareUrl) {
-      window.location.href = compareUrl;
-    }
-  });
-}
-
-async function loadSenCorrectionProfile() {
-  if (avatarState.correctionProfile !== undefined) {
-    return avatarState.correctionProfile || null;
-  }
-
-  try {
-    const response = await fetch('/data/sen-correction-profile.json');
-
-    if (!response.ok) {
-      avatarState.correctionProfile = false;
-      return null;
-    }
-
-    avatarState.correctionProfile = await response.json();
-
-    if (!urlCorrectionMode) {
-      avatarState.correctionMode = avatarState.correctionProfile.defaultMode ?? 'linear';
-    }
-
-    return avatarState.correctionProfile;
-  } catch {
-    avatarState.correctionProfile = false;
-    return null;
-  }
-}
-
-function populateSequenceSelect(sequences) {
-  sequenceSelectEl.innerHTML = '';
-
-  sequences.forEach((sequence) => {
-    const option = document.createElement('option');
-    option.value = sequence.id;
-    option.textContent = sequence.label ?? sequence.id;
-    sequenceSelectEl.append(option);
-  });
-}
-
-function setReferenceVideoSource(videoPath) {
-  if (!videoPath) {
-    referenceVideoEl.removeAttribute('src');
-    referenceVideoEl.load();
-    return;
-  }
-
-  if (referenceVideoEl.getAttribute('src') === videoPath) {
-    return;
-  }
-
-  referenceVideoEl.setAttribute('src', videoPath);
-  referenceVideoEl.load();
-}
-
-async function activateSequence(sequenceId) {
-  const sequence = await selectSequence(sequenceId);
-
-  stopSequencePlayback();
-  avatarState.currentFrameName = null;
-  frameNumberInput.value = '';
-  frameLabelEl.textContent = `Frame: not selected (${sequence.key})`;
-  setReferenceVideoSource(sequence.video);
-  sequenceSelectEl.value = sequence.id;
-  await ensureSequenceFaceCalibration(sequence);
-  postHostMessage('sequence-activated', {
-    sequenceId: sequence.id,
-    label: sequence.label ?? sequence.id,
-    frameCount: sequence.files?.length ?? 0,
-    fps: sequence.fps ?? 30,
-  });
-}
-
-async function initializeSequences() {
-  await loadSenCorrectionProfile();
-  const manifest = await loadFrameManifest();
-  const sequences = manifest.sequences ?? [];
-
-  if (!sequences.length) {
-    throw new Error('No sequences found in manifest.');
-  }
-
-  populateSequenceSelect(sequences);
-  await activateSequence(initialSequenceId ?? sequences[0].id);
-  try {
-    const compareRegistry = await loadCompareManifestRegistry();
-    renderCompareLaunchLinks(compareRegistry);
-  } catch (error) {
-    console.error(error);
-    if (compareLinkSummaryEl && !isEmbedMode) {
-      compareLinkSummaryEl.textContent = '보간 비교 버튼??불러?��? 못했?�니??';
-    }
-  }
-  avatarState.sequenceReady = true;
-  emitViewerReadyIfPossible();
-
-  if (autoplayOnReady) {
-    await handlePlaySequence();
-  }
-}
-
-async function showFrameIndex(rawFrameIndex, options = {}) {
-  const sequence = getActiveSequence();
-  const { frameName, frameIndex, frameCount } = resolveFrameNameAndIndex(rawFrameIndex, sequence);
-  const frameData = await loadFrameByName(frameName, sequence);
-  applyFrameData(frameData, frameName, frameIndex, frameCount, options);
-  return { frameName, frameIndex, frameCount };
-}
-
-async function showFrameRatio(ratio, options = {}) {
-  const sequence = getActiveSequence();
-  const files = Array.isArray(sequence?.files) ? sequence.files : [];
-
-  if (!files.length) {
-    throw new Error('Selected sequence has no frames.');
-  }
-
-  const clampedRatio = THREE.MathUtils.clamp(Number(ratio) || 0, 0, 1);
-  const frameIndex = files.length <= 1
-    ? 0
-    : Math.min(files.length - 1, Math.floor(clampedRatio * (files.length - 1)));
-
-  return showFrameIndex(frameIndex, options);
-}
-
-function stopSequencePlayback() {
-  if (avatarState.playbackAnimationFrame !== null) {
-    window.cancelAnimationFrame(avatarState.playbackAnimationFrame);
-    avatarState.playbackAnimationFrame = null;
-  }
-
-  avatarState.isSequencePlaying = false;
-  avatarState.playbackFiles = [];
-
-  referenceVideoEl.pause();
-}
-
-function syncVideoToFrame(frameIndex, frameCount) {
-  if (!Number.isFinite(referenceVideoEl.duration) || referenceVideoEl.duration <= 0) {
-    return;
-  }
-
-  const ratio = frameCount > 1 ? frameIndex / (frameCount - 1) : 0;
-  referenceVideoEl.currentTime = ratio * referenceVideoEl.duration;
-}
-
-function applyFrameData(frameData, frameName, frameIndex, frameCount, options = {}) {
+function applyFrameData(frameData, frameIndex, options = {}) {
   if (!avatarState.loaded) {
+    avatarState.pendingFrameIndex = frameIndex;
     return;
   }
 
   const {
-    syncVideo = true,
     preserveCurrentPose = false,
     boneSmoothing = 1,
     morphSmoothing = 1,
@@ -624,39 +519,28 @@ function applyFrameData(frameData, frameName, frameIndex, frameCount, options = 
   }
   scene.updateMatrixWorld(true);
 
-  const neck = getKeypoint3D(pose, 1);
   const leftShoulder = getKeypoint3D(pose, 5);
   const leftElbow = getKeypoint3D(pose, 6);
-  const leftWrist = getKeypoint3D(pose, 7);
   const rightShoulder = getKeypoint3D(pose, 2);
   const rightElbow = getKeypoint3D(pose, 3);
-  const rightWrist = getKeypoint3D(pose, 4);
-  const frameNumber = getFrameNumberFromName(frameName);
-  const activeSequence = getActiveSequence();
-  const correctionOptions = {
-    sequence: activeSequence,
-    correctionProfile: avatarState.correctionProfile,
-    correctionMode: avatarState.correctionMode,
-  };
   const correctedLeftArm = computeCorrectedArmPoints(
     frameData,
     'left',
     leftElbow,
-    leftWrist,
-    correctionOptions,
+    getKeypoint3D(pose, 7),
+    { sequence: null, correctionProfile: false, correctionMode: null },
   );
   const correctedRightArm = computeCorrectedArmPoints(
     frameData,
     'right',
     rightElbow,
-    rightWrist,
-    correctionOptions,
+    getKeypoint3D(pose, 4),
+    { sequence: null, correctionProfile: false, correctionMode: null },
   );
   const torsoMotion = computeSharedTorsoMotion(pose);
-  const faceCalibration = getSequenceFaceCalibration(activeSequence);
   const headFaceResult = computeHeadFaceStrategy(frameData, {
     mode: avatarState.faceMode,
-    faceCalibration,
+    faceCalibration: null,
   });
   const torsoSmoothing = preserveCurrentPose ? Math.min(boneSmoothing, 0.08) : boneSmoothing;
   const shoulderSmoothing = preserveCurrentPose ? Math.min(boneSmoothing, 0.16) : boneSmoothing;
@@ -702,247 +586,180 @@ function applyFrameData(frameData, frameName, frameIndex, frameCount, options = 
   });
   scene.updateMatrixWorld(true);
 
-  const leftHandBase = getKeypoint3D(leftHand, 0);
-  const leftIndexBase = getKeypoint3D(leftHand, 5);
-  const leftMiddleBase = getKeypoint3D(leftHand, 9);
-  const leftRingBase = getKeypoint3D(leftHand, 13);
-  const rightHandBase = getKeypoint3D(rightHand, 0);
-  const rightIndexBase = getKeypoint3D(rightHand, 5);
-  const rightMiddleBase = getKeypoint3D(rightHand, 9);
-  const rightRingBase = getKeypoint3D(rightHand, 13);
-
-  setHandOrientationFromFrame('Left', leftHandBase, leftIndexBase, leftMiddleBase, leftRingBase, { smoothing: boneSmoothing });
-  setHandOrientationFromFrame('Right', rightHandBase, rightIndexBase, rightMiddleBase, rightRingBase, { smoothing: boneSmoothing });
+  if (hasReliableHandBasis(leftHand)) {
+    setHandOrientationFromFrame(
+      'Left',
+      getKeypoint3D(leftHand, 0),
+      getKeypoint3D(leftHand, 5),
+      getKeypoint3D(leftHand, 9),
+      getKeypoint3D(leftHand, 13),
+      { smoothing: boneSmoothing },
+    );
+  }
+  if (hasReliableHandBasis(rightHand)) {
+    setHandOrientationFromFrame(
+      'Right',
+      getKeypoint3D(rightHand, 0),
+      getKeypoint3D(rightHand, 5),
+      getKeypoint3D(rightHand, 9),
+      getKeypoint3D(rightHand, 13),
+      { smoothing: boneSmoothing },
+    );
+  }
   scene.updateMatrixWorld(true);
 
   applyFingerChainsFromFrame('Left', leftHand, { smoothing: boneSmoothing });
   applyFingerChainsFromFrame('Right', rightHand, { smoothing: boneSmoothing });
   applyMorphMap(headFaceResult.morphs, morphSmoothing);
 
-  avatarState.currentFrameName = frameName;
-  frameNumberInput.value = frameNumber === null ? String(frameIndex) : String(frameNumber);
-  frameLabelEl.textContent = activeSequence
-    ? `Sequence ${activeSequence.id} | Frame: ${frameName}`
-    : `Frame: ${frameName}`;
   renderKeypointPreview(frameData);
-
-  if (syncVideo) {
-    syncVideoToFrame(frameIndex, frameCount);
-  }
-
+  frameInput.value = String(frameIndex);
+  setStatus(`Word ${avatarState.word?.word ?? '-'} | Frame ${frameIndex + 1}/${wordFrames().length} | ${wordFps()}fps | ${playbackSpeed()}x`);
 }
 
-async function handleApplyRandomFrame() {
-  try {
-    stopSequencePlayback();
-    const sequence = getActiveSequence();
-    const files = getActiveSequenceFiles();
-
-    if (!files.length) {
-      throw new Error('Selected sequence has no frames.');
-    }
-
-    const { frameName, frameIndex } = pickRandomMiddleFrameName(files);
-    await showFrameIndex(frameIndex);
-  } catch (error) {
-    console.error(error);
+function showFrame(rawFrameIndex, options = {}) {
+  const frames = wordFrames();
+  if (!frames.length) {
+    throw new Error('No word loaded.');
   }
+
+  const frameIndex = THREE.MathUtils.clamp(Math.floor(Number(rawFrameIndex) || 0), 0, frames.length - 1);
+  applyFrameData(frames[frameIndex], frameIndex, options);
 }
 
-async function handleApplySpecificFrame() {
-  try {
-    stopSequencePlayback();
-    const sequence = getActiveSequence();
-    const files = getActiveSequenceFiles();
-    const rawValue = Number(frameNumberInput.value);
-
-    if (!Number.isFinite(rawValue) || rawValue < 0) {
-      throw new Error('Enter a valid frame number.');
-    }
-
-    const frameNumber = Math.floor(rawValue);
-    let frameName = buildFrameNameFromNumber(frameNumber, sequence);
-    let frameIndex = files.indexOf(frameName);
-
-    if (frameIndex === -1 && frameNumber < files.length) {
-      frameIndex = frameNumber;
-      frameName = files[frameIndex];
-    }
-
-    if (frameIndex === -1) {
-      throw new Error(`Frame ${frameNumber} was not found in sequence ${sequence?.id ?? '-'}.`);
-    }
-
-    const frameData = await loadFrameByName(frameName, sequence);
-    applyFrameData(frameData, frameName, frameIndex, files.length);
-  } catch (error) {
-    console.error(error);
+function stopPlayback() {
+  if (avatarState.playbackAnimationFrame !== null) {
+    window.cancelAnimationFrame(avatarState.playbackAnimationFrame);
+    avatarState.playbackAnimationFrame = null;
   }
+
+  avatarState.isPlaying = false;
 }
 
-async function handlePlaySequence() {
-  try {
-    stopSequencePlayback();
-    const sequence = getActiveSequence();
-    const files = getActiveSequenceFiles();
+function playWord() {
+  const frames = wordFrames();
+  if (!frames.length) {
+    return;
+  }
 
-    if (!files.length) {
-      throw new Error('Selected sequence has no frames.');
+  stopPlayback();
+  const startFrame = 0;
+  avatarState.isPlaying = true;
+  avatarState.playbackStartFrame = startFrame;
+  avatarState.playbackStartedAt = performance.now();
+
+  const tick = () => {
+    if (!avatarState.isPlaying) {
+      return;
     }
 
-    await preloadAllFrames(files, sequence);
-    avatarState.playbackFrameIndex = 0;
-    avatarState.playbackFiles = files;
-    avatarState.isSequencePlaying = true;
+    const elapsedSec = (performance.now() - avatarState.playbackStartedAt) / 1000;
+    const nextFrame = avatarState.playbackStartFrame + Math.floor(elapsedSec * wordFps() * playbackSpeed());
 
-    referenceVideoEl.currentTime = 0;
-    await referenceVideoEl.play().catch(() => {});
-    const syncPlaybackFrame = () => {
-      if (!avatarState.isSequencePlaying) {
-        return;
-      }
+    if (nextFrame >= frames.length) {
+      showFrame(frames.length - 1, {
+        preserveCurrentPose: true,
+        boneSmoothing: 0.35,
+        morphSmoothing: 0.18,
+      });
+      stopPlayback();
+      return;
+    }
 
-      const duration = referenceVideoEl.duration;
+    showFrame(nextFrame, {
+      preserveCurrentPose: true,
+      boneSmoothing: 0.35,
+      morphSmoothing: 0.18,
+    });
+    avatarState.playbackAnimationFrame = window.requestAnimationFrame(tick);
+  };
 
-      if (Number.isFinite(duration) && duration > 0) {
-        const ratio = THREE.MathUtils.clamp(referenceVideoEl.currentTime / duration, 0, 0.999999);
-        const frameIndex = Math.min(
-          files.length - 1,
-          Math.max(0, Math.floor(ratio * files.length)),
-        );
+  showFrame(startFrame);
+  avatarState.playbackAnimationFrame = window.requestAnimationFrame(tick);
+}
 
-        if (frameIndex !== avatarState.playbackFrameIndex) {
-          avatarState.playbackFrameIndex = frameIndex;
-          const frameName = files[frameIndex];
-          const frameData = getCachedFrame(frameName, sequence);
-          applyFrameData(frameData, frameName, frameIndex, files.length, {
-            syncVideo: false,
-            preserveCurrentPose: true,
-            boneSmoothing: 0.35,
-            morphSmoothing: 0.18,
-          });
-        }
-      }
+function toggleFaceZoom(targetCanvasId) {
+  const targetCanvas = document.getElementById(targetCanvasId);
 
-      if (referenceVideoEl.ended || avatarState.playbackFrameIndex >= files.length - 1) {
-        const lastIndex = files.length - 1;
-        const lastName = files[lastIndex];
-        const lastFrame = getCachedFrame(lastName, sequence);
-        applyFrameData(lastFrame, lastName, lastIndex, files.length, {
-          syncVideo: false,
-          preserveCurrentPose: true,
-          boneSmoothing: 0.35,
-          morphSmoothing: 0.18,
-        });
-        stopSequencePlayback();
-        return;
-      }
-
-      avatarState.playbackAnimationFrame = window.requestAnimationFrame(syncPlaybackFrame);
-    };
-
-    const firstFrame = getCachedFrame(files[0], sequence);
-    applyFrameData(firstFrame, files[0], 0, files.length, { syncVideo: false });
-    avatarState.playbackAnimationFrame = window.requestAnimationFrame(syncPlaybackFrame);
-  } catch (error) {
-    console.error(error);
-    stopSequencePlayback();
+  if (targetCanvas) {
+    targetCanvas.classList.toggle('is-hidden');
   }
 }
 
 function setupUi() {
-  sequenceSelectEl.addEventListener('change', async (event) => {
+  loadButton.addEventListener('click', async () => {
     try {
-      await activateSequence(event.target.value);
+      await loadWord(wordInput.value);
     } catch (error) {
       console.error(error);
+      setStatus(error.message);
     }
   });
-  applyRandomFrameButton.addEventListener('click', () => handleApplyRandomFrame());
-  applySpecificFrameButton.addEventListener('click', () => handleApplySpecificFrame());
-  playSequenceButton.addEventListener('click', () => handlePlaySequence());
-  stopSequenceButton.addEventListener('click', () => stopSequencePlayback());
-  frameNumberInput.addEventListener('keydown', (event) => {
+  playButton.addEventListener('click', () => playWord());
+  stopButton.addEventListener('click', () => stopPlayback());
+  playbackSpeedSelect?.addEventListener('change', () => {
+    if (avatarState.isPlaying) {
+      playWord();
+      return;
+    }
+    if (avatarState.frames.length) {
+      showFrame(frameInput.value);
+    }
+  });
+  qaWordFilterButton?.addEventListener('click', () => {
+    qaOnlyWords = !qaOnlyWords;
+    renderWordOptions();
+  });
+  showFrameButton.addEventListener('click', () => {
+    try {
+      stopPlayback();
+      showFrame(frameInput.value);
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message);
+    }
+  });
+  frameInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
-      handleApplySpecificFrame();
+      showFrameButton.click();
+    }
+  });
+  wordInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      loadButton.click();
+    }
+  });
+  wordSelect.addEventListener('change', async (event) => {
+    const selectedWord = event.target.value;
+    if (!selectedWord) {
+      return;
+    }
+
+    wordInput.value = selectedWord;
+    try {
+      await loadWord(selectedWord);
+    } catch (error) {
+      console.error(error);
+      setStatus(error.message);
     }
   });
   expandButtons.forEach((button) => {
-    if (!button.dataset.faceTarget) {
-      return;
-    }
-    button.addEventListener('click', () => toggleFaceZoom(button.dataset.faceTarget));
-    button.textContent = 'Face On';
-  });
-  if (toggleKeypointCardButton) {
-    toggleKeypointCardButton.addEventListener('click', () => toggleKeypointCard());
-    updateKeypointToggleButton();
-  }
-}
-
-function setupExternalControls() {
-  window.addEventListener('message', async (event) => {
-    const message = event.data;
-
-    if (!message || message.source !== 'sign-avatar-compare') {
-      return;
-    }
-
-    try {
-      switch (message.command) {
-        case 'activate-sequence':
-          if (typeof message.sequenceId === 'string') {
-            await activateSequence(message.sequenceId);
-          }
-          break;
-        case 'show-frame-index':
-          await showFrameIndex(message.frameIndex ?? 0, {
-            syncVideo: false,
-            preserveCurrentPose: true,
-            boneSmoothing: 0.35,
-            morphSmoothing: 0.18,
-          });
-          break;
-        case 'show-frame-ratio':
-          await showFrameRatio(message.ratio ?? 0, {
-            syncVideo: false,
-            preserveCurrentPose: true,
-            boneSmoothing: 0.35,
-            morphSmoothing: 0.18,
-          });
-          break;
-        case 'stop':
-          stopSequencePlayback();
-          break;
-        case 'play-local':
-          await handlePlaySequence();
-          break;
-        default:
-          break;
-      }
-    } catch (error) {
-      console.error(error);
+    if (button.dataset.faceTarget) {
+      button.addEventListener('click', () => toggleFaceZoom(button.dataset.faceTarget));
     }
   });
 }
 
-referenceVideoEl.addEventListener('loadedmetadata', () => {
-  configureKeypointCanvas();
-});
-
-loader.load(
+new GLTFLoader().load(
   '/models/model.glb',
   (gltf) => {
     const avatar = gltf.scene;
     avatar.position.set(0, 0, 0);
     scene.add(avatar);
 
-    const boneNames = [];
     const morphTargetNames = new Set();
-
     avatar.traverse((child) => {
       if (child.isBone) {
-        boneNames.push(child.name);
         rememberBone(child);
       }
 
@@ -963,21 +780,17 @@ loader.load(
     avatar.position.y = 0;
     avatarState.supportedMorphNames = morphTargetNames;
     avatarState.loaded = true;
-    emitViewerReadyIfPossible();
 
+    if (avatarState.frames.length) {
+      showFrame(avatarState.pendingFrameIndex);
+    }
   },
   undefined,
   (error) => {
     console.error(error);
+    setStatus(error.message);
   },
 );
-
-setupUi();
-setupCompareLaunchControls();
-setupExternalControls();
-initializeSequences().catch((error) => {
-  console.error(error);
-});
 
 function onResize() {
   const width = container.clientWidth;
@@ -986,6 +799,7 @@ function onResize() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   renderer.setSize(width, height);
+  configureKeypointCanvas();
 }
 
 window.addEventListener('resize', onResize);
@@ -995,18 +809,17 @@ const clock = new THREE.Clock();
 function animate() {
   const elapsed = clock.getElapsedTime();
   controls.update();
-  renderReferenceFaceZoom(avatarState.currentFrameData);
-
   keyLight.position.x = Math.cos(elapsed * 0.2) * 3;
   keyLight.position.z = Math.sin(elapsed * 0.2) * 3;
-
-  if (avatarState.waving) {
-    const wave = Math.sin(elapsed * 4) * 0.35;
-    setBoneRotation('RightHand', new THREE.Euler(0, 0.2 + wave, 0));
-  }
-
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
 }
 
+setupUi();
+configureKeypointCanvas();
+loadWordIndex();
+loadWord(initialWord).catch((error) => {
+  console.error(error);
+  setStatus(error.message);
+});
 animate();

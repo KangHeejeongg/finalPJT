@@ -80,7 +80,13 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
             korean: msg.korean,
             glosses: msg.glosses,
             gloss_str: msg.gloss_str,
-            keypoint_sequence: msg.keypoint_sequence,
+            keypoint_url: msg.keypoint_url,
+            keypoint_path: msg.keypoint_path,
+            keypoint_payload: msg.keypoint_payload,
+            resolved_glosses: msg.resolved_glosses,
+            missing_glosses: msg.missing_glosses,
+            coverage: msg.coverage,
+            timings: msg.timings,
           });
           dispatch({ type: 'RECEIVE_REPLY' });
           break;
@@ -101,6 +107,8 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
           break;
         case 'error':
           // 백엔드가 명시 에러를 보냈다면 응답이 도달한 것 — 타이머는 즉시 정리
+          // 콘솔 로깅 — AI팀이 새 에러 분기를 추가하거나 기존 메시지를 바꿀 때 빠르게 확인용
+          console.warn('[SignerSession] BE error:', msg.message);
           clearResponseTimeout();
           if (RECOGNITION_FAILURE_MESSAGES.has(msg.message)) {
             setRecognitionError(msg.message);
@@ -136,6 +144,10 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
     (frames: SignerFrame[]) => {
       send({ type: 'signer_keypoints', frames });
       dispatch({ type: 'STOP_RECORDING' });
+      // BE가 signer 채널로 송신 확인 메시지를 보내지 않으므로 WS 송신 직후
+      // 자체적으로 delivered로 전이. 이후 청인 답변(speech_to_sign_result)
+      // 도달 시 RECEIVE_REPLY로 result 진입, 미도달 시 30초 타임아웃이 fail-safe.
+      dispatch({ type: 'DELIVERED' });
       startResponseTimeout();
     },
     [send, dispatch, startResponseTimeout],

@@ -22,7 +22,10 @@ const hearingReducer = (state: HearingState, action: HearingAction): HearingStat
     case 'DELIVERED':
       return state === 'loading' ? 'delivered' : state;
     case 'RECEIVE_REPLY':
-      return state === 'loading' || state === 'delivered' ? 'result' : state;
+      // idle 포함 — 농인이 먼저 수어를 시작해 청인이 입력 중이지 않은 상태에서도 결과 도달
+      return state === 'idle' || state === 'loading' || state === 'delivered'
+        ? 'result'
+        : state;
     case 'ANSWER':
       return state === 'result' ? 'speaking' : state;
     case 'REPLAY':

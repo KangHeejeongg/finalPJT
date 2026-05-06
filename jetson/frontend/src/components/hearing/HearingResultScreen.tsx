@@ -1,3 +1,4 @@
+import { VolumeX } from 'lucide-react';
 import { useState } from 'react';
 
 import { useHearing } from '@/hooks/useHearing';
@@ -29,19 +30,17 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex flex-1 flex-col gap-2.5 overflow-auto px-4 py-3.5">
-        <div className="text-text-muted text-xs tracking-wider uppercase">
-          고객 수어 → 평문 변환 결과
-        </div>
+      <div className="flex flex-1 flex-col gap-5 overflow-auto px-4 py-4">
+        <div className="text-text-muted text-2xl tracking-wide">고객이 보낸 내용</div>
 
-        <div className="bg-surface-screen border-hearing-bg flex flex-col items-center gap-1.5 rounded-xl border px-4 py-3 text-center shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
-          <div className="text-text-primary text-xl leading-snug font-medium">{korean}</div>
+        <div className="bg-surface-screen border-hearing-bg flex flex-col items-center gap-4 rounded-2xl border px-6 py-6 text-center shadow-[0_4px_12px_rgba(0,0,0,0.04)]">
+          <div className="text-text-primary text-4xl leading-snug font-bold">{korean}</div>
           {glosses.length > 0 && (
-            <div className="flex flex-wrap items-center justify-center gap-1">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               {glosses.map((gloss, idx) => (
                 <span
                   key={`${gloss}-${idx}`}
-                  className="border-border-default text-text-secondary rounded-full border bg-neutral-50 px-2 py-0.5 text-xs"
+                  className="border-border-default text-text-secondary rounded-full border bg-neutral-50 px-3 py-1.5 text-base"
                 >
                   {gloss}
                 </span>
@@ -50,26 +49,17 @@ export const HearingResultScreen = ({ dispatch }: HearingResultScreenProps) => {
           )}
         </div>
 
-        <div className="text-text-muted text-xs tracking-wider uppercase">음성 재생 (TTS)</div>
-
         {ttsEnabled ? (
-          <div className="flex flex-col gap-2">
+          <div className="flex flex-col gap-3">
             <VoicePlayer audio={audio} playbackSpeed={playbackSpeed} replayNonce={replayNonce} />
             <div className="flex justify-end">
               <SpeedPills />
             </div>
           </div>
         ) : (
-          <div className="border-border-default text-text-muted flex items-center gap-1.5 rounded-md border border-dashed bg-neutral-50 px-3 py-2 text-xs">
-            <svg width="11" height="11" viewBox="0 0 12 12" fill="none" aria-hidden="true">
-              <path
-                d="M3 4.5v3h2L8 10V2L5 4.5H3z"
-                stroke="currentColor"
-                strokeWidth="1.1"
-                strokeLinejoin="round"
-              />
-            </svg>
-            TTS가 꺼져 있습니다 — 평문으로만 확인해주세요
+          <div className="border-border-default text-text-secondary flex items-center gap-3 rounded-2xl border bg-neutral-50 px-6 py-5 text-2xl">
+            <VolumeX size={28} strokeWidth={2} aria-hidden="true" />
+            음성 재생이 꺼져 있어요
           </div>
         )}
       </div>

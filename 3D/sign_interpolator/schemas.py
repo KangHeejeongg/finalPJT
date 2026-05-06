@@ -31,6 +31,9 @@ except ModuleNotFoundError:  # pragma: no cover - local fallback for environment
             }
 
 
+TransitionMethod = Literal["linear", "smoothstep", "hermite", "catmull_rom", "bezier"]
+
+
 class PeopleFrame(TypedDict):
     person_id: int
     pose_keypoints_2d: list[float]
@@ -53,6 +56,8 @@ class ComposeRequest(BaseModel):
     word_ids: list[str]
     target_fps: Literal[20, 24, 30] = 30
     transition_policy: Literal["cached-first", "generated-only"] = "cached-first"
+    transition_method: TransitionMethod = "smoothstep"
+    transition_frames: int | None = None
     boundary_policy: Literal["direct-hold"] = "direct-hold"
     start_hold_frames: int = 3
     end_hold_frames: int = 4

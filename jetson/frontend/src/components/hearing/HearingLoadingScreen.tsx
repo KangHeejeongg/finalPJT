@@ -2,10 +2,10 @@
 // 개발 중엔 HearingDemoPanel로 상태 점프 가능.
 export const HearingLoadingScreen = () => {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 px-4 py-6 text-center">
-      <div className="border-hearing-bg border-t-hearing-action size-[32px] animate-spin rounded-full border-[3px]" />
-      <div className="text-text-primary text-base font-semibold">고객에게 전달하고 있어요</div>
-      <div className="text-text-muted text-sm leading-relaxed">
+    <div className="flex h-full flex-col items-center justify-center gap-6 px-8 text-center">
+      <div className="rounded-pill border-hearing-bg border-t-hearing-action size-14 animate-spin border-[3px]" />
+      <div className="text-text-primary text-4xl font-semibold">고객에게 전달하고 있어요</div>
+      <div className="text-text-muted text-2xl leading-relaxed">
         수어 아바타로 변환하고 있어요...
       </div>
     </div>

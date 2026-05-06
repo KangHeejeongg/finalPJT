@@ -36,6 +36,7 @@ jetson/.env
 
 # 3D generated/sample data
 3D/sen/
+3D/hand_lifting/runs/
 
 # IDE
 .idea/
@@ -58,6 +59,10 @@ Thumbs.db
 CLAUDE.md
 CLAUDE.local.md
 .mcp.json
+
+# Codex
+.omx
+
 # Python
 .venv/
 __pycache__/
