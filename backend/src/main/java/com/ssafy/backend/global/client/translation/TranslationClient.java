@@ -3,6 +3,7 @@ package com.ssafy.backend.global.client.translation;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientErrorCode;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientException;
 import com.ssafy.backend.global.client.translation.request.GlossRecommendRequest;
+import com.ssafy.backend.global.client.translation.request.GlossesToSpeechRequest;
 import com.ssafy.backend.global.client.translation.request.Sign2SpeechRequest;
 import com.ssafy.backend.global.client.translation.request.Speech2SignTextRequest;
 import com.ssafy.backend.global.client.translation.response.AudioAssetResponse;
@@ -120,6 +121,39 @@ public class TranslationClient {
         } catch (ResourceAccessException exception) {
             log.error("FastAPI speech2sign text connection failed. message={}",
                     exception.getMessage(),
+                    exception);
+            throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+        }
+    }
+
+    public Sign2SpeechResponse glossesToSpeech(@NonNull java.util.List<String> glosses) {
+        GlossesToSpeechRequest request = GlossesToSpeechRequest.builder()
+                .glosses(glosses)
+                .build();
+
+        try {
+            return translationRestClient.post()
+                    .uri(properties.getGlossesToSpeechPath())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI glosses-to-speech client error. status={}, glossCount={}",
+                                clientResponse.getStatusCode().value(),
+                                glosses.size());
+                        throw toClientException(clientResponse.getStatusCode());
+                    })
+                    .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI glosses-to-speech server error. status={}, glossCount={}",
+                                clientResponse.getStatusCode().value(),
+                                glosses.size());
+                        throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+                    })
+                    .body(Sign2SpeechResponse.class);
+        } catch (ResourceAccessException exception) {
+            log.error("FastAPI glosses-to-speech connection failed. message={}, glossCount={}",
+                    exception.getMessage(),
+                    glosses.size(),
                     exception);
             throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
         }

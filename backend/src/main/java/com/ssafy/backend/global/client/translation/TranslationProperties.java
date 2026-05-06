@@ -19,6 +19,9 @@ public class TranslationProperties {
     private String signToSpeechPath;
 
     @NotBlank
+    private String glossesToSpeechPath;
+
+    @NotBlank
     private String audioAssetPath;
 
     @NotBlank
