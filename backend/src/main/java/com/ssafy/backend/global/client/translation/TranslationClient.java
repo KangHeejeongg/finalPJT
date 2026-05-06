@@ -36,6 +36,7 @@ public class TranslationClient {
         try {
             return translationRestClient.post()
                     .uri(properties.getSignToSpeechPath())
+                    .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
@@ -98,10 +99,10 @@ public class TranslationClient {
         Speech2SignTextRequest request = Speech2SignTextRequest.builder()
                 .text(text)
                 .build();
-
         try {
             return translationRestClient.post()
                     .uri(properties.getTextToSignPath())
+                    .contentType(MediaType.APPLICATION_JSON)
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {

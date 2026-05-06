@@ -1,6 +1,7 @@
 package com.ssafy.backend.global.config.restclient;
 
 import com.ssafy.backend.global.client.translation.TranslationProperties;
+import java.net.http.HttpClient;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -9,6 +10,7 @@ import org.springframework.http.HttpRequest;
 import org.springframework.http.client.ClientHttpRequestExecution;
 import org.springframework.http.client.ClientHttpRequestInterceptor;
 import org.springframework.http.client.ClientHttpResponse;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
 @Configuration
@@ -20,8 +22,13 @@ public class RestClientConfig {
 
     @Bean
     public RestClient translationRestClient(RestClient.Builder builder) {
+        HttpClient httpClient = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .build();
+
         return builder
                 .baseUrl(translationProperties.getBaseUrl())
+                .requestFactory(new JdkClientHttpRequestFactory(httpClient))
                 .requestInterceptor(loggingInterceptor())
                 .build();
     }
