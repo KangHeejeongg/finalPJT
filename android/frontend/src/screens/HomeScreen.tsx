@@ -1,6 +1,7 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button, StyleSheet, Text, View } from 'react-native';
 
+import { theme } from '@/lib/theme';
 import type { RootStackParamList } from '@/navigation/RootStack';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
@@ -19,10 +20,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: theme.spacing[3],
+    backgroundColor: theme.colors.background,
   },
   title: {
-    fontSize: 24,
-    fontWeight: '600',
+    fontFamily: theme.fontFamily.pretendard,
+    fontSize: theme.fontSize['2xl'],
+    fontWeight: theme.fontWeight.semibold,
+    color: theme.colors.text,
   },
 });
