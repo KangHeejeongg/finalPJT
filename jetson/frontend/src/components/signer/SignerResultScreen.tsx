@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useCallback, useMemo, useState } from 'react';
 
 import { AvatarThreeRenderer } from '@/components/avatar/AvatarThreeRenderer';
 import { useSigner } from '@/hooks/useSigner';
@@ -25,10 +25,16 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   const { playbackSpeed } = useSigner();
   const [replayNonce, setReplayNonce] = useState(0);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [readyKeypointSequence, setReadyKeypointSequence] = useState<readonly ViewerFrame[] | undefined>(undefined);
 
   const glosses = lastResult?.glosses ?? [];
   // 서버의 단일 keypoint_payload만 사용한다. 형식이 맞지 않으면 기존 placeholder가 유지된다.
-  const avatarPayload = normalizeAvatarPayload(lastResult?.keypoint_payload);
+  const avatarPayload = useMemo(
+    () => normalizeAvatarPayload(lastResult?.keypoint_payload),
+    [lastResult?.keypoint_payload],
+  );
+  const avatarFrames = avatarPayload.frames;
+  const canPlayAvatar = avatarFrames !== undefined && readyKeypointSequence === avatarFrames;
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시
 
   const handleReplay = () => {
@@ -40,6 +46,9 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   // AvatarVideoPlayer가 rAF 첫 tick / 마지막 tick에서 호출 — 부모는 콜백으로만 isPlaying 추적
   const handlePlay = () => setIsPlaying(true);
   const handleEnded = () => setIsPlaying(false);
+  const handleAvatarReady = useCallback(() => {
+    setReadyKeypointSequence(avatarFrames);
+  }, [avatarFrames]);
 
   return (
     <div className="flex h-full flex-col">
@@ -47,14 +56,19 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
         <div className="min-h-0 min-w-0">
           <SignerAvatarStage>
             <AvatarVideoPlayer
-              keypointSequence={avatarPayload.frames}
+              keypointSequence={avatarFrames}
               fps={avatarPayload.fps}
               playbackSpeed={playbackSpeed}
               replayNonce={replayNonce}
+              canPlay={canPlayAvatar}
               onPlay={handlePlay}
               onEnded={handleEnded}
               renderFrame={(frame, frameIndex) => (
-                <AvatarThreeRenderer frame={frame as ViewerFrame} frameIndex={frameIndex} />
+                <AvatarThreeRenderer
+                  frame={frame as ViewerFrame}
+                  frameIndex={frameIndex}
+                  onReady={handleAvatarReady}
+                />
               )}
             />
           </SignerAvatarStage>
