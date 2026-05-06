@@ -13,6 +13,42 @@ class GlossRequest(BaseModel):
     gloss: str = Field(..., min_length=1)
 
 
+class LandmarkRequest(BaseModel):
+    x: float
+    y: float
+    z: float
+    visibility: float | None = None
+
+
+class MediaPipeFrameRequest(BaseModel):
+    poseLandmarks: list[LandmarkRequest] = Field(default_factory=list)
+    leftHandLandmarks: list[LandmarkRequest] = Field(default_factory=list)
+    rightHandLandmarks: list[LandmarkRequest] = Field(default_factory=list)
+    faceLandmarks: list[LandmarkRequest] = Field(default_factory=list)
+    videoWidth: int | None = None
+    videoHeight: int | None = None
+
+
+class SignToSpeechRequest(BaseModel):
+    type: str = Field(..., min_length=1)
+    frames: list[MediaPipeFrameRequest] = Field(default_factory=list)
+
+
+class SignToSpeechAudioPayload(BaseModel):
+    format: str
+    content_type: str
+    url: str
+
+
+class SignToSpeechApiResponse(BaseModel):
+    type: str
+    source: str
+    glosses: list[str]
+    korean: str
+    audio_url: str | None = None
+    audio: SignToSpeechAudioPayload | None = None
+
+
 class SpeechToSignResponse(BaseModel):
     korean: str
     glosses: list[str]
@@ -55,4 +91,3 @@ class HealthResponse(BaseModel):
     device: dict[str, Any] | None = None
     models: dict[str, Any]
     artifact_root: str
-
