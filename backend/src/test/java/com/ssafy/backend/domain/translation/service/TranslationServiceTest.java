@@ -11,6 +11,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.backend.domain.translation.service.request.LandmarkServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.MediaPipeFrameServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Sign2SpeechServiceRequest;
+import com.ssafy.backend.domain.translation.service.request.GlossesToSpeechServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Speech2SignServiceRequest;
 import com.ssafy.backend.domain.translation.service.request.Speech2SignTextServiceRequest;
 import com.ssafy.backend.domain.translation.service.response.Sign2SpeechServiceResponse;
@@ -299,6 +300,75 @@ class TranslationServiceTest {
         assertText2SignClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
     }
 
+    @DisplayName("glossesToSpeech 호출이 성공하면 FastAPI 응답을 Service 응답으로 변환하고 audio url을 Spring 경로로 바꾼다")
+    @Test
+    void glossesToSpeech_success() throws Exception {
+        // given
+        GlossesToSpeechServiceRequest request = GlossesToSpeechServiceRequest.builder()
+                .glosses(List.of("나", "아프다", "병원"))
+                .build();
+        Sign2SpeechResponse clientResponse = readResponse("""
+                {
+                  "type": "sign_to_speech_result",
+                  "source": "signer",
+                  "glosses": ["나", "아프다", "병원"],
+                  "korean": "나는 아파서 병원에 갔다",
+                  "audio_url": "/static/audio/3890d41195234b5c9efcbeead41ae7f8.mp3",
+                  "audio": {
+                    "format": "mp3",
+                    "content_type": "audio/mpeg",
+                    "url": "/static/audio/3890d41195234b5c9efcbeead41ae7f8.mp3"
+                  }
+                }
+                """);
+        given(translationClient.glossesToSpeech(List.of("나", "아프다", "병원")))
+                .willReturn(clientResponse);
+
+        // when
+        Sign2SpeechServiceResponse response = translationService.glossesToSpeech(request);
+
+        // then
+        assertThat(response.getType()).isEqualTo("sign_to_speech_result");
+        assertThat(response.getSource()).isEqualTo("signer");
+        assertThat(response.getGlosses()).containsExactly("나", "아프다", "병원");
+        assertThat(response.getKorean()).isEqualTo("나는 아파서 병원에 갔다");
+        assertThat(response.getAudioUrl()).isEqualTo("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3");
+        assertThat(response.getAudio()).isNotNull();
+        assertThat(response.getAudio().getFormat()).isEqualTo("mp3");
+        assertThat(response.getAudio().getContentType()).isEqualTo("audio/mpeg");
+        assertThat(response.getAudio().getUrl()).isEqualTo("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3");
+    }
+
+    @DisplayName("glossesToSpeech 호출 중 FastAPI 400 예외가 발생하면 그대로 전파한다")
+    @Test
+    void glossesToSpeech_fastapiBadRequest() {
+        assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("glossesToSpeech 호출 중 FastAPI 인증 예외가 발생하면 그대로 전파한다")
+    @Test
+    void glossesToSpeech_fastapiUnauthorized() {
+        assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
+    }
+
+    @DisplayName("glossesToSpeech 호출 중 FastAPI 404 예외가 발생하면 그대로 전파한다")
+    @Test
+    void glossesToSpeech_fastapiNotFound() {
+        assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("glossesToSpeech 호출 중 FastAPI 5xx 예외가 발생하면 그대로 전파한다")
+    @Test
+    void glossesToSpeech_fastapiServerError() {
+        assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("glossesToSpeech 호출 중 FastAPI 연결 실패 예외가 발생하면 그대로 전파한다")
+    @Test
+    void glossesToSpeech_fastapiConnectionFailed() {
+        assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
     private void assertClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
         // given
         Sign2SpeechServiceRequest request = createServiceRequest();
@@ -345,6 +415,24 @@ class TranslationServiceTest {
 
         // when & then
         assertThatThrownBy(() -> translationService.text2sign(request))
+                .isInstanceOf(TranslationClientException.class)
+                .satisfies(exception -> {
+                    TranslationClientException clientException = (TranslationClientException) exception;
+                    assertThat(clientException.getErrorCode()).isEqualTo(errorCode);
+                    assertThat(clientException.getMessage()).isEqualTo(errorCode.getMessage());
+                });
+    }
+
+    private void assertGlossesToSpeechClientExceptionIsPropagated(TranslationClientErrorCode errorCode) {
+        // given
+        GlossesToSpeechServiceRequest request = GlossesToSpeechServiceRequest.builder()
+                .glosses(List.of("나", "아프다", "병원"))
+                .build();
+        given(translationClient.glossesToSpeech(List.of("나", "아프다", "병원")))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        assertThatThrownBy(() -> translationService.glossesToSpeech(request))
                 .isInstanceOf(TranslationClientException.class)
                 .satisfies(exception -> {
                     TranslationClientException clientException = (TranslationClientException) exception;
