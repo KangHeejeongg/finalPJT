@@ -286,10 +286,12 @@ function wordIndexPlugin(urlPath, rootDir) {
                 post_v0_5_QA_full: 5,
                 post_v0_5_ik_QA_full: 6,
                 post_v0_5_motion_ik_QA_full: 7,
-                post_v0_5_QA: 8,
-                post_v0_5_ik_QA: 9,
-                post_v0_5_motion_ik_QA: 10,
-                qa: 11,
+                tcn_v1_center_QA_full: 8,
+                post_v0_5_QA: 9,
+                post_v0_5_ik_QA: 10,
+                post_v0_5_motion_ik_QA: 11,
+                tcn_v1_center_QA: 12,
+                qa: 13,
               };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
@@ -310,6 +312,17 @@ function wordIndexPlugin(urlPath, rootDir) {
 }
 
 function wordQaInfo(word) {
+  const tcnV1CenterMatch = /^tcn_v1_center_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (tcnV1CenterMatch) {
+    const isFull = Boolean(tcnV1CenterMatch[1]);
+    const sourceWord = tcnV1CenterMatch[3];
+    return {
+      kind: isFull ? 'tcn_v1_center_QA_full' : 'tcn_v1_center_QA',
+      sourceWord,
+      label: `${isFull ? 'tcn_v1_center_full' : 'tcn_v1_center'} ${sourceWord}`,
+    };
+  }
+
   const postMotionIkV05Match = /^post_v0_5_motion_ik_QA_(full_)?(\d+)_(.+)$/.exec(word);
   if (postMotionIkV05Match) {
     const isFull = Boolean(postMotionIkV05Match[1]);
