@@ -83,12 +83,13 @@ class ConnectionManager:
                 {"type": "processing", "pipeline": pipeline},
             )
 
-    async def send_error(self, role: str, message: str) -> None:
+    async def send_error(self, role: str, message: str | dict) -> None:
         websocket = self._get(role)
         if websocket is not None:
+            payload = {"type": "error", "message": message} if isinstance(message, str) else {"type": "error", **message}
             await self._safe_send(
                 websocket,
-                {"type": "error", "message": message},
+                payload,
             )
 
     def _get(self, role: str) -> WebSocket | None:

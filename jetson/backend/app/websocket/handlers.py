@@ -2,6 +2,7 @@ import logging
 
 from fastapi import FastAPI
 
+from app.ai_runtime.services.exceptions import PipelineStageError
 from app.ai_runtime.state import get_ai_runtime_state
 from app.services.translation_service import (
     run_sign_to_speech,
@@ -116,6 +117,15 @@ async def handle_hearing_text(app: FastAPI, data: dict) -> None:
             len(result.get("glosses", [])) if isinstance(result.get("glosses"), list) else 0,
             bool(result.get("keypoint_payload")),
         )
+    except PipelineStageError as exc:
+        logger.exception(
+            "speech_to_sign pipeline failed: stage=%s statusCode=%s message=%s",
+            exc.stage,
+            exc.status_code,
+            exc.message,
+        )
+        await manager.send_error("hearing", exc.to_payload())
+        return
     except Exception:
         logger.exception("speech_to_sign pipeline failed")
         await manager.send_error("hearing", "speech_to_sign pipeline failed")
@@ -167,6 +177,15 @@ async def handle_hearing_audio(app: FastAPI, data: dict) -> None:
             len(result.get("glosses", [])) if isinstance(result.get("glosses"), list) else 0,
             bool(result.get("keypoint_payload")),
         )
+    except PipelineStageError as exc:
+        logger.exception(
+            "speech_to_sign pipeline failed: stage=%s statusCode=%s message=%s",
+            exc.stage,
+            exc.status_code,
+            exc.message,
+        )
+        await manager.send_error("hearing", exc.to_payload())
+        return
     except Exception:
         logger.exception("speech_to_sign pipeline failed")
         await manager.send_error("hearing", "speech_to_sign pipeline failed")
@@ -212,6 +231,15 @@ async def handle_signer_keypoints(app: FastAPI, data: dict) -> None:
             result.get("glosses"),
             bool(result.get("audio_url")),
         )
+    except PipelineStageError as exc:
+        logger.exception(
+            "sign_to_speech pipeline failed: stage=%s statusCode=%s message=%s",
+            exc.stage,
+            exc.status_code,
+            exc.message,
+        )
+        await manager.send_error("signer", exc.to_payload())
+        return
     except Exception:
         logger.exception("sign_to_speech pipeline failed")
         await manager.send_error("signer", "sign_to_speech pipeline failed")
