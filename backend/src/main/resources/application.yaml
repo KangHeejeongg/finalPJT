@@ -17,3 +17,4 @@ sign2speech:
     audio-asset-path: ${SIGN2SPEECH_FASTAPI_AUDIO_ASSET_PATH:/static/audio}
     speech-to-sign-path: ${SIGN2SPEECH_FASTAPI_SPEECH_TO_SIGN_PATH:/speech-to-sign}
     text-to-sign-path: ${SIGN2SPEECH_FASTAPI_TEXT_TO_SIGN_PATH:/text-to-sign}
+    gloss-recommend-path: ${SIGN2SPEECH_FASTAPI_GLOSS_RECOMMEND_PATH:/glosses/recommend}

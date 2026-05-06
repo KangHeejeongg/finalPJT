@@ -2,16 +2,17 @@ package com.ssafy.backend.global.client.translation;
 
 import com.ssafy.backend.global.client.translation.exception.TranslationClientErrorCode;
 import com.ssafy.backend.global.client.translation.exception.TranslationClientException;
+import com.ssafy.backend.global.client.translation.request.GlossRecommendRequest;
 import com.ssafy.backend.global.client.translation.request.Sign2SpeechRequest;
 import com.ssafy.backend.global.client.translation.request.Speech2SignTextRequest;
 import com.ssafy.backend.global.client.translation.response.AudioAssetResponse;
+import com.ssafy.backend.global.client.translation.response.GlossRecommendResponse;
 import com.ssafy.backend.global.client.translation.response.Sign2SpeechResponse;
 import com.ssafy.backend.global.client.translation.response.Speech2SignResponse;
 import java.io.ByteArrayInputStream;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
@@ -156,6 +157,43 @@ public class TranslationClient {
             log.error("FastAPI audio asset connection failed. message={}, fileName={}",
                     exception.getMessage(),
                     fileName,
+                    exception);
+            throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+        }
+    }
+
+    public GlossRecommendResponse recommendGloss(@NonNull String category, @NonNull java.util.List<String> sequence) {
+        GlossRecommendRequest request = GlossRecommendRequest.builder()
+                .category(category)
+                .sequence(sequence)
+                .build();
+
+        try {
+            return translationRestClient.post()
+                    .uri(properties.getGlossRecommendPath())
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(request)
+                    .retrieve()
+                    .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI gloss recommend client error. status={}, category={}, sequenceSize={}",
+                                clientResponse.getStatusCode().value(),
+                                category,
+                                sequence.size());
+                        throw toClientException(clientResponse.getStatusCode());
+                    })
+                    .onStatus(HttpStatusCode::is5xxServerError, (clientRequest, clientResponse) -> {
+                        log.error("FastAPI gloss recommend server error. status={}, category={}, sequenceSize={}",
+                                clientResponse.getStatusCode().value(),
+                                category,
+                                sequence.size());
+                        throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+                    })
+                    .body(GlossRecommendResponse.class);
+        } catch (ResourceAccessException exception) {
+            log.error("FastAPI gloss recommend connection failed. message={}, category={}, sequenceSize={}",
+                    exception.getMessage(),
+                    category,
+                    sequence.size(),
                     exception);
             throw new TranslationClientException(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
         }

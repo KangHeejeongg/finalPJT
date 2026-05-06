@@ -139,7 +139,7 @@ def text_to_sign(
     return SpeechToSignKeypointResponse(**service.text_to_keypoints(payload.text))
 
 
-@router.post("/gloss/recommend", response_model=RecommendResponse)
+@router.post("/glosses/recommend", response_model=RecommendResponse)
 def recommend(req: RecommendRequest) -> RecommendResponse:
     return RecommendResponse(
         recommendations=["나", "아프다", "병원", "어디", "약", "없다", "많이", "심하다"]
