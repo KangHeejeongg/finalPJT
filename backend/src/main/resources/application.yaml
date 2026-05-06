@@ -13,7 +13,7 @@ springdoc:
 sign2speech:
   fastapi:
     base-url: ${SIGN2SPEECH_FASTAPI_BASE_URL:http://localhost:8000}
-    sign2speech-path: ${SIGN2SPEECH_FASTAPI_SIGN2SPEECH_PATH:/sign2speech}
+    sign-to-speech-path: ${SIGN2SPEECH_FASTAPI_SIGN_TO_SPEECH_PATH:/sign-to-speech}
     audio-asset-path: ${SIGN2SPEECH_FASTAPI_AUDIO_ASSET_PATH:/static/audio}
-    speech2sign-audio-path: ${SIGN2SPEECH_FASTAPI_SPEECH2SIGN_AUDIO_PATH:/speech-to-sign/audio}
-    speech2sign-text-path: ${SIGN2SPEECH_FASTAPI_SPEECH2SIGN_TEXT_PATH:/speech-to-sign/text/keypoints}
+    speech-to-sign-path: ${SIGN2SPEECH_FASTAPI_SPEECH_TO_SIGN_PATH:/speech-to-sign}
+    text-to-sign-path: ${SIGN2SPEECH_FASTAPI_TEXT_TO_SIGN_PATH:/text-to-sign}

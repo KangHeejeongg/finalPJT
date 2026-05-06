@@ -36,7 +36,7 @@ public class TranslationClient {
 
         try {
             return restClient.post()
-                    .uri(properties.getSign2speechPath())
+                    .uri(properties.getSignToSpeechPath())
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
@@ -70,7 +70,7 @@ public class TranslationClient {
 
         try {
             return restClient.post()
-                    .uri(properties.getSpeech2signAudioPath())
+                    .uri(properties.getSpeechToSignPath())
                     .contentType(MediaType.MULTIPART_FORM_DATA)
                     .body(body)
                     .retrieve()
@@ -105,7 +105,7 @@ public class TranslationClient {
 
         try {
             return restClient.post()
-                    .uri(properties.getSpeech2signTextPath())
+                    .uri(properties.getTextToSignPath())
                     .body(request)
                     .retrieve()
                     .onStatus(HttpStatusCode::is4xxClientError, (clientRequest, clientResponse) -> {
