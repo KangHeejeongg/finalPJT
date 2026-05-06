@@ -241,6 +241,79 @@ class TranslationControllerTest extends RestControllerTestSupport {
         assertText2SignServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
     }
 
+    @DisplayName("glosses-to-speech 요청이 성공하면 변환 결과를 응답한다")
+    @Test
+    void glossesToSpeech_success() throws Exception {
+        // given
+        Sign2SpeechServiceResponse serviceResponse = Sign2SpeechServiceResponse.builder()
+                .type("sign_to_speech_result")
+                .source("signer")
+                .glosses(List.of("나", "아프다", "병원"))
+                .korean("나는 아파서 병원에 갔다")
+                .audioUrl("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3")
+                .audio(Sign2SpeechAudioServiceResponse.builder()
+                        .format("mp3")
+                        .contentType("audio/mpeg")
+                        .url("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3")
+                        .build())
+                .build();
+        given(translationService.glossesToSpeech(any())).willReturn(serviceResponse);
+
+        // when & then
+        mockMvc.perform(post("/api/translation/glosses-to-speech")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "glosses": ["나", "아프다", "병원"]
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.code").value("SUCCESS"))
+                .andExpect(jsonPath("$.message").value("요청이 성공했습니다."))
+                .andExpect(jsonPath("$.data.type").value("sign_to_speech_result"))
+                .andExpect(jsonPath("$.data.source").value("signer"))
+                .andExpect(jsonPath("$.data.glosses[0]").value("나"))
+                .andExpect(jsonPath("$.data.glosses[1]").value("아프다"))
+                .andExpect(jsonPath("$.data.glosses[2]").value("병원"))
+                .andExpect(jsonPath("$.data.korean").value("나는 아파서 병원에 갔다"))
+                .andExpect(jsonPath("$.data.audio_url")
+                        .value("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3"))
+                .andExpect(jsonPath("$.data.audio.format").value("mp3"))
+                .andExpect(jsonPath("$.data.audio.content_type").value("audio/mpeg"))
+                .andExpect(jsonPath("$.data.audio.url")
+                        .value("/api/assets/audio/3890d41195234b5c9efcbeead41ae7f8.mp3"));
+    }
+
+    @DisplayName("glosses-to-speech 서비스에서 FastAPI 400 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void glossesToSpeech_fastapiBadRequest() throws Exception {
+        assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("glosses-to-speech 서비스에서 FastAPI 인증 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void glossesToSpeech_fastapiUnauthorized() throws Exception {
+        assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_UNAUTHORIZED);
+    }
+
+    @DisplayName("glosses-to-speech 서비스에서 FastAPI 404 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void glossesToSpeech_fastapiNotFound() throws Exception {
+        assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_NOT_FOUND);
+    }
+
+    @DisplayName("glosses-to-speech 서비스에서 FastAPI 5xx 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void glossesToSpeech_fastapiServerError() throws Exception {
+        assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_SERVER_ERROR);
+    }
+
+    @DisplayName("glosses-to-speech 서비스에서 FastAPI 연결 실패 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
+    @Test
+    void glossesToSpeech_fastapiConnectionFailed() throws Exception {
+        assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_CONNECTION_FAILED);
+    }
+
     private void assertSign2SpeechServiceExceptionResponse(TranslationClientErrorCode errorCode) throws Exception {
         // given
         given(translationService.sign2speech(any()))
@@ -288,6 +361,25 @@ class TranslationControllerTest extends RestControllerTestSupport {
                         .content("""
                                 {
                                   "text": "어디로 가고 싶으세요?"
+                                }
+                                """))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value(errorCode.name()))
+                .andExpect(jsonPath("$.message").value(errorCode.getMessage()))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
+    private void assertGlossesToSpeechServiceExceptionResponse(TranslationClientErrorCode errorCode) throws Exception {
+        // given
+        given(translationService.glossesToSpeech(any()))
+                .willThrow(new TranslationClientException(errorCode));
+
+        // when & then
+        mockMvc.perform(post("/api/translation/glosses-to-speech")
+                        .contentType(APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "glosses": ["나", "아프다", "병원"]
                                 }
                                 """))
                 .andExpect(status().isBadGateway())
