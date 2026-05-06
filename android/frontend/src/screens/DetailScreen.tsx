@@ -21,12 +21,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: theme.spacing[3],
-    backgroundColor: theme.colors.background,
+    backgroundColor: theme.colors.surface.page,
   },
   title: {
     fontFamily: theme.fontFamily.pretendard,
     fontSize: theme.fontSize['2xl'],
     fontWeight: theme.fontWeight.semibold,
-    color: theme.colors.text,
+    color: theme.colors.text.primary,
   },
 });
