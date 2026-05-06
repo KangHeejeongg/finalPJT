@@ -16,14 +16,20 @@ public class TranslationProperties {
     private String baseUrl;
 
     @NotBlank
-    private String sign2speechPath;
+    private String signToSpeechPath;
+
+    @NotBlank
+    private String glossesToSpeechPath;
 
     @NotBlank
     private String audioAssetPath;
 
     @NotBlank
-    private String speech2signAudioPath;
+    private String speechToSignPath;
 
     @NotBlank
-    private String speech2signTextPath;
+    private String textToSignPath;
+
+    @NotBlank
+    private String glossRecommendPath;
 }
