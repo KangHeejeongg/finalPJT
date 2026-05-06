@@ -22,6 +22,10 @@ class GlossRequest(BaseModel):
     gloss: str = Field(..., min_length=1)
 
 
+class GlossesToSpeechRequest(BaseModel):
+    glosses: list[str] = Field(..., min_length=1)
+
+
 class LandmarkRequest(BaseModel):
     x: float
     y: float
