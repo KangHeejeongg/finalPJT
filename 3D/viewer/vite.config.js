@@ -50,6 +50,7 @@ export default defineConfig(({ mode }) => {
         input: {
           main: resolve(__dirname, 'index.html'),
           compare: resolve(__dirname, 'compare.html'),
+          tcnCompare: resolve(__dirname, 'tcn-compare.html'),
           sentence: resolve(__dirname, 'sentence.html'),
         },
       },
@@ -287,11 +288,13 @@ function wordIndexPlugin(urlPath, rootDir) {
                 post_v0_5_ik_QA_full: 6,
                 post_v0_5_motion_ik_QA_full: 7,
                 tcn_v1_center_QA_full: 8,
-                post_v0_5_QA: 9,
-                post_v0_5_ik_QA: 10,
-                post_v0_5_motion_ik_QA: 11,
-                tcn_v1_center_QA: 12,
-                qa: 13,
+                tcn_v1_sequence_QA_full: 9,
+                post_v0_5_QA: 10,
+                post_v0_5_ik_QA: 11,
+                post_v0_5_motion_ik_QA: 12,
+                tcn_v1_center_QA: 13,
+                tcn_v1_sequence_QA: 14,
+                qa: 15,
               };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
@@ -320,6 +323,17 @@ function wordQaInfo(word) {
       kind: isFull ? 'tcn_v1_center_QA_full' : 'tcn_v1_center_QA',
       sourceWord,
       label: `${isFull ? 'tcn_v1_center_full' : 'tcn_v1_center'} ${sourceWord}`,
+    };
+  }
+
+  const tcnV1SequenceMatch = /^tcn_v1_sequence_QA_(full_)?(\d+)_(.+)$/.exec(word);
+  if (tcnV1SequenceMatch) {
+    const isFull = Boolean(tcnV1SequenceMatch[1]);
+    const sourceWord = tcnV1SequenceMatch[3];
+    return {
+      kind: isFull ? 'tcn_v1_sequence_QA_full' : 'tcn_v1_sequence_QA',
+      sourceWord,
+      label: `${isFull ? 'tcn_v1_sequence_full' : 'tcn_v1_sequence'} ${sourceWord}`,
     };
   }
 
