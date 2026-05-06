@@ -10,6 +10,7 @@ type AvatarVideoPlayerProps = {
   playbackSpeed?: number;
   fps?: number;
   replayNonce?: number;
+  canPlay?: boolean;
   onPlay?: () => void;
   onEnded?: () => void;
   // three.js AvatarRenderer는 AI 팀에서 진행. 현재는 미제공이라 placeholder로 둠
@@ -21,6 +22,7 @@ export const AvatarVideoPlayer = ({
   playbackSpeed = 1,
   fps = 30,
   replayNonce = 0,
+  canPlay = true,
   onPlay,
   onEnded,
   renderFrame,
@@ -49,6 +51,10 @@ export const AvatarVideoPlayer = ({
   // 새 시퀀스 도착 / replayNonce 변경 시 처음부터 재생
   useEffect(() => {
     if (!keypointSequence || totalFrames === 0) {
+      return;
+    }
+
+    if (!canPlay) {
       return;
     }
 
@@ -91,7 +97,7 @@ export const AvatarVideoPlayer = ({
     };
     // playbackSpeed 변경은 별도 effect에서 누적값 보정으로 처리
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [keypointSequence, replayNonce, fps]);
+  }, [keypointSequence, replayNonce, fps, canPlay]);
 
   // playbackSpeed 변경 시 진행 누적값 보정 → 끊김 없이 속도 변경
   const isInitialRef = useRef(true);
@@ -117,13 +123,14 @@ export const AvatarVideoPlayer = ({
     }
   }, [ended]);
 
-  const currentFrame = keypointSequence?.[frameIndex] ?? null;
+  const displayedFrameIndex = canPlay ? frameIndex : 0;
+  const currentFrame = keypointSequence?.[displayedFrameIndex] ?? null;
   const hasSequence = totalFrames > 0;
 
   return (
     <div className="relative flex h-full w-full items-center justify-center overflow-hidden">
       {currentFrame && renderFrame ? (
-        renderFrame(currentFrame, frameIndex)
+        renderFrame(currentFrame, displayedFrameIndex)
       ) : (
         <div className="flex h-full w-full items-center justify-center p-3">
           <div className="border-signer-border bg-surface-screen text-text-muted relative flex h-full w-full items-center justify-center rounded-xl border-2 border-dashed">

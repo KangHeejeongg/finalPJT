@@ -17,6 +17,7 @@ import { type AvatarRigState, createRigController, type MorphMesh } from '@/lib/
 type AvatarThreeRendererProps = {
   frame: ViewerFrame;
   frameIndex: number;
+  onReady?: () => void;
 };
 
 type PendingFrame = {
@@ -116,7 +117,7 @@ const setRendererSize = (
   renderer.setSize(width, height);
 };
 
-const createThreeRuntime = (container: HTMLDivElement): RendererRuntime => {
+const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): RendererRuntime => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -137,13 +138,13 @@ const createThreeRuntime = (container: HTMLDivElement): RendererRuntime => {
   let modelLoaded = false;
   let pendingFrame: PendingFrame | null = null;
 
-  camera.position.set(0, 1.45, 3.25);
+  camera.position.set(0, 1.5, 1.65);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   container.appendChild(renderer.domElement);
   setRendererSize(container, camera, renderer);
 
-  controls.target.set(0, 1.15, 0);
+  controls.target.set(0, 1.45, 0);
   controls.enableDamping = true;
   controls.enablePan = false;
 
@@ -396,6 +397,8 @@ const createThreeRuntime = (container: HTMLDivElement): RendererRuntime => {
         applyFrameData(pendingFrame.frame, pendingFrame.frameIndex);
         pendingFrame = null;
       }
+
+      onReady?.();
     },
     undefined,
     (error) => {
@@ -423,9 +426,18 @@ const createThreeRuntime = (container: HTMLDivElement): RendererRuntime => {
   };
 };
 
-export const AvatarThreeRenderer = ({ frame, frameIndex }: AvatarThreeRendererProps) => {
+export const AvatarThreeRenderer = ({ frame, frameIndex, onReady }: AvatarThreeRendererProps) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const runtimeRef = useRef<RendererRuntime | null>(null);
+  const onReadyRef = useRef(onReady);
+  const readyRef = useRef(false);
+
+  useEffect(() => {
+    onReadyRef.current = onReady;
+    if (readyRef.current) {
+      onReady?.();
+    }
+  }, [onReady]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -434,12 +446,16 @@ export const AvatarThreeRenderer = ({ frame, frameIndex }: AvatarThreeRendererPr
       return undefined;
     }
 
-    const runtime = createThreeRuntime(container);
+    const runtime = createThreeRuntime(container, () => {
+      readyRef.current = true;
+      onReadyRef.current?.();
+    });
     runtimeRef.current = runtime;
 
     return () => {
       runtime.dispose();
       runtimeRef.current = null;
+      readyRef.current = false;
     };
   }, []);
 
