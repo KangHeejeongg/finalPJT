@@ -96,6 +96,7 @@ function syncCameraFrom(sourceWindow, camera) {
 function buildPairs(entries) {
   const centerBySource = new Map();
   const sequenceBySource = new Map();
+  const original2dBySource = new Map();
 
   entries.forEach((entry) => {
     if (entry.qaKind === 'tcn_v1_center_QA_full') {
@@ -104,14 +105,18 @@ function buildPairs(entries) {
     if (entry.qaKind === 'tcn_v1_sequence_QA_full') {
       sequenceBySource.set(entry.sourceWord, entry);
     }
+    if (entry.qaKind === 'original2d_QA_full') {
+      original2dBySource.set(entry.sourceWord, entry);
+    }
   });
 
   return Array.from(centerBySource.entries())
-    .filter(([sourceWord]) => sequenceBySource.has(sourceWord))
+    .filter(([sourceWord]) => sequenceBySource.has(sourceWord) && original2dBySource.has(sourceWord))
     .map(([sourceWord, center]) => ({
       sourceWord,
       center,
       sequence: sequenceBySource.get(sourceWord),
+      original2d: original2dBySource.get(sourceWord),
     }))
     .sort((a, b) => a.sourceWord.localeCompare(b.sourceWord, 'ko', {
       numeric: true,
@@ -304,8 +309,8 @@ async function renderPair(pair) {
   sequenceFrame.src = viewerUrl(pair.sequence.word);
   centerWordEl.textContent = pair.center.word;
   sequenceWordEl.textContent = pair.sequence.word;
-  statusEl.textContent = `${pair.sourceWord} | center vs 2D vs sequence | ${playbackSpeed()}x`;
-  state.sourcePayload = await fetchJson(`/words/${encodeURIComponent(pair.sourceWord)}.json`);
+  statusEl.textContent = `${pair.sourceWord} | center vs original2d vs sequence | ${playbackSpeed()}x`;
+  state.sourcePayload = await fetchJson(pair.original2d.path);
   const totalFrames = frameCount(state.sourcePayload);
   frameRange.max = String(Math.max(0, totalFrames - 1));
   frameRange.value = '0';
@@ -356,7 +361,7 @@ async function init() {
       type: 'word-viewer:set-speed',
       speed: String(playbackSpeed()),
     });
-    statusEl.textContent = `${state.currentPair?.sourceWord ?? '-'} | center vs 2D vs sequence | ${playbackSpeed()}x`;
+    statusEl.textContent = `${state.currentPair?.sourceWord ?? '-'} | center vs original2d vs sequence | ${playbackSpeed()}x`;
     draw2dFrame(0);
   });
 

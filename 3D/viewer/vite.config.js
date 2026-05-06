@@ -51,6 +51,7 @@ export default defineConfig(({ mode }) => {
           main: resolve(__dirname, 'index.html'),
           compare: resolve(__dirname, 'compare.html'),
           tcnCompare: resolve(__dirname, 'tcn-compare.html'),
+          keypointSmoothingCompare: resolve(__dirname, 'keypoint-smoothing-compare.html'),
           sentence: resolve(__dirname, 'sentence.html'),
         },
       },
@@ -280,21 +281,26 @@ function wordIndexPlugin(urlPath, rootDir) {
               }
               const kindRank = {
                 source: 0,
-                mlp_QA: 1,
-                mlp_QA_full: 2,
-                mlp_v0_5_QA: 3,
-                mlp_v0_5_QA_full: 4,
-                post_v0_5_QA_full: 5,
-                post_v0_5_ik_QA_full: 6,
-                post_v0_5_motion_ik_QA_full: 7,
-                tcn_v1_center_QA_full: 8,
-                tcn_v1_sequence_QA_full: 9,
-                post_v0_5_QA: 10,
-                post_v0_5_ik_QA: 11,
-                post_v0_5_motion_ik_QA: 12,
-                tcn_v1_center_QA: 13,
-                tcn_v1_sequence_QA: 14,
-                qa: 15,
+                original2d_QA_full: 1,
+                smooth2d_QA_full: 1,
+                mlp_QA: 3,
+                mlp_QA_full: 4,
+                mlp_v0_5_QA: 5,
+                mlp_v0_5_QA_full: 6,
+                post_v0_5_QA_full: 7,
+                post_v0_5_ik_QA_full: 8,
+                post_v0_5_motion_ik_QA_full: 9,
+                tcn_v1_center_QA_full: 10,
+                tcn_v1_1_center_QA_full: 11,
+                tcn_v1_sequence_QA_full: 12,
+                tcn_v1_center_smooth2d_QA_full: 13,
+                tcn_v1_sequence_smooth2d_QA_full: 14,
+                post_v0_5_QA: 14,
+                post_v0_5_ik_QA: 15,
+                post_v0_5_motion_ik_QA: 16,
+                tcn_v1_center_QA: 17,
+                tcn_v1_sequence_QA: 18,
+                qa: 19,
               };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
@@ -315,6 +321,56 @@ function wordIndexPlugin(urlPath, rootDir) {
 }
 
 function wordQaInfo(word) {
+  const tcnV11CenterMatch = /^tcn_v1_1_center_QA_full_(\d+)_(.+)$/.exec(word);
+  if (tcnV11CenterMatch) {
+    const sourceWord = tcnV11CenterMatch[2];
+    return {
+      kind: 'tcn_v1_1_center_QA_full',
+      sourceWord,
+      label: `tcn_v1.1_center_full ${sourceWord}`,
+    };
+  }
+
+  const tcnV1CenterSmooth2dMatch = /^tcn_v1_center_smooth2d_QA_full_(\d+)_(.+)$/.exec(word);
+  if (tcnV1CenterSmooth2dMatch) {
+    const sourceWord = tcnV1CenterSmooth2dMatch[2];
+    return {
+      kind: 'tcn_v1_center_smooth2d_QA_full',
+      sourceWord,
+      label: `tcn_v1_center_smooth2d_full ${sourceWord}`,
+    };
+  }
+
+  const tcnV1SequenceSmooth2dMatch = /^tcn_v1_sequence_smooth2d_QA_full_(\d+)_(.+)$/.exec(word);
+  if (tcnV1SequenceSmooth2dMatch) {
+    const sourceWord = tcnV1SequenceSmooth2dMatch[2];
+    return {
+      kind: 'tcn_v1_sequence_smooth2d_QA_full',
+      sourceWord,
+      label: `tcn_v1_sequence_smooth2d_full ${sourceWord}`,
+    };
+  }
+
+  const original2dMatch = /^original2d_QA_full_(\d+)_(.+)$/.exec(word);
+  if (original2dMatch) {
+    const sourceWord = original2dMatch[2];
+    return {
+      kind: 'original2d_QA_full',
+      sourceWord,
+      label: `original2d_full ${sourceWord}`,
+    };
+  }
+
+  const smooth2dMatch = /^smooth2d_QA_full_(\d+)_(.+)$/.exec(word);
+  if (smooth2dMatch) {
+    const sourceWord = smooth2dMatch[2];
+    return {
+      kind: 'smooth2d_QA_full',
+      sourceWord,
+      label: `smooth2d_full ${sourceWord}`,
+    };
+  }
+
   const tcnV1CenterMatch = /^tcn_v1_center_QA_(full_)?(\d+)_(.+)$/.exec(word);
   if (tcnV1CenterMatch) {
     const isFull = Boolean(tcnV1CenterMatch[1]);
