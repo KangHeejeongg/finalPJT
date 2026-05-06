@@ -7,9 +7,11 @@ from pathlib import Path
 
 from fastapi import APIRouter, Depends
 from fastapi import File, UploadFile
+from fastapi import HTTPException
 
 from app.api.deps import get_container
 from app.api.schemas import (
+    GlossesToSpeechRequest,
     HealthResponse,
     RecommendRequest,
     RecommendResponse,
@@ -50,6 +52,37 @@ def sign_to_speech(
     glosses = [token for token in gloss.split() if token]
     audio_url = result.get("audio_url")
 
+    audio = None
+    if isinstance(audio_url, str) and audio_url.strip():
+        audio = SignToSpeechAudioPayload(
+            format="mp3",
+            content_type="audio/mpeg",
+            url=audio_url,
+        )
+
+    return SignToSpeechApiResponse(
+        type="sign_to_speech_result",
+        source="signer",
+        glosses=glosses,
+        korean=result["korean"],
+        audio_url=audio_url,
+        audio=audio,
+    )
+
+
+@router.post("/glosses-to-speech", response_model=SignToSpeechApiResponse)
+def glosses_to_speech(
+    payload: GlossesToSpeechRequest,
+    container: RuntimeContainer = Depends(get_container),
+) -> SignToSpeechApiResponse:
+    glosses = [gloss.strip() for gloss in payload.glosses if gloss and gloss.strip()]
+    if not glosses:
+        raise HTTPException(status_code=422, detail="Gloss list is empty.")
+
+    service = SignToSpeechService(container)
+    result = service.gloss_to_speech(" ".join(glosses))
+
+    audio_url = result.get("audio_url")
     audio = None
     if isinstance(audio_url, str) and audio_url.strip():
         audio = SignToSpeechAudioPayload(
