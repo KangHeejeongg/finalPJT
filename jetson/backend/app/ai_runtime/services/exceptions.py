@@ -11,7 +11,7 @@ class PipelineStageError(Exception):
     status_code: int = 500
 
     def __post_init__(self) -> None:
-        super().__init__(self.message)
+        Exception.__init__(self, self.message)
 
     def to_payload(self) -> dict:
         return {
