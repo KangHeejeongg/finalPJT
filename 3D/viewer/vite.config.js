@@ -52,6 +52,7 @@ export default defineConfig(({ mode }) => {
           compare: resolve(__dirname, 'compare.html'),
           tcnCompare: resolve(__dirname, 'tcn-compare.html'),
           keypointSmoothingCompare: resolve(__dirname, 'keypoint-smoothing-compare.html'),
+          keypointPreprocessCompare: resolve(__dirname, 'keypoint-preprocess-compare.html'),
           sentence: resolve(__dirname, 'sentence.html'),
         },
       },
@@ -283,24 +284,26 @@ function wordIndexPlugin(urlPath, rootDir) {
                 source: 0,
                 original2d_QA_full: 1,
                 smooth2d_QA_full: 1,
-                mlp_QA: 3,
-                mlp_QA_full: 4,
-                mlp_v0_5_QA: 5,
-                mlp_v0_5_QA_full: 6,
-                post_v0_5_QA_full: 7,
-                post_v0_5_ik_QA_full: 8,
-                post_v0_5_motion_ik_QA_full: 9,
-                tcn_v1_center_QA_full: 10,
-                tcn_v1_1_center_QA_full: 11,
-                tcn_v1_sequence_QA_full: 12,
-                tcn_v1_center_smooth2d_QA_full: 13,
-                tcn_v1_sequence_smooth2d_QA_full: 14,
-                post_v0_5_QA: 14,
-                post_v0_5_ik_QA: 15,
-                post_v0_5_motion_ik_QA: 16,
-                tcn_v1_center_QA: 17,
-                tcn_v1_sequence_QA: 18,
-                qa: 19,
+                smooth2d_v2_QA_full: 2,
+                repair2d_QA_full: 3,
+                mlp_QA: 4,
+                mlp_QA_full: 5,
+                mlp_v0_5_QA: 6,
+                mlp_v0_5_QA_full: 7,
+                post_v0_5_QA_full: 8,
+                post_v0_5_ik_QA_full: 9,
+                post_v0_5_motion_ik_QA_full: 10,
+                tcn_v1_center_QA_full: 11,
+                tcn_v1_1_center_QA_full: 12,
+                tcn_v1_sequence_QA_full: 13,
+                tcn_v1_center_smooth2d_QA_full: 14,
+                tcn_v1_sequence_smooth2d_QA_full: 15,
+                post_v0_5_QA: 16,
+                post_v0_5_ik_QA: 17,
+                post_v0_5_motion_ik_QA: 18,
+                tcn_v1_center_QA: 19,
+                tcn_v1_sequence_QA: 20,
+                qa: 21,
               };
               const rankCompare = (kindRank[a.qaKind] ?? 9) - (kindRank[b.qaKind] ?? 9);
               if (rankCompare !== 0) {
@@ -368,6 +371,26 @@ function wordQaInfo(word) {
       kind: 'smooth2d_QA_full',
       sourceWord,
       label: `smooth2d_full ${sourceWord}`,
+    };
+  }
+
+  const smooth2dV2Match = /^smooth2d_v2_QA_full_(\d+)_(.+)$/.exec(word);
+  if (smooth2dV2Match) {
+    const sourceWord = smooth2dV2Match[2];
+    return {
+      kind: 'smooth2d_v2_QA_full',
+      sourceWord,
+      label: `smooth2d_v2_full ${sourceWord}`,
+    };
+  }
+
+  const repair2dMatch = /^repair2d_QA_full_(\d+)_(.+)$/.exec(word);
+  if (repair2dMatch) {
+    const sourceWord = repair2dMatch[2];
+    return {
+      kind: 'repair2d_QA_full',
+      sourceWord,
+      label: `repair2d_full ${sourceWord}`,
     };
   }
 
