@@ -43,7 +43,7 @@ export const MainScreen = () => {
 
   return (
     <PageLayout
-      header={<Text style={styles.appName}>손편지</Text>}
+      header={<Text style={styles.appName}>오손도손</Text>}
       footer={
         <View style={styles.footer}>
           <View style={styles.preferenceArea}>

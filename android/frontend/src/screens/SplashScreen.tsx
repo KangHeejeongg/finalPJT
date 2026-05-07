@@ -22,7 +22,7 @@ export const SplashScreen = () => {
 
   return (
     <View style={styles.root}>
-      <Text style={styles.brand}>손편지</Text>
+      <Text style={styles.brand}>오손도손</Text>
     </View>
   );
 };
