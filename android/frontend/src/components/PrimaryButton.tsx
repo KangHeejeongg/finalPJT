@@ -14,7 +14,7 @@ type Props = {
 };
 
 const heightBy: Record<Size, number> = { lg: 56, md: 48 };
-const labelSizeBy: Record<Size, number> = { lg: fontSize.lg, md: fontSize.base };
+const labelSizeBy: Record<Size, number> = { lg: fontSize['2xl'], md: fontSize.base };
 
 const palette = {
   hearing: {
