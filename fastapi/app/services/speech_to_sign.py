@@ -23,10 +23,14 @@ class SpeechToSignService:
         return self._run_pipeline(text, timer)
 
     def text_to_keypoints(self, text: str) -> dict:
+        logger.info("text_to_keypoints 처리를 시작합니다.")
         timer = PipelineTimer("speech_to_sign.text.keypoints")
-        return self._run_keypoint_pipeline(text, timer)
+        result = self._run_keypoint_pipeline(text, timer)
+        logger.info("text_to_keypoints 처리 완료. gloss 수=%s", len(result.get("glosses", [])))
+        return result
 
     def audio_to_keypoints(self, audio_path: Path) -> dict:
+        logger.info("audio_to_keypoints 처리를 시작. audio_path=%s", audio_path)
         timer = PipelineTimer("speech_to_sign.audio.keypoints")
         with timer.step("stt"):
             from runtime.speech_to_sign.stt import transcribe_file
@@ -34,7 +38,11 @@ class SpeechToSignService:
             stt_started_at = time.perf_counter()
 
             ## STT
-            korean = transcribe_file(audio_path, model=self.container.get_stt_model())
+            try:
+                korean = transcribe_file(audio_path, model=self.container.get_stt_model())
+            except Exception:
+                logger.exception("audio_to_keypoints의 STT 단계에서 오류 발생. audio_path=%s", audio_path)
+                raise
             stt_elapsed = time.perf_counter() - stt_started_at
 
         result = self._run_keypoint_pipeline(korean, timer)
@@ -43,6 +51,7 @@ class SpeechToSignService:
             **result.get("timings", {}),
         }
         result["source_audio"] = str(audio_path)
+        logger.info("audio_to_keypoints 처리 완료. gloss 수=%s", len(result.get("glosses", [])))
         return result
 
     def audio_to_sign(self, audio_path: Path) -> dict:
@@ -110,23 +119,31 @@ class SpeechToSignService:
         from runtime.speech_to_sign.korean_to_gloss import korean_to_gloss
 
         if not korean.strip():
-            logger.warning("speech_to_sign keypoint pipeline received empty korean text")
+            logger.warning("keypoint 파이프라인에서 빈 입력 텍스트 감지.")
             raise TextInputEmptyError("입력 텍스트가 비어 있습니다.")
 
         with timer.step("korean_to_gloss"):
             glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
 
         if not glosses:
-            logger.warning("korean_to_gloss returned empty gloss sequence for korean text: %s", korean)
+            logger.warning("korean_to_gloss 단계에서 빈 gloss 시퀀스 반환. korean=%s", korean)
             raise GlossSequenceEmptyError("생성된 gloss 시퀀스가 없습니다.")
 
         with timer.step("keypoint_payload"):
-            keypoint_payload = glosses_to_keypoint_payload(glosses)
+            try:
+                keypoint_payload = glosses_to_keypoint_payload(glosses)
+            except Exception:
+                logger.exception("keypoint payload 생성 중 오류 발생. glosses=%s", glosses)
+                raise
 
         keypoint_path = self.container.new_json_path()
         with timer.step("keypoint_save"):
-            with open(keypoint_path, "w", encoding="utf-8") as handle:
-                json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+            try:
+                with open(keypoint_path, "w", encoding="utf-8") as handle:
+                    json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+            except Exception:
+                logger.exception("keypoint payload 저장 중 오류 발생. path=%s", keypoint_path)
+                raise
 
         resolved: list[str] = []
         missing = glosses
