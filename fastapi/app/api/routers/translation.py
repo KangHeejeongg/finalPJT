@@ -76,10 +76,13 @@ def glosses_to_speech(
     container: RuntimeContainer = Depends(get_container),
 ) -> SignToSpeechApiResponse:
     glosses = [gloss.strip() for gloss in payload.glosses if gloss and gloss.strip()]
+    
     if not glosses:
         raise HTTPException(status_code=422, detail="Gloss list is empty.")
 
     service = SignToSpeechService(container)
+
+    ## gloss 를 음성으로 변환
     result = service.gloss_to_speech(" ".join(glosses))
 
     audio_url = result.get("audio_url")

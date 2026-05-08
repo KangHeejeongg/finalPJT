@@ -9,6 +9,7 @@ import torch
 from fastapi import HTTPException
 
 from app.container import RuntimeContainer
+from app.services.exceptions import GlossInputEmptyError, TranslationFailedError
 from app.services.timing import PipelineTimer
 from core.config import CACHE_DIR
 
@@ -37,9 +38,14 @@ class SignToSpeechService:
         return self._keypoints_to_speech(keypoints, pipeline_name="sign_to_speech.npy")
 
     def gloss_to_speech(self, gloss: str) -> dict[str, Any]:
+
+        ## 들어온 gloss 문자열이 비어있는지 확인
         if not gloss.strip():
-            raise HTTPException(status_code=422, detail="Gloss input is empty.")
+            raise GlossInputEmptyError("Gloss input is empty.")
+        
+        ## 단계별 소요 시간을 모으기 위한 객체 생성
         timer = PipelineTimer("sign_to_speech.gloss")
+
         with timer.step("gloss_to_korean"):
             korean = self._translate_gloss(gloss)
         audio_url = None
@@ -99,6 +105,7 @@ class SignToSpeechService:
         with timer.step("gloss_to_korean"):
             korean = self._translate_gloss(gloss)
 
+        # tts
         audio_url = None
         with timer.step("tts"):
             audio_url = self._synthesize_audio(korean)
@@ -125,12 +132,17 @@ class SignToSpeechService:
         return ctc_greedy_decode(log_probs, vocab)[0]
 
     def _translate_gloss(self, gloss: str) -> str:
+
+        # container 번역기 리소스 미리 준비
         self.container.get_translator()
         from runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
 
+        # 실제 글로스 -> 평문 번역 
         korean = gloss_to_korean(gloss)
+
+        # 평문이 비어있으면 예외
         if not korean:
-            raise HTTPException(status_code=422, detail="Failed to translate gloss into Korean.")
+            raise TranslationFailedError("Failed to translate gloss into Korean.")
         return korean
 
     def _synthesize_audio(self, korean: str) -> str | None:
@@ -147,4 +159,3 @@ class SignToSpeechService:
         if result is None or not audio_path.exists():
             return None
         return self.container.to_public_url(audio_path)
-
