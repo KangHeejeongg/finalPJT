@@ -7,7 +7,6 @@ from typing import Any
 
 import numpy as np
 import torch
-from fastapi import HTTPException
 
 from app.container import RuntimeContainer
 from app.services.exceptions import (
@@ -16,6 +15,8 @@ from app.services.exceptions import (
     GlossSequenceGenerationError,
     KeypointInputEmptyError,
     KeypointShapeInvalidError,
+    NpyPayloadParseError,
+    SampleNotFoundError,
     TranslationFailedError,
 )
 from app.services.timing import PipelineTimer
@@ -32,7 +33,8 @@ class SignToSpeechService:
         npy_path = CACHE_DIR / f"{name}.npy"
         if not npy_path.exists():
             available = [path.stem for path in sorted(CACHE_DIR.glob("*.npy"))[:5]]
-            raise HTTPException(status_code=404, detail=f"Sample '{name}' was not found. Examples: {available}")
+            logger.warning("sample_to_speech에서 요청한 샘플을 찾지 못했습니다. name=%s", name)
+            raise SampleNotFoundError(f"요청한 샘플을 찾지 못했습니다. 예시: {available}")
         keypoints = np.load(npy_path)
         result = self._keypoints_to_speech(keypoints, pipeline_name=f"sign_to_speech.sample.{name}")
         label = self.container.label_index.get(name)
@@ -44,7 +46,8 @@ class SignToSpeechService:
         try:
             keypoints = np.load(io.BytesIO(raw_bytes))
         except Exception as exc:
-            raise HTTPException(status_code=422, detail=f"Failed to parse npy payload: {exc}") from exc
+            logger.warning("npy_to_speech에서 npy payload 파싱에 실패했습니다. error=%s", exc)
+            raise NpyPayloadParseError(f"npy payload를 파싱하지 못했습니다. error={exc}") from exc
         return self._keypoints_to_speech(keypoints, pipeline_name="sign_to_speech.npy")
 
     ## gloss -> audio

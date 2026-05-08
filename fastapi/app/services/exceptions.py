@@ -1,24 +1,9 @@
 from __future__ import annotations
 
+from app.exceptions import AppError
 
-class ServiceError(Exception):
-    """서비스 계층 예외의 기본 클래스."""
-
-    def __init__(
-        self,
-        message: str,
-        *,
-        error_code: str,
-        source: str,
-        stage: str,
-        status_code: int,
-    ) -> None:
-        super().__init__(message)
-        self.message = message
-        self.error_code = error_code
-        self.source = source
-        self.stage = stage
-        self.status_code = status_code
+class ServiceError(AppError):
+    """서비스 계층 공통 예외의 기본 클래스."""
 
 
 class GlossInputEmptyError(ServiceError):
@@ -53,6 +38,48 @@ class FrameInputEmptyError(ServiceError):
         source: str = "sign_to_speech",
         stage: str = "frames_to_speech",
         status_code: int = 400,
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+            status_code=status_code,
+        )
+
+
+class SampleNotFoundError(ServiceError):
+    """요청한 샘플 파일을 찾지 못했을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "요청한 샘플을 찾지 못했습니다.",
+        *,
+        error_code: str = "SAMPLE_NOT_FOUND",
+        source: str = "sign_to_speech",
+        stage: str = "sample_to_speech",
+        status_code: int = 404,
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+            status_code=status_code,
+        )
+
+
+class NpyPayloadParseError(ServiceError):
+    """npy payload 파싱에 실패했을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "npy payload를 파싱하지 못했습니다.",
+        *,
+        error_code: str = "NPY_PAYLOAD_PARSE_FAILED",
+        source: str = "sign_to_speech",
+        stage: str = "npy_to_speech",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
@@ -179,6 +206,48 @@ class GlossSequenceGenerationError(ServiceError):
         source: str = "sign_to_speech",
         stage: str = "ctc_inference",
         status_code: int = 422,
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+            status_code=status_code,
+        )
+
+
+class VideoClipResolutionError(ServiceError):
+    """gloss에 대응되는 비디오 클립을 찾지 못했을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "생성된 gloss에 대응되는 비디오 클립을 찾지 못했습니다.",
+        *,
+        error_code: str = "VIDEO_CLIP_RESOLUTION_FAILED",
+        source: str = "speech_to_sign",
+        stage: str = "clip_planning",
+        status_code: int = 422,
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+            status_code=status_code,
+        )
+
+
+class VideoComposeFailedError(ServiceError):
+    """수어 영상 합성에 실패했을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "출력 수어 영상을 생성하지 못했습니다.",
+        *,
+        error_code: str = "VIDEO_COMPOSE_FAILED",
+        source: str = "speech_to_sign",
+        stage: str = "video_compose",
+        status_code: int = 500,
     ) -> None:
         super().__init__(
             message,
