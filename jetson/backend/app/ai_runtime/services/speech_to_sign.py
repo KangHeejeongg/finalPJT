@@ -3,9 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from fastapi import HTTPException
-
 from app.ai_runtime.container import RuntimeContainer
+from app.ai_runtime.services.exceptions import PipelineStageError
 from app.ai_runtime.services.timing import PipelineTimer
 
 
@@ -24,9 +23,19 @@ class SpeechToSignService:
     def audio_to_sign(self, audio_path: Path) -> dict:
         timer = PipelineTimer("speech_to_sign.audio")
         with timer.step("stt"):
-            from app.ai_runtime.runtime.speech_to_sign.stt import transcribe_file
+            try:
+                from app.ai_runtime.runtime.speech_to_sign.stt import transcribe_file
 
-            korean = transcribe_file(audio_path, model=self.container.get_stt_model())
+                korean = transcribe_file(audio_path, model=self.container.get_stt_model())
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="stt",
+                    message=_describe_exception(exc, "Speech-to-text transcription failed."),
+                    status_code=500,
+                ) from exc
         result = self._run_pipeline(korean, timer)
         result["source_audio"] = str(audio_path)
         return result
@@ -36,34 +45,84 @@ class SpeechToSignService:
         from app.ai_runtime.runtime.speech_to_sign.korean_to_gloss import korean_to_gloss
 
         if not korean.strip():
-            raise HTTPException(status_code=422, detail="Input text is empty.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="input_validation",
+                message="Input text is empty.",
+                status_code=422,
+            )
 
         with timer.step("korean_to_gloss"):
-            glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
+            try:
+                glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="korean_to_gloss",
+                    message=_describe_exception(exc, "Failed to translate Korean text into glosses."),
+                    status_code=500,
+                ) from exc
 
         if not glosses:
-            raise HTTPException(status_code=422, detail="No gloss sequence was generated.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="korean_to_gloss",
+                message="No gloss sequence was generated.",
+                status_code=422,
+            )
 
         word_db = self.container.get_word_db()
         jamo_db = load_jamo_db()
 
         with timer.step("clip_planning"):
-            plan = collect_gloss_segments(glosses, word_db=word_db, jamo_db=jamo_db)
+            try:
+                plan = collect_gloss_segments(glosses, word_db=word_db, jamo_db=jamo_db)
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="clip_planning",
+                    message=_describe_exception(exc, "Failed to resolve gloss clips."),
+                    status_code=500,
+                ) from exc
 
         if not plan["clip_paths"]:
-            raise HTTPException(status_code=422, detail="No video clips were resolved for the generated glosses.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="clip_planning",
+                message="No video clips were resolved for the generated glosses.",
+                status_code=422,
+            )
 
         output_path = self.container.new_video_path()
         with timer.step("video_compose"):
-            video_path = glosses_to_video(
-                glosses,
-                output=output_path,
-                word_db=word_db,
-                jamo_db=jamo_db,
-            )
+            try:
+                video_path = glosses_to_video(
+                    glosses,
+                    output=output_path,
+                    word_db=word_db,
+                    jamo_db=jamo_db,
+                )
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="video_compose",
+                    message=_describe_exception(exc, "Failed to compose the output sign video."),
+                    status_code=500,
+                ) from exc
 
         if video_path is None or not video_path.exists():
-            raise HTTPException(status_code=500, detail="Failed to compose the output sign video.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="video_compose",
+                message="Failed to compose the output sign video.",
+                status_code=500,
+            )
 
         resolved = plan["resolved_glosses"]
         missing = plan["missing_glosses"]
@@ -86,21 +145,61 @@ class SpeechToSignService:
         from app.ai_runtime.runtime.speech_to_sign.korean_to_gloss import korean_to_gloss
 
         if not korean.strip():
-            raise HTTPException(status_code=422, detail="Input text is empty.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="input_validation",
+                message="Input text is empty.",
+                status_code=422,
+            )
 
         with timer.step("korean_to_gloss"):
-            glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
+            try:
+                glosses = korean_to_gloss(korean, retriever=self.container.get_retriever())
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="korean_to_gloss",
+                    message=_describe_exception(exc, "Failed to translate Korean text into glosses."),
+                    status_code=500,
+                ) from exc
 
         if not glosses:
-            raise HTTPException(status_code=422, detail="No gloss sequence was generated.")
+            raise PipelineStageError(
+                pipeline="speech_to_sign",
+                stage="korean_to_gloss",
+                message="No gloss sequence was generated.",
+                status_code=422,
+            )
 
         with timer.step("keypoint_payload"):
-            keypoint_payload = glosses_to_keypoint_payload(glosses)
+            try:
+                keypoint_payload = glosses_to_keypoint_payload(glosses)
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="keypoint_payload",
+                    message=_describe_exception(exc, "Failed to generate keypoint payload."),
+                    status_code=500,
+                ) from exc
 
         keypoint_path = self.container.new_json_path()
         with timer.step("keypoint_save"):
-            with open(keypoint_path, "w", encoding="utf-8") as handle:
-                json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+            try:
+                with open(keypoint_path, "w", encoding="utf-8") as handle:
+                    json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
+            except PipelineStageError:
+                raise
+            except Exception as exc:
+                raise PipelineStageError(
+                    pipeline="speech_to_sign",
+                    stage="keypoint_save",
+                    message=_describe_exception(exc, "Failed to save keypoint payload."),
+                    status_code=500,
+                ) from exc
 
         resolved: list[str] = []
         missing = glosses
@@ -119,3 +218,14 @@ class SpeechToSignService:
             "timings": timer.finish(),
         }
 
+
+def _describe_exception(exc: Exception, default_message: str) -> str:
+    detail = getattr(exc, "detail", None)
+    if isinstance(detail, str) and detail.strip():
+        return detail.strip()
+
+    message = str(exc).strip()
+    if message:
+        return message
+
+    return default_message
