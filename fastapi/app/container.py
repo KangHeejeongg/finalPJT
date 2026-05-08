@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import logging
 import time
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from app.settings import AppSettings
 from core.config import TRAIN_CSV, VAL_CSV
 
 logger = logging.getLogger(__name__)
+GLOSS_RECOMMEND_BASE_DIR = Path("/workspace/fastapi/data")
 
 
 @dataclass
@@ -25,6 +27,10 @@ class RuntimeContainer:
     ctc_model: object | None = None
     ctc_vocab: object | None = None
     label_index: dict[str, str] = field(default_factory=dict)
+    recommend_bigram_table: dict[str, Any] | None = None
+    recommend_trigram_table: dict[str, Any] | None = None
+    recommend_starter_table: dict[str, Any] | None = None
+    recommend_w2v_model: object | None = None
 
     def startup(self) -> None:
         from runtime.sign_to_speech.infer import get_runtime_device_info
@@ -56,6 +62,9 @@ class RuntimeContainer:
 
             self.get_stt_model()
             logger.info("stt 모델을 사전 로드했습니다.")
+
+            self.get_gloss_recommend_resources()
+            logger.info("gloss recommend 모델을 사전 로드했습니다.")
 
             logger.info("모델 사전 로드를 완료했습니다.")
 
@@ -110,6 +119,31 @@ class RuntimeContainer:
 
             self.stt_model = load_model("small")
         return self.stt_model
+
+    def get_gloss_recommend_resources(self) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], object]:
+        if self.recommend_bigram_table is None:
+            with open(GLOSS_RECOMMEND_BASE_DIR / "bigram.json", "r", encoding="utf-8") as handle:
+                self.recommend_bigram_table = json.load(handle)
+
+        if self.recommend_trigram_table is None:
+            with open(GLOSS_RECOMMEND_BASE_DIR / "trigram.json", "r", encoding="utf-8") as handle:
+                self.recommend_trigram_table = json.load(handle)
+
+        if self.recommend_starter_table is None:
+            with open(GLOSS_RECOMMEND_BASE_DIR / "starter.json", "r", encoding="utf-8") as handle:
+                self.recommend_starter_table = json.load(handle)
+
+        if self.recommend_w2v_model is None:
+            from gensim.models import Word2Vec
+
+            self.recommend_w2v_model = Word2Vec.load(str(GLOSS_RECOMMEND_BASE_DIR / "word2vec.model"))
+
+        return (
+            self.recommend_bigram_table,
+            self.recommend_trigram_table,
+            self.recommend_starter_table,
+            self.recommend_w2v_model,
+        )
 
     def new_audio_path(self, suffix: str = ".mp3") -> Path:
         return self.settings.audio_dir / f"{uuid4().hex}{suffix}"

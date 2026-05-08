@@ -23,6 +23,7 @@ from app.api.utils.translation import (
     save_upload_to_temp_file,
 )
 from app.container import RuntimeContainer
+from app.services.gloss_recommend import GlossRecommendService
 from app.services.sign_to_speech import SignToSpeechService
 from app.services.speech_to_sign import SpeechToSignService
 
@@ -104,10 +105,12 @@ def text_to_sign(
 
 
 @router.post("/glosses/recommend", response_model=RecommendResponse)
-def recommend(req: RecommendRequest) -> RecommendResponse:
+def recommend(
+    req: RecommendRequest,
+    container: RuntimeContainer = Depends(get_container),
+) -> RecommendResponse:
     logger.info("recommend 요청 처리를 시작합니다. category=%s sequence 수=%s", req.category, len(req.sequence))
-    response = RecommendResponse(
-        recommendations=["나", "아프다", "병원", "어디", "약", "없다", "많이", "심하다"]
-    )
+    service = GlossRecommendService(container)
+    response = RecommendResponse(recommendations=service.recommend(req.category, req.sequence))
     logger.info("recommend 요청 처리가 완료되었습니다.")
     return response
