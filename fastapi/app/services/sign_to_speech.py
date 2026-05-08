@@ -46,7 +46,7 @@ class SignToSpeechService:
         ## 들어온 gloss 문자열이 비어있는지 확인
         if not gloss.strip():
             logger.warning("gloss_to_speech received empty gloss input")
-            raise GlossInputEmptyError("Gloss input is empty.")
+            raise GlossInputEmptyError("gloss 입력이 비어 있습니다.")
         
         ## 단계별 소요 시간을 모으기 위한 객체 생성
         timer = PipelineTimer("sign_to_speech.gloss")
@@ -148,7 +148,7 @@ class SignToSpeechService:
         # 평문이 비어있으면 예외
         if not korean:
             logger.warning("gloss_to_korean returned empty korean text for gloss: %s", gloss)
-            raise TranslationFailedError("Failed to translate gloss into Korean.")
+            raise TranslationFailedError("gloss를 평문으로 번역하지 못했습니다.")
         return korean
 
     def _synthesize_audio(self, korean: str) -> str | None:
