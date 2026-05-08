@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+
 import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusBanner';
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
@@ -31,6 +33,12 @@ const SignerPageContent = () => {
     timeoutError,
     clearTimeoutError,
   } = useSignerSession();
+
+  useEffect(() => {
+    void fetch('/models/model.glb', { cache: 'force-cache' }).catch((error) => {
+      console.warn('[SignerPage] Failed to preload avatar model.', error);
+    });
+  }, []);
 
   const handleRecognitionRetry = () => {
     clearRecognitionError();
