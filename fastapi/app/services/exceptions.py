@@ -11,12 +11,14 @@ class ServiceError(Exception):
         error_code: str,
         source: str,
         stage: str,
+        status_code: int,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.error_code = error_code
         self.source = source
         self.stage = stage
+        self.status_code = status_code
 
 
 class GlossInputEmptyError(ServiceError):
@@ -29,12 +31,14 @@ class GlossInputEmptyError(ServiceError):
         error_code: str = "GLOSS_INPUT_EMPTY",
         source: str = "sign_to_speech",
         stage: str = "gloss_to_speech",
+        status_code: int = 400,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -48,12 +52,14 @@ class FrameInputEmptyError(ServiceError):
         error_code: str = "FRAME_INPUT_EMPTY",
         source: str = "sign_to_speech",
         stage: str = "frames_to_speech",
+        status_code: int = 400,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -67,12 +73,14 @@ class KeypointInputEmptyError(ServiceError):
         error_code: str = "KEYPOINT_INPUT_EMPTY",
         source: str = "sign_to_speech",
         stage: str = "keypoints_to_speech",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -86,12 +94,14 @@ class KeypointShapeInvalidError(ServiceError):
         error_code: str = "KEYPOINT_SHAPE_INVALID",
         source: str = "sign_to_speech",
         stage: str = "keypoints_to_speech",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -105,12 +115,14 @@ class TranslationFailedError(ServiceError):
         error_code: str = "TRANSLATION_FAILED",
         source: str = "sign_to_speech",
         stage: str = "gloss_to_korean",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -124,12 +136,14 @@ class TextInputEmptyError(ServiceError):
         error_code: str = "TEXT_INPUT_EMPTY",
         source: str = "speech_to_sign",
         stage: str = "keypoint_pipeline",
+        status_code: int = 400,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -143,12 +157,14 @@ class GlossSequenceEmptyError(ServiceError):
         error_code: str = "GLOSS_SEQUENCE_EMPTY",
         source: str = "speech_to_sign",
         stage: str = "korean_to_gloss",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
 
 
@@ -162,10 +178,12 @@ class GlossSequenceGenerationError(ServiceError):
         error_code: str = "GLOSS_SEQUENCE_GENERATION_FAILED",
         source: str = "sign_to_speech",
         stage: str = "ctc_inference",
+        status_code: int = 422,
     ) -> None:
         super().__init__(
             message,
             error_code=error_code,
             source=source,
             stage=stage,
+            status_code=status_code,
         )
