@@ -1,12 +1,7 @@
 from __future__ import annotations
 
-import shutil
-import tempfile
-from pathlib import Path
-
 from fastapi import APIRouter, Depends
 from fastapi import File, UploadFile
-from fastapi import HTTPException
 
 from app.api.deps import get_container
 from app.api.schemas import (
@@ -20,22 +15,16 @@ from app.api.schemas import (
     SpeechToSignKeypointResponse,
     TextRequest,
 )
+from app.api.utils.translation import (
+    build_sign_to_speech_response,
+    normalize_glosses,
+    save_upload_to_temp_file,
+)
 from app.container import RuntimeContainer
 from app.services.sign_to_speech import SignToSpeechService
 from app.services.speech_to_sign import SpeechToSignService
 
 router = APIRouter(tags=["translation"])
-
-
-def _save_upload_to_temp_file(file: UploadFile, default_name: str) -> Path:
-    """
-    업로드된 파일을 임시 디렉터리에 저장한 뒤,
-    생성된 임시 파일 경로를 반환.
-    """
-    suffix = Path(file.filename or default_name).suffix or Path(default_name).suffix
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
-        shutil.copyfileobj(file.file, handle)
-        return Path(handle.name)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -57,27 +46,9 @@ def sign_to_speech(
 ) -> SignToSpeechApiResponse:
     service = SignToSpeechService(container)
     result = service.frames_to_speech([frame.model_dump() for frame in payload.frames])
-
-    gloss = result["gloss"].strip()
+    gloss = str(result["gloss"]).strip()
     glosses = [token for token in gloss.split() if token]
-    audio_url = result.get("audio_url")
-
-    audio = None
-    if isinstance(audio_url, str) and audio_url.strip():
-        audio = SignToSpeechAudioPayload(
-            format="mp3",
-            content_type="audio/mpeg",
-            url=audio_url,
-        )
-
-    return SignToSpeechApiResponse(
-        type="sign_to_speech_result",
-        source="signer",
-        glosses=glosses,
-        korean=result["korean"],
-        audio_url=audio_url,
-        audio=audio,
-    )
+    return build_sign_to_speech_response(result, glosses=glosses)
 
 
 @router.post("/glosses-to-speech", response_model=SignToSpeechApiResponse)
@@ -85,33 +56,10 @@ def glosses_to_speech(
     payload: GlossesToSpeechRequest,
     container: RuntimeContainer = Depends(get_container),
 ) -> SignToSpeechApiResponse:
-    glosses = [gloss.strip() for gloss in payload.glosses if gloss and gloss.strip()]
-    
-    if not glosses:
-        raise HTTPException(status_code=422, detail="Gloss list is empty.")
-
+    glosses = normalize_glosses(payload.glosses)
     service = SignToSpeechService(container)
-
-    ## gloss 를 음성으로 변환
     result = service.gloss_to_speech(" ".join(glosses))
-
-    audio_url = result.get("audio_url")
-    audio = None
-    if isinstance(audio_url, str) and audio_url.strip():
-        audio = SignToSpeechAudioPayload(
-            format="mp3",
-            content_type="audio/mpeg",
-            url=audio_url,
-        )
-
-    return SignToSpeechApiResponse(
-        type="sign_to_speech_result",
-        source="signer",
-        glosses=glosses,
-        korean=result["korean"],
-        audio_url=audio_url,
-        audio=audio,
-    )
+    return build_sign_to_speech_response(result, glosses=glosses)
 
 
 @router.post("/speech-to-sign", response_model=SpeechToSignKeypointResponse)
@@ -119,7 +67,7 @@ def speech_to_sign(
     file: UploadFile = File(...),
     container: RuntimeContainer = Depends(get_container),
 ) -> SpeechToSignKeypointResponse:
-    tmp_path = _save_upload_to_temp_file(file, "input.wav")
+    tmp_path = save_upload_to_temp_file(file, "input.wav")
 
     try:
         service = SpeechToSignService(container)
