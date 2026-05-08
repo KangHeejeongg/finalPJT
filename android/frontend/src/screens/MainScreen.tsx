@@ -1,4 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -15,10 +17,14 @@ import {
   radius,
   spacing,
 } from '@/lib/theme';
+import { RootStackParamList } from '@/navigation/RootStack';
 
 const HAPTIC_INTRO_KEY = '@app/haptic_intro_shown';
 
+type Navigation = NativeStackNavigationProp<RootStackParamList, 'Main'>;
+
 export const MainScreen = () => {
+  const navigation = useNavigation<Navigation>();
   const haptic = useHaptic();
   const [showIntro, setShowIntro] = useState(false);
 
@@ -35,10 +41,12 @@ export const MainScreen = () => {
 
   const startHearing = () => {
     haptic.medium();
+    navigation.navigate('Flow', { entry: 'hearing' });
   };
 
   const startSigner = () => {
     haptic.medium();
+    navigation.navigate('Flow', { entry: 'signer' });
   };
 
   return (
