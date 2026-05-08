@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import logging
 
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -9,6 +10,8 @@ from app.api.exception_handlers import register_exception_handlers
 from app.api.routers import translation
 from app.container import RuntimeContainer
 from app.settings import load_settings
+
+logging.basicConfig(level=logging.INFO)
 
 
 def build_container() -> RuntimeContainer:
