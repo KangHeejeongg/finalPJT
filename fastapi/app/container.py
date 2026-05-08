@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import csv
+import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -9,6 +10,8 @@ from uuid import uuid4
 
 from app.settings import AppSettings
 from core.config import TRAIN_CSV, VAL_CSV
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -28,24 +31,43 @@ class RuntimeContainer:
         from runtime.speech_to_sign.gloss_to_video import load_word_db
 
         started = time.perf_counter()
+        logger.info("애플리케이션 startup을 시작합니다.")
+
         self.device_info = get_runtime_device_info()
+        logger.info("device 정보를 불러왔습니다.")
+
         self.word_db = load_word_db()
+        logger.info("word_db를 불러왔습니다. entry 수=%s", len(self.word_db))
+
         self.label_index = self._load_label_index()
+        logger.info("label index를 불러왔습니다. entry 수=%s", len(self.label_index))
 
         if self.settings.preload_models:
+            logger.info("preload_models=True 이므로 모델 사전 로드를 시작합니다.")
+
+            self.get_retriever()
+            logger.info("retriever를 사전 로드했습니다.")
+
             self.get_translator()
+            logger.info("translator를 사전 로드했습니다.")
+
             self.get_ctc_model()
+            logger.info("ctc 모델을 사전 로드했습니다.")
+
+            self.get_stt_model()
+            logger.info("stt 모델을 사전 로드했습니다.")
+
+            logger.info("모델 사전 로드를 완료했습니다.")
 
         elapsed = time.perf_counter() - started
-        print(
-            "[startup] profile={profile} backend={backend} clips={clips} word_db={word_db} preload={preload} elapsed={elapsed:.2f}s".format(
-                profile=self.settings.profile.name,
-                backend=self.settings.translation_backend,
-                clips=len(self.word_db),
-                word_db=self.settings.word_db_path.name,
-                preload=self.settings.preload_models,
-                elapsed=elapsed,
-            )
+        logger.info(
+            "startup이 완료되었습니다. profile=%s backend=%s clips=%s word_db=%s preload=%s elapsed=%.2fs",
+            self.settings.profile.name,
+            self.settings.translation_backend,
+            len(self.word_db),
+            self.settings.word_db_path.name,
+            self.settings.preload_models,
+            elapsed,
         )
 
     def get_word_db(self) -> dict[str, str]:
