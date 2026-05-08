@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +13,8 @@ from app.container import RuntimeContainer
 from app.services.exceptions import GlossInputEmptyError, TranslationFailedError
 from app.services.timing import PipelineTimer
 from core.config import CACHE_DIR
+
+logger = logging.getLogger(__name__)
 
 
 class SignToSpeechService:
@@ -37,10 +40,12 @@ class SignToSpeechService:
             raise HTTPException(status_code=422, detail=f"Failed to parse npy payload: {exc}") from exc
         return self._keypoints_to_speech(keypoints, pipeline_name="sign_to_speech.npy")
 
+    ## gloss -> audio
     def gloss_to_speech(self, gloss: str) -> dict[str, Any]:
 
         ## 들어온 gloss 문자열이 비어있는지 확인
         if not gloss.strip():
+            logger.warning("gloss_to_speech received empty gloss input")
             raise GlossInputEmptyError("Gloss input is empty.")
         
         ## 단계별 소요 시간을 모으기 위한 객체 생성
@@ -142,6 +147,7 @@ class SignToSpeechService:
 
         # 평문이 비어있으면 예외
         if not korean:
+            logger.warning("gloss_to_korean returned empty korean text for gloss: %s", gloss)
             raise TranslationFailedError("Failed to translate gloss into Korean.")
         return korean
 
@@ -154,7 +160,7 @@ class SignToSpeechService:
         try:
             result = speak(korean, output_path=audio_path, play=False)
         except Exception as exc:
-            print(f"[tts] synthesis failed: {exc}")
+            logger.warning("TTS synthesis failed: %s", exc)
             return None
         if result is None or not audio_path.exists():
             return None
