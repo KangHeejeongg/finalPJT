@@ -7,20 +7,21 @@ import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
 
 export const HearingLoadingScreen = () => {
-  const { dispatch } = useFlow();
+  const { dispatch, setLastSpeechToSign } = useFlow();
   const haptic = useHaptic();
 
   useEffect(() => {
     let cancelled = false;
-    fetchMockSpeechToSign(0).then(() => {
+    fetchMockSpeechToSign(0).then((result) => {
       if (cancelled) return;
+      setLastSpeechToSign(result);
       haptic.success();
       dispatch({ type: 'RECEIVE_REPLY' });
     });
     return () => {
       cancelled = true;
     };
-  }, [dispatch, haptic]);
+  }, [dispatch, haptic, setLastSpeechToSign]);
 
   return (
     <PageLayout>
