@@ -10,7 +10,7 @@ import torch
 from fastapi import HTTPException
 
 from app.container import RuntimeContainer
-from app.services.exceptions import GlossInputEmptyError, TranslationFailedError
+from app.services.exceptions import FrameInputEmptyError, GlossInputEmptyError, TranslationFailedError
 from app.services.timing import PipelineTimer
 from core.config import CACHE_DIR
 
@@ -76,14 +76,19 @@ class SignToSpeechService:
 
     def frames_to_speech(self, frames: list[dict]) -> dict[str, Any]:
         if not frames:
-            raise HTTPException(status_code=400, detail="No frames were provided.")
+            logger.warning("frames_to_speech received empty frame list")
+            raise FrameInputEmptyError()
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
             from core.data_utils.keypoint_loader import normalize_sequence
             from core.data_utils.mediapipe_converter import converter_frames_to_sequence
 
-            keypoints = converter_frames_to_sequence(frames)
-            keypoints = normalize_sequence(keypoints)
+            try:
+                keypoints = converter_frames_to_sequence(frames)
+                keypoints = normalize_sequence(keypoints)
+            except Exception:
+                logger.exception("frame normalization failed in frames_to_speech")
+                raise
         result = self._keypoints_to_speech(keypoints, timer=timer)
         result["frame_count"] = len(frames)
         return result

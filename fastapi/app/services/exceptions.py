@@ -38,6 +38,25 @@ class GlossInputEmptyError(ServiceError):
         )
 
 
+class FrameInputEmptyError(ServiceError):
+    """정제된 프레임 입력 리스트가 비어 있을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "프레임 입력이 비어 있습니다.",
+        *,
+        error_code: str = "FRAME_INPUT_EMPTY",
+        source: str = "sign_to_speech",
+        stage: str = "frames_to_speech",
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+        )
+
+
 class TranslationFailedError(ServiceError):
     """gloss를 평문으로 번역했지만 사용할 수 있는 결과가 없을 때 발생한다."""
 
