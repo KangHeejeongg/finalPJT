@@ -1,13 +1,30 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
 
-import { colors } from '@/lib/theme';
+import { PageLayout } from '@/components/PageLayout';
+import { Spinner } from '@/components/Spinner';
+import { fetchMockSpeechToSign } from '@/dev/mock-data';
+import { useFlow } from '@/hooks/useFlow';
+import { useHaptic } from '@/hooks/useHaptic';
 
-// chunk 8에서 Spinner + 안내 텍스트 + mock 응답 페치 통합 예정.
-export const HearingLoadingScreen = () => <View style={styles.root} />;
+export const HearingLoadingScreen = () => {
+  const { dispatch } = useFlow();
+  const haptic = useHaptic();
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.surface.page,
-  },
-});
+  useEffect(() => {
+    let cancelled = false;
+    fetchMockSpeechToSign(0).then(() => {
+      if (cancelled) return;
+      haptic.success();
+      dispatch({ type: 'RECEIVE_REPLY' });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, haptic]);
+
+  return (
+    <PageLayout>
+      <Spinner tone="hearing" label="상대에게 전달하고 있어요" />
+    </PageLayout>
+  );
+};
