@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import shutil
 import tempfile
-import time
 from pathlib import Path
 
 from fastapi import APIRouter, Depends
@@ -26,6 +25,17 @@ from app.services.sign_to_speech import SignToSpeechService
 from app.services.speech_to_sign import SpeechToSignService
 
 router = APIRouter(tags=["translation"])
+
+
+def _save_upload_to_temp_file(file: UploadFile, default_name: str) -> Path:
+    """
+    업로드된 파일을 임시 디렉터리에 저장한 뒤,
+    생성된 임시 파일 경로를 반환.
+    """
+    suffix = Path(file.filename or default_name).suffix or Path(default_name).suffix
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
+        shutil.copyfileobj(file.file, handle)
+        return Path(handle.name)
 
 
 @router.get("/health", response_model=HealthResponse)
@@ -109,26 +119,11 @@ def speech_to_sign(
     file: UploadFile = File(...),
     container: RuntimeContainer = Depends(get_container),
 ) -> SpeechToSignKeypointResponse:
-    suffix = Path(file.filename or "input.wav").suffix or ".wav"
-    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as handle:
-        shutil.copyfileobj(file.file, handle)
-        tmp_path = Path(handle.name)
+    tmp_path = _save_upload_to_temp_file(file, "input.wav")
 
     try:
         service = SpeechToSignService(container)
-        stt_started_at = time.perf_counter()
-        from runtime.speech_to_sign.stt import transcribe_file
-
-        korean = transcribe_file(tmp_path, model=container.get_stt_model())
-        stt_elapsed = time.perf_counter() - stt_started_at
-
-        result = service.text_to_keypoints(korean)
-        result["timings"] = {
-            "stt": round(stt_elapsed, 6),
-            **result.get("timings", {}),
-        }
-        result["source_audio"] = str(tmp_path)
-        return SpeechToSignKeypointResponse(**result)
+        return SpeechToSignKeypointResponse(**service.audio_to_keypoints(tmp_path))
     finally:
         tmp_path.unlink(missing_ok=True)
 
