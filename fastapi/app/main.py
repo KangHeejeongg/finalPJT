@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routers import health, inference, sign_to_speech, speech_to_sign
+from app.api.routers import translation
 from app.container import RuntimeContainer
 from app.settings import load_settings
 
@@ -30,12 +30,8 @@ def create_app() -> FastAPI:
     )
     app.state.container = container
     app.mount(container.settings.public_static_prefix, StaticFiles(directory=container.settings.static_dir), name="static")
-    app.include_router(health.router)
-    app.include_router(speech_to_sign.router)
-    app.include_router(sign_to_speech.router)
-    app.include_router(inference.router)
+    app.include_router(translation.router)
     return app
 
 
 app = create_app()
-

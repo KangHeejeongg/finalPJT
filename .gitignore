@@ -4,12 +4,20 @@ backend/.gradle/
 backend/*.jar
 backend/*.war
 
-# React Native
-android/node_modules/
-android/.gradle/
-android/local.properties
-android/*.keystore
-android/.env
+# React Native (android/frontend - Expo managed)
+android/frontend/node_modules/
+android/frontend/.expo/
+android/frontend/dist/
+android/frontend/web-build/
+android/frontend/.env
+android/frontend/.env.local
+# (prebuild 시에만 생성됨, 대비용)
+android/frontend/android/.gradle/
+android/frontend/android/app/build/
+android/frontend/android/local.properties
+android/frontend/android/app/*.keystore
+android/frontend/ios/Pods/
+android/frontend/ios/build/
 
 # React (Vite + TypeScript)
 jetson/frontend/node_modules/                                                                                                                                                    

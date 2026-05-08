@@ -1,4 +1,4 @@
-package com.ssafy.backend.global.config;
+package com.ssafy.backend.global.config.swagger;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;

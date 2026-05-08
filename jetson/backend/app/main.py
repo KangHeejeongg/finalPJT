@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+import logging
 
 """Fast API 앱의 시작점"""
 from app.ai_runtime.container import RuntimeContainer
@@ -14,6 +15,10 @@ from app.routers import ws
 
 bootstrap_settings = load_settings()
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
+)
 
 """fast api 서버 생명주기 정의하는 함수"""
 @asynccontextmanager
