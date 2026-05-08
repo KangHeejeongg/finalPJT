@@ -57,6 +57,44 @@ class FrameInputEmptyError(ServiceError):
         )
 
 
+class KeypointInputEmptyError(ServiceError):
+    """추출된 keypoint 데이터가 비어 있을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "추출된 keypoint 데이터가 없습니다.",
+        *,
+        error_code: str = "KEYPOINT_INPUT_EMPTY",
+        source: str = "sign_to_speech",
+        stage: str = "keypoints_to_speech",
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+        )
+
+
+class KeypointShapeInvalidError(ServiceError):
+    """keypoint 데이터의 shape이 예상과 다를 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "keypoint 데이터 형식이 올바르지 않습니다.",
+        *,
+        error_code: str = "KEYPOINT_SHAPE_INVALID",
+        source: str = "sign_to_speech",
+        stage: str = "keypoints_to_speech",
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+        )
+
+
 class TranslationFailedError(ServiceError):
     """gloss를 평문으로 번역했지만 사용할 수 있는 결과가 없을 때 발생한다."""
 
@@ -105,6 +143,25 @@ class GlossSequenceEmptyError(ServiceError):
         error_code: str = "GLOSS_SEQUENCE_EMPTY",
         source: str = "speech_to_sign",
         stage: str = "korean_to_gloss",
+    ) -> None:
+        super().__init__(
+            message,
+            error_code=error_code,
+            source=source,
+            stage=stage,
+        )
+
+
+class GlossSequenceGenerationError(ServiceError):
+    """CTC 추론 이후 gloss 시퀀스가 비어 있을 때 발생한다."""
+
+    def __init__(
+        self,
+        message: str = "생성된 gloss 시퀀스가 없습니다.",
+        *,
+        error_code: str = "GLOSS_SEQUENCE_GENERATION_FAILED",
+        source: str = "sign_to_speech",
+        stage: str = "ctc_inference",
     ) -> None:
         super().__init__(
             message,
