@@ -54,43 +54,43 @@ export const MainScreen = () => {
       header={<Text style={styles.appName}>오손도손</Text>}
       footer={
         <View style={styles.footer}>
-          <View style={styles.preferenceArea}>
-            {showIntro && (
-              <View style={styles.intro}>
-                <Text style={styles.introText}>
-                  진동 알림이 켜져 있어요. 끄려면 아래 토글을 누르세요.
-                </Text>
-                <Pressable
-                  onPress={dismissIntro}
-                  hitSlop={8}
-                  accessibilityRole="button"
-                  accessibilityLabel="안내 닫기"
-                >
-                  <Text style={styles.introClose}>✕</Text>
-                </Pressable>
-              </View>
-            )}
-            <HapticToggle />
-          </View>
-          <View style={styles.actions}>
-            <PrimaryButton
-              label="청인으로 시작"
-              variant="hearing"
-              size="lg"
-              onPress={startHearing}
-            />
-            <PrimaryButton
-              label="농인으로 시작"
-              variant="signer"
-              size="lg"
-              onPress={startSigner}
-            />
-          </View>
+          {showIntro && (
+            <View style={styles.intro}>
+              <Text style={styles.introText}>
+                진동 알림이 켜져 있어요. 끄려면 아래 토글을 누르세요.
+              </Text>
+              <Pressable
+                onPress={dismissIntro}
+                hitSlop={8}
+                accessibilityRole="button"
+                accessibilityLabel="안내 닫기"
+              >
+                <Text style={styles.introClose}>✕</Text>
+              </Pressable>
+            </View>
+          )}
+          <HapticToggle />
         </View>
       }
     >
-      <View style={styles.heroArea}>
-        <Text style={styles.hero}>{'어떤 역할로\n대화를 시작할까요?'}</Text>
+      <View style={styles.body}>
+        <View style={styles.heroArea}>
+          <Text style={styles.hero}>{'어떤 역할로\n대화를 시작할까요?'}</Text>
+        </View>
+        <View style={styles.actions}>
+          <PrimaryButton
+            label="말하면서 대화"
+            variant="hearing"
+            size="xl"
+            onPress={startHearing}
+          />
+          <PrimaryButton
+            label="수어로 대화"
+            variant="signer"
+            size="xl"
+            onPress={startSigner}
+          />
+        </View>
       </View>
     </PageLayout>
   );
@@ -104,9 +104,13 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.text.secondary,
   },
-  heroArea: {
+  body: {
     flex: 1,
     justifyContent: 'center',
+    gap: spacing[10],
+  },
+  heroArea: {
+    alignItems: 'flex-start',
   },
   hero: {
     fontFamily: fontFamily.pretendardBold,
@@ -115,10 +119,10 @@ const styles = StyleSheet.create({
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
   },
-  footer: {
-    gap: spacing[5],
+  actions: {
+    gap: spacing[3],
   },
-  preferenceArea: {
+  footer: {
     gap: spacing[2],
   },
   intro: {
@@ -141,8 +145,5 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     color: colors.text.secondary,
-  },
-  actions: {
-    gap: spacing[3],
   },
 });

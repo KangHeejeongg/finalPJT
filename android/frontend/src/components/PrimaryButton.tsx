@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text } from 'react-native';
 import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
 
 type Variant = 'hearing' | 'signer' | 'secondary';
-type Size = 'lg' | 'md';
+type Size = 'xl' | 'lg' | 'md';
 
 type Props = {
   label: string;
@@ -13,8 +13,12 @@ type Props = {
   disabled?: boolean;
 };
 
-const heightBy: Record<Size, number> = { lg: 56, md: 48 };
-const labelSizeBy: Record<Size, number> = { lg: fontSize['2xl'], md: fontSize.base };
+const heightBy: Record<Size, number> = { xl: 76, lg: 56, md: 48 };
+const labelSizeBy: Record<Size, number> = {
+  xl: fontSize['2xl'],
+  lg: fontSize['2xl'],
+  md: fontSize.base,
+};
 
 const palette = {
   hearing: {

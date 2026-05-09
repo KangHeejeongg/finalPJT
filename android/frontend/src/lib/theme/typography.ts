@@ -15,24 +15,25 @@ export const fontWeight = {
   bold: '700',
 } as const;
 
+// 폰 화면 기준 가독성 베이스라인. 토스/파파고 톤 — 큰 글씨 + 충분한 위계 차.
 export const fontSize = {
-  xs: 12,
-  sm: 14,
-  base: 16,
-  lg: 18,
-  xl: 20,
-  '2xl': 24,
-  '3xl': 30,
-  '4xl': 36,
+  xs: 13,
+  sm: 15,
+  base: 17,
+  lg: 20,
+  xl: 22,
+  '2xl': 28,
+  '3xl': 34,
+  '4xl': 42,
 } as const;
 
 export const lineHeight = {
-  xs: 16,
-  sm: 20,
-  base: 24,
-  lg: 26,
-  xl: 28,
-  '2xl': 32,
-  '3xl': 38,
-  '4xl': 44,
+  xs: 18,
+  sm: 22,
+  base: 26,
+  lg: 28,
+  xl: 32,
+  '2xl': 36,
+  '3xl': 42,
+  '4xl': 50,
 } as const;
