@@ -10,7 +10,6 @@ import {
   colors,
   fontFamily,
   fontSize,
-  fontWeight,
   lineHeight,
   radius,
   spacing,
@@ -78,14 +77,12 @@ const styles = StyleSheet.create({
   },
   hero: {
     fontFamily: fontFamily.pretendardBold,
-    fontWeight: fontWeight.bold,
     fontSize: fontSize['4xl'],
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
   },
   sub: {
     fontFamily: fontFamily.pretendardMedium,
-    fontWeight: fontWeight.medium,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
     color: colors.text.secondary,
@@ -110,7 +107,6 @@ const styles = StyleSheet.create({
   },
   rowLabel: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },

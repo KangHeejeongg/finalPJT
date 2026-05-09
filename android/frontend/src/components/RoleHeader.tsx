@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 type Role = 'hearing' | 'signer';
 
@@ -52,7 +52,6 @@ const styles = StyleSheet.create({
   },
   badgeLabel: {
     fontFamily: fontFamily.pretendardBold,
-    fontWeight: fontWeight.bold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },

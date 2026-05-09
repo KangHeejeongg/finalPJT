@@ -4,7 +4,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight } from '@/lib/theme';
+import { colors, fontFamily, fontSize } from '@/lib/theme';
 import { PERMISSIONS_SEEN_KEY } from '@/navigation/permissionsFlag';
 import { RootStackParamList } from '@/navigation/RootStack';
 
@@ -50,7 +50,6 @@ const styles = StyleSheet.create({
   },
   brand: {
     fontFamily: fontFamily.pretendardBold,
-    fontWeight: fontWeight.bold,
     fontSize: fontSize['4xl'],
     color: colors.text.primary,
   },
