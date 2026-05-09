@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from core.config import FACE_POINTS, FACE_START, HAND_DIM, HAND_POINTS, LHAND_START, RHAND_START, TOTAL_POINTS
+from core.data_utils.distribution_alignment import _fit_sequence_inside_frame, actual_like_framing_augment
 
 # ── MediaPipe 33pt signing-relevant joint flat indices (x only, y = x+1) ──────
 # RShoulder=MP[12] → flat 24, LShoulder=MP[11] → flat 22
@@ -52,15 +53,17 @@ class KeypointAugmentor:
     def __init__(
         self,
         # temporal
-        p_speed:      float = 0.5,  speed_range:  tuple = (0.75, 1.33),
-        p_mask:       float = 0.5,  mask_frames:  tuple = (10, 30),  mask_count: tuple = (1, 2),
-        p_dropout:    float = 0.3,  dropout_frac: tuple = (0.05, 0.10),
-        # spatial -- raw [0,1] coordinate space
-        p_noise:      float = 0.8,  noise_sigma:  tuple = (0.005, 0.015),
-        p_zoom:       float = 0.5,  zoom_range:   tuple = (0.75, 1.25),
-        p_translate:  float = 0.4,  translate_mag: float = 0.08,
-        p_rotate:     float = 0.3,  rotate_deg:   tuple = (-12.0, 12.0),
-        p_flip:       float = 0.3,
+        p_speed:      float = 0.6,  speed_range:  tuple = (0.5, 1.0),
+        p_mask:       float = 0.0,  mask_frames:  tuple = (10, 30),  mask_count: tuple = (1, 2),
+        p_dropout:    float = 0.2,  dropout_frac: tuple = (0.03, 0.08),
+        # spatial -- 어깨 정규화 좌표 공간 기준 (raw [0,1] aug은 모두 비활성화)
+        p_noise:      float = 0.0,  noise_sigma:  tuple = (0.002, 0.008),
+        p_zoom:       float = 0.0,  zoom_range:   tuple = (1.05, 1.45),
+        p_translate:  float = 0.0,  translate_x_mag: float = 0.14, translate_y_mag: float = 0.03,
+        p_rotate:     float = 0.0,  rotate_deg:   tuple = (-12.0, 12.0),
+        p_flip:       float = 0.0,
+        p_actual_framing: float = 0.0,
+        p_hand_emphasis: float = 0.0, hand_scale_range: tuple = (1.05, 1.30),
         # misc
         max_frames:   int   = 512,
         rng_seed:     int | None = None,
@@ -71,9 +74,14 @@ class KeypointAugmentor:
         self.p_dropout    = p_dropout;    self.dropout_frac  = dropout_frac
         self.p_noise      = p_noise;      self.noise_sigma   = noise_sigma
         self.p_zoom       = p_zoom;       self.zoom_range    = zoom_range
-        self.p_translate  = p_translate;  self.translate_mag = translate_mag
+        self.p_translate  = p_translate
+        self.translate_x_mag = translate_x_mag
+        self.translate_y_mag = translate_y_mag
         self.p_rotate     = p_rotate;     self.rotate_deg    = rotate_deg
         self.p_flip       = p_flip
+        self.p_actual_framing = p_actual_framing
+        self.p_hand_emphasis = p_hand_emphasis
+        self.hand_scale_range = hand_scale_range
         self.max_frames   = max_frames
         self.rng          = np.random.default_rng(rng_seed)
 
@@ -96,8 +104,12 @@ class KeypointAugmentor:
             seq = self._rotate_2d(seq)
         if r.random() < self.p_flip:
             seq = self._horizontal_flip(seq)
+        if r.random() < self.p_hand_emphasis:
+            seq = self._hand_emphasis(seq)
         if r.random() < self.p_noise:
             seq = self._gaussian_noise(seq)
+        if r.random() < self.p_actual_framing:
+            seq = self._actual_like_framing(seq)
 
         if len(seq) > self.max_frames:
             seq = seq[:self.max_frames]
@@ -152,10 +164,16 @@ class KeypointAugmentor:
         Coordinates are clipped to [0, 1].
         """
         zoom = float(self.rng.uniform(*self.zoom_range))
-        # Choose crop window center randomly (avoid pushing person fully out of frame)
-        cx = float(self.rng.uniform(0.25, 0.75))
-        cy = float(self.rng.uniform(0.20, 0.80))
+        pose = seq[:, :66].reshape(len(seq), 33, 2)
+        shoulder_mid = (pose[:, _MP_RSHOULDER, :] + pose[:, _MP_LSHOULDER, :]) / 2.0
+        seq_center = shoulder_mid.mean(axis=0)
+        # Keep zoom centered on the signer, with stronger horizontal jitter and mild downward bias.
+        cx = float(seq_center[0] + self.rng.uniform(-0.06, 0.06))
+        cy = float(seq_center[1] + self.rng.uniform(0.00, 0.06))
         half = 0.5 / zoom  # half-width of the crop in [0,1] space
+
+        cx = float(np.clip(cx, half, 1.0 - half))
+        cy = float(np.clip(cy, half, 1.0 - half))
 
         x_min = cx - half
         x_max = cx + half
@@ -165,15 +183,24 @@ class KeypointAugmentor:
         out = seq.copy().reshape(len(seq), TOTAL_POINTS, 2)
         out[:, :, 0] = (out[:, :, 0] - x_min) / (x_max - x_min)
         out[:, :, 1] = (out[:, :, 1] - y_min) / (y_max - y_min)
+        out = _fit_sequence_inside_frame(out)
         return np.clip(out.reshape(len(seq), -1), 0.0, 1.0).astype(np.float32)
 
     def _translate(self, seq: np.ndarray) -> np.ndarray:
-        """Shift all coordinates by a random offset. Clips to [0, 1]."""
-        dx = float(self.rng.uniform(-self.translate_mag, self.translate_mag))
-        dy = float(self.rng.uniform(-self.translate_mag, self.translate_mag))
+        """
+        Shift all coordinates by a random offset.
+        Horizontal movement is stronger.
+        Vertical movement is constrained so the person stays mostly on screen.
+        """
+        dx = float(self.rng.uniform(-self.translate_x_mag, self.translate_x_mag))
+        dy = float(self.rng.uniform(-self.translate_y_mag, self.translate_y_mag))
         out = seq.copy().reshape(len(seq), TOTAL_POINTS, 2)
+        y_min = float(out[:, :, 1].min())
+        y_max = float(out[:, :, 1].max())
+        dy = float(np.clip(dy, -y_min, 1.0 - y_max))
         out[:, :, 0] += dx
         out[:, :, 1] += dy
+        out = _fit_sequence_inside_frame(out)
         return np.clip(out.reshape(len(seq), -1), 0.0, 1.0).astype(np.float32)
 
     def _rotate_2d(self, seq: np.ndarray) -> np.ndarray:
@@ -230,3 +257,36 @@ class KeypointAugmentor:
         sigma = float(self.rng.uniform(*self.noise_sigma))
         noise = self.rng.normal(0.0, sigma, size=seq.shape).astype(np.float32)
         return np.clip(seq + noise, 0.0, 1.0).astype(np.float32)
+
+    def _hand_emphasis(self, seq: np.ndarray) -> np.ndarray:
+        """
+        Make hands appear slightly larger around each wrist anchor.
+        This biases training toward closer captured hands without moving the full body.
+        """
+        scale = float(self.rng.uniform(*self.hand_scale_range))
+        out = seq.copy().reshape(len(seq), TOTAL_POINTS, 2)
+        pose = out[:, :33, :]
+        lhand = out[:, LHAND_START // 2:RHAND_START // 2, :]
+        rhand = out[:, RHAND_START // 2:RHAND_START // 2 + HAND_POINTS, :]
+
+        lwrist = pose[:, 15, :]
+        rwrist = pose[:, 16, :]
+        lvalid = np.any(np.abs(lhand) > 1e-8, axis=2).any(axis=1)
+        rvalid = np.any(np.abs(rhand) > 1e-8, axis=2).any(axis=1)
+
+        if lvalid.any():
+            lhand[lvalid] = (lhand[lvalid] - lwrist[lvalid, None, :]) * scale + lwrist[lvalid, None, :]
+        if rvalid.any():
+            rhand[rvalid] = (rhand[rvalid] - rwrist[rvalid, None, :]) * scale + rwrist[rvalid, None, :]
+
+        out[:, LHAND_START // 2:RHAND_START // 2, :] = lhand
+        out[:, RHAND_START // 2:RHAND_START // 2 + HAND_POINTS, :] = rhand
+        out = _fit_sequence_inside_frame(out)
+        return np.clip(out.reshape(len(seq), -1), 0.0, 1.0).astype(np.float32)
+
+    def _actual_like_framing(self, seq: np.ndarray) -> np.ndarray:
+        """
+        Make training samples look a bit more like the current real input:
+        person appears larger and slightly lower in frame.
+        """
+        return actual_like_framing_augment(seq, rng=self.rng)

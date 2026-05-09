@@ -21,6 +21,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File
 from fastapi.responses import FileResponse
 
 from core.config import CACHE_DIR, KEYPOINT_DIM
+from core.data_utils.sequence_masking import apply_model_input_mask
 from runtime.api.app.schemas import GlossRequest, SignToSpeechResponse
 from runtime.api.app.state  import state
 from runtime.api.app.timer  import PipelineTimer
@@ -36,7 +37,7 @@ AUDIO_DIR.mkdir(parents=True, exist_ok=True)
 
 def _ctc_infer(keypoints: np.ndarray) -> str:
     """(T, KEYPOINT_DIM) → 글로스 문자열. state.ctc_model 사용."""
-    from runtime.sign_to_speech.infer import ctc_decode
+    from runtime.sign_to_speech.infer import ctc_decode, run_model
 
     model = state.ctc_model
     vocab = state.ctc_vocab
@@ -45,8 +46,9 @@ def _ctc_infer(keypoints: np.ndarray) -> str:
 
     device = next(model.parameters()).device
     x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)
+    lengths = torch.tensor([x.shape[1]], dtype=torch.long, device=device)
     with torch.no_grad():
-        log_probs, _ = model(x)
+        log_probs, _ = run_model(model, x, lengths)
     return ctc_decode(log_probs, vocab)
 
 
@@ -94,6 +96,7 @@ def video_to_speech(file: UploadFile = File(..., description="수어 영상 파�
         with timer.step("keypoint 추출 (MediaPipe)"):
             from core.data_utils.video_to_keypoints import video_to_keypoints
             keypoints = video_to_keypoints(tmp_path)
+            keypoints, _ = apply_model_input_mask(keypoints)
 
         if keypoints is None or len(keypoints) == 0:
             raise HTTPException(
@@ -140,6 +143,7 @@ def npy_to_speech(file: UploadFile = File(..., description="cache/*.npy (T, KEYP
     raw = file.file.read()
     try:
         kp = np.load(io.BytesIO(raw))
+        kp, _ = apply_model_input_mask(kp)
     except Exception as e:
         raise HTTPException(status_code=422, detail=f"npy 파싱 실패: {e}")
 
@@ -220,6 +224,7 @@ def sample_to_speech(
         )
 
     kp = np.load(npy_path)
+    kp, _ = apply_model_input_mask(kp)
     print(f"    → {name}  shape={kp.shape}")
 
     with timer.step("CTC 추론"):
@@ -271,6 +276,7 @@ def random_sample(n: int = 1):
     results = []
     for p in picks:
         kp    = np.load(p)
+        kp, _ = apply_model_input_mask(kp)
         gloss = _ctc_infer(kp)
         korean = gloss_to_korean(gloss) if gloss else ""
         label  = state.label_index.get(p.stem) if state.label_index else None

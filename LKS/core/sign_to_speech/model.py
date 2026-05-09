@@ -169,21 +169,25 @@ class ConvModule(nn.Module):
             padding=padding,
             groups=dim,
         )
-        self.batch_norm = nn.BatchNorm1d(dim)
+        # BatchNorm1d → LayerNorm: float16 AMP에서 BatchNorm 분산 연산이
+        # B*T=32768개 합산 시 float16 max(65504) 초과 → NaN 발생
+        self.norm = nn.LayerNorm(dim)
         self.pointwise_out = nn.Conv1d(dim, dim, kernel_size=1)
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x: (B, T, C)
         x = self.layer_norm(x)
-        x = x.transpose(1, 2)
-        x = F.glu(self.pointwise_in(x), dim=1)
-        x = self.depthwise(x)
-        x = self.batch_norm(x)
+        x = x.transpose(1, 2)                    # (B, C, T)
+        x = F.glu(self.pointwise_in(x), dim=1)   # (B, C, T)
+        x = self.depthwise(x)                     # (B, C, T)
+        x = x.transpose(1, 2)                    # (B, T, C) — LayerNorm은 마지막 차원
+        x = self.norm(x)
         x = F.silu(x)
+        x = x.transpose(1, 2)                    # (B, C, T)
         x = self.pointwise_out(x)
         x = self.dropout(x)
-        return x.transpose(1, 2)
+        return x.transpose(1, 2)                 # (B, T, C)
 
 
 class ConformerBlock(nn.Module):
@@ -271,7 +275,8 @@ class SignConformerCTC(nn.Module):
         del hidden
         encoded = self.encode(x, lengths=lengths)
         logits = self.ctc_head(encoded)
-        log_probs = F.log_softmax(logits, dim=-1)
+        # float16 AMP에서 vocab이 크면 logit overflow → NaN. float32로 고정
+        log_probs = F.log_softmax(logits.float(), dim=-1)
         return log_probs.permute(1, 0, 2), encoded
 
     def classify_segments(self, encoded: torch.Tensor, segments: list[dict]) -> torch.Tensor:

@@ -33,6 +33,7 @@ from typing import Any
 import numpy as np
 
 from core.config import FACE_SELECTED_MP_IDX
+from core.data_utils.sequence_masking import apply_model_input_mask
 from core.data_utils.video_to_keypoints import _interpolate_missing_hands, _smooth_sequence
 
 
@@ -103,6 +104,7 @@ def signer_frames_to_sequence(
         seq = _interpolate_missing_hands(seq)
     if smooth_sigma > 0:
         seq = _smooth_sequence(seq, sigma=smooth_sigma)
+    seq, _ = apply_model_input_mask(seq)
 
     stats["shape"] = tuple(seq.shape)
     used = max(stats["used_frames"], 1)
