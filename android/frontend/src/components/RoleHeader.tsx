@@ -40,20 +40,20 @@ export const RoleHeader = ({ role, onClose }: Props) => (
 
 const styles = StyleSheet.create({
   root: {
-    height: 56,
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   badge: {
-    paddingHorizontal: spacing[3],
-    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[5],
+    paddingVertical: spacing[2],
     borderRadius: radius.full,
   },
   badgeLabel: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontWeight: fontWeight.semibold,
-    fontSize: fontSize.sm,
+    fontFamily: fontFamily.pretendardBold,
+    fontWeight: fontWeight.bold,
+    fontSize: fontSize.lg,
     color: colors.text.primary,
   },
   closeBtn: {

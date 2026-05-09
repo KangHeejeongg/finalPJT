@@ -12,6 +12,8 @@ import { mockScenarios } from '@/dev/mock-data';
 import { useFlow } from '@/hooks/useFlow';
 import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
 
+const FAB_SIZE = 44;
+
 type Target = {
   state: FlowState;
   label: string;
@@ -49,7 +51,7 @@ export const DevJumpPanel = () => {
     <>
       <Pressable
         onPress={() => setOpen(true)}
-        style={[styles.fab, { bottom: insets.bottom + spacing[4] }]}
+        style={styles.fab}
         accessibilityRole="button"
         accessibilityLabel="DEV 점프 패널 열기"
       >
@@ -120,15 +122,17 @@ export const DevJumpPanel = () => {
 const styles = StyleSheet.create({
   fab: {
     position: 'absolute',
-    right: spacing[4],
-    width: 48,
-    height: 48,
+    right: spacing[2],
+    top: '50%',
+    marginTop: -FAB_SIZE / 2,
+    width: FAB_SIZE,
+    height: FAB_SIZE,
     borderRadius: radius.full,
-    backgroundColor: colors.text.primary,
+    backgroundColor: 'rgba(61, 53, 51, 0.7)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.18,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
     elevation: 4,
