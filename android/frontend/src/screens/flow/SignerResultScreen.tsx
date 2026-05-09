@@ -150,8 +150,8 @@ const styles = StyleSheet.create({
     transform: [{ scale: 0.98 }],
   },
   replayIcon: {
-    width: 32,
-    height: 32,
+    width: 36,
+    height: 36,
     borderRadius: radius.full,
     backgroundColor: colors.surface.screen,
     alignItems: 'center',

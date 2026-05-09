@@ -232,6 +232,8 @@ const styles = StyleSheet.create({
   },
 
   // Recording 모드
+  // 카메라 어두운 stage 위에 띄우는 오버레이 색은 토큰 외 raw로 둠 (#1a1a18 stage / 흑·백 alpha overlay).
+  // 토큰화하면 다른 surface와 섞일 위험이 있고, 여기서만 쓰는 dark-only 색이라 의도적 raw.
   cameraStage: {
     flex: 1,
     backgroundColor: '#1a1a18',
@@ -290,7 +292,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: radius.full,
-    backgroundColor: '#ef4444',
+    backgroundColor: colors.status.error.dot,
   },
   recLabel: {
     fontFamily: fontFamily.pretendardSemibold,
