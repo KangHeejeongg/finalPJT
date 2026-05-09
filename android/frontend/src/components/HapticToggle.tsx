@@ -1,7 +1,7 @@
 import { StyleSheet, Switch, Text, View } from 'react-native';
 
 import { useHapticPreference } from '@/hooks/useHapticPreference';
-import { colors, fontFamily, fontSize, fontWeight, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, spacing } from '@/lib/theme';
 
 export const HapticToggle = () => {
   const { enabled, setEnabled } = useHapticPreference();
@@ -24,13 +24,11 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing[4],
-    paddingVertical: spacing[3],
+    gap: spacing[2],
+    paddingVertical: spacing[2],
   },
   label: {
     fontFamily: fontFamily.pretendardMedium,
-    fontWeight: fontWeight.medium,
     fontSize: fontSize.base,
     color: colors.text.secondary,
   },

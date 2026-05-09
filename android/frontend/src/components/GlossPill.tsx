@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 type Tone = 'hearing' | 'signer';
 
@@ -45,7 +45,6 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },

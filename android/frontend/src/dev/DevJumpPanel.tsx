@@ -10,7 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { FlowState } from '@/contexts/flowMachine';
 import { mockScenarios } from '@/dev/mock-data';
 import { useFlow } from '@/hooks/useFlow';
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 const FAB_SIZE = 44;
 
@@ -141,7 +141,6 @@ const styles = StyleSheet.create({
   fabLabel: {
     fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.xs,
-    fontWeight: fontWeight.bold,
     color: colors.text.onAccent,
     letterSpacing: 0.5,
   },
@@ -168,7 +167,6 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.lg,
-    fontWeight: fontWeight.bold,
     color: colors.text.primary,
   },
   currentState: {
@@ -181,7 +179,6 @@ const styles = StyleSheet.create({
   sectionTitle: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.sm,
-    fontWeight: fontWeight.semibold,
     color: colors.text.secondary,
     marginBottom: spacing[2],
   },
@@ -211,7 +208,6 @@ const styles = StyleSheet.create({
   scenarioChipLabelSelected: {
     fontFamily: fontFamily.pretendardSemibold,
     color: colors.text.onAccent,
-    fontWeight: fontWeight.semibold,
   },
   targetList: {
     maxHeight: 320,
@@ -252,7 +248,6 @@ const styles = StyleSheet.create({
   closeLabel: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.base,
-    fontWeight: fontWeight.semibold,
     color: colors.text.primary,
   },
 });

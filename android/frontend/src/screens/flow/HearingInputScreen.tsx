@@ -13,7 +13,6 @@ import {
   colors,
   fontFamily,
   fontSize,
-  fontWeight,
   lineHeight,
   radius,
   spacing,
@@ -137,13 +136,11 @@ const styles = StyleSheet.create({
   },
   timer: {
     fontFamily: fontFamily.pretendardBold,
-    fontWeight: fontWeight.bold,
     fontSize: fontSize['3xl'],
     color: colors.text.primary,
   },
   guide: {
     fontFamily: fontFamily.pretendardMedium,
-    fontWeight: fontWeight.medium,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
     color: colors.text.secondary,

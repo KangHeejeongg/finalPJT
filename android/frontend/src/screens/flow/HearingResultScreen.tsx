@@ -13,7 +13,6 @@ import {
   colors,
   fontFamily,
   fontSize,
-  fontWeight,
   lineHeight,
   radius,
   spacing,
@@ -62,7 +61,7 @@ export const HearingResultScreen = () => {
           <PrimaryButton
             label="처음으로"
             variant="secondary"
-            size="md"
+            size="lg"
             onPress={handleHome}
           />
           <PrimaryButton label="다음" variant="hearing" size="lg" onPress={handleNext} />
@@ -96,13 +95,11 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fontFamily.pretendardMedium,
-    fontWeight: fontWeight.medium,
     fontSize: fontSize.base,
     color: colors.text.secondary,
   },
   korean: {
     fontFamily: fontFamily.pretendardBold,
-    fontWeight: fontWeight.bold,
     fontSize: fontSize['3xl'],
     lineHeight: lineHeight['3xl'],
     color: colors.text.primary,
@@ -139,7 +136,6 @@ const styles = StyleSheet.create({
   },
   playLabel: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },
