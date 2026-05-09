@@ -3,6 +3,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { CameraGuideOverlay } from '@/components/CameraGuideOverlay';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
@@ -161,6 +162,8 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
       }
     >
       <View style={styles.cameraStage}>
+        <CameraGuideOverlay />
+
         <View style={styles.statusOverlay}>
           <View
             style={[
