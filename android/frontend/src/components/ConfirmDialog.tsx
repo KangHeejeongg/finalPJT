@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize.xl,
+    fontSize: fontSize['2xl'],
     color: colors.text.primary,
   },
   message: {

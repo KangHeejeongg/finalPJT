@@ -1,6 +1,6 @@
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, lineHeight, spacing } from '@/lib/theme';
 
 type Tone = 'hearing' | 'signer' | 'neutral';
 
@@ -32,6 +32,7 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
+    lineHeight: lineHeight.lg,
     color: colors.text.secondary,
     textAlign: 'center',
   },

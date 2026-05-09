@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing[3],
     paddingVertical: spacing[3],
-    paddingHorizontal: spacing[4],
+    paddingHorizontal: spacing[5],
     borderRadius: radius.full,
     backgroundColor: colors.hearing.bg,
     borderWidth: 1,
