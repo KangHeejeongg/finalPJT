@@ -51,7 +51,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
   },
   badgeLabel: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
     fontSize: fontSize.sm,
     color: colors.text.primary,

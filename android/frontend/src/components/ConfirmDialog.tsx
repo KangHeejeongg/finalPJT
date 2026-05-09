@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     gap: spacing[5],
   },
   title: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize.xl,
     color: colors.text.primary,

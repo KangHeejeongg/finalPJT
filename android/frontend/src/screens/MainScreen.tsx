@@ -99,7 +99,7 @@ export const MainScreen = () => {
 const styles = StyleSheet.create({
   appName: {
     paddingTop: spacing[2],
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.secondary,
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   hero: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['4xl'],
     lineHeight: lineHeight['4xl'],
@@ -138,7 +138,7 @@ const styles = StyleSheet.create({
     lineHeight: lineHeight.sm,
   },
   introClose: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     color: colors.text.secondary,
   },

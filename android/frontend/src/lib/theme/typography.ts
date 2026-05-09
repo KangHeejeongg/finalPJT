@@ -1,5 +1,11 @@
+// Android RN은 fontFamily 한 개 + fontWeight prop만으로 weight 매핑을 해주지 않아서
+// weight마다 다른 fontFamily 명을 직접 지정해야 시스템 글꼴 폴백이 안 된다.
+// (`useAppFonts.ts`에서 weight별 정적 .otf를 등록함)
 export const fontFamily = {
-  pretendard: 'Pretendard',
+  pretendard: 'Pretendard-Regular',
+  pretendardMedium: 'Pretendard-Medium',
+  pretendardSemibold: 'Pretendard-SemiBold',
+  pretendardBold: 'Pretendard-Bold',
 } as const;
 
 export const fontWeight = {

@@ -44,7 +44,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   label: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,

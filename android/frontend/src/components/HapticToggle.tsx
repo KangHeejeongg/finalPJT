@@ -29,7 +29,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[3],
   },
   label: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontWeight: fontWeight.medium,
     fontSize: fontSize.base,
     color: colors.text.secondary,

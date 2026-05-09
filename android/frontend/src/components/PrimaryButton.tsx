@@ -77,7 +77,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing[5],
   },
   label: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
   },
 });
