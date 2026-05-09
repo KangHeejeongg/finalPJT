@@ -9,6 +9,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
 import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
+import { useSignerDetectionState } from '@/hooks/useSignerDetectionState';
 import {
   colors,
   fontFamily,
@@ -27,13 +28,11 @@ import { RootStackParamList } from '@/navigation/RootStack';
 //   "수어 인식을 준비하고 있어요"     → "준비"
 //
 // chunk 4 범위: Idle 모드 (jetson SignerIdleScreen 미러 — 손 아이콘 + 안내 + 시작 버튼).
-// chunk 5 범위: Recording 모드 (어두운 카메라 placeholder + REC + 검출 상태 mock + 취소·완료 액션 1:2).
-// chunk 6: CameraGuideOverlay (가이드 SVG)
-// chunk 7: useSignerDetectionState 훅 분리 (현재는 inline mock 타이머)
+// chunk 5 범위: Recording 모드 (어두운 카메라 placeholder + REC + 검출 상태 + 취소·완료 액션 1:2).
+// chunk 6: CameraGuideOverlay (가이드 코너 브래킷).
+// chunk 7: useSignerDetectionState 훅 분리 — Stage 5-2에서 실 MediaPipe detection으로 swap 준비.
 // signer_idle / signer_recording 두 state 모두 이 화면에 라우팅됨 (FlowSwitch).
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Flow'>;
-
-const STABLE_MS = 1500; // 검출 안정 mock 시간 — Stage 5-2에서 실 detection으로 교체
 
 const formatTime = (total: number): string => {
   const m = String(Math.floor(total / 60)).padStart(2, '0');
@@ -98,22 +97,17 @@ type RecordingProps = {
 
 const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
   const haptic = useHaptic();
-  const [detection, setDetection] = useState<'preparing' | 'good'>('preparing');
+  const { kind, isStable } = useSignerDetectionState(true);
   const [isExtracting, setIsExtracting] = useState(false);
   const [recSeconds, setRecSeconds] = useState(0);
-  const stableTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // mount 직후 STABLE_MS 후 자동 REC 시작 mock (Stage 5-2에서 실 detection으로 교체)
+  // 검출 안정 시 자동 REC 시작 (Stage 5-2에서 실 MediaPipe detection 결과로 트리거)
   useEffect(() => {
-    stableTimerRef.current = setTimeout(() => {
-      setDetection('good');
+    if (isStable && !isExtracting) {
       setIsExtracting(true);
-    }, STABLE_MS);
-    return () => {
-      if (stableTimerRef.current) clearTimeout(stableTimerRef.current);
-    };
-  }, []);
+    }
+  }, [isStable, isExtracting]);
 
   // REC 타이머 — isExtracting일 때만 카운트
   useEffect(() => {
@@ -168,18 +162,16 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
           <View
             style={[
               styles.statusPill,
-              detection === 'good' ? styles.statusPillGood : styles.statusPillPreparing,
+              kind === 'good' ? styles.statusPillGood : styles.statusPillPreparing,
             ]}
           >
             <Text
               style={[
                 styles.statusLabel,
-                detection === 'good'
-                  ? styles.statusLabelGood
-                  : styles.statusLabelPreparing,
+                kind === 'good' ? styles.statusLabelGood : styles.statusLabelPreparing,
               ]}
             >
-              {detection === 'good' ? '인식 / 좋다' : '준비'}
+              {kind === 'good' ? '인식 / 좋다' : '준비'}
             </Text>
           </View>
         </View>
