@@ -102,13 +102,13 @@ const styles = StyleSheet.create({
     paddingTop: spacing[3],
   },
   label: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontWeight: fontWeight.medium,
     fontSize: fontSize.sm,
     color: colors.text.secondary,
   },
   korean: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['3xl'],
     lineHeight: lineHeight['3xl'],

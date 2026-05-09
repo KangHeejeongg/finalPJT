@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.page,
   },
   brand: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['4xl'],
     color: colors.text.primary,

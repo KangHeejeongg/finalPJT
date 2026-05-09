@@ -136,13 +136,13 @@ const styles = StyleSheet.create({
     fontSize: 64,
   },
   timer: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['3xl'],
     color: colors.text.primary,
   },
   guide: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontWeight: fontWeight.medium,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,

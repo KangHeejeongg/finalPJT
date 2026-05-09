@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     zIndex: 1000,
   },
   fabLabel: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.xs,
     fontWeight: fontWeight.bold,
     color: colors.text.onAccent,
@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing[3],
   },
   title: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.lg,
     fontWeight: fontWeight.bold,
     color: colors.text.primary,
@@ -175,7 +175,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing[4],
   },
   sectionTitle: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.sm,
     fontWeight: fontWeight.semibold,
     color: colors.text.secondary,
@@ -205,6 +205,7 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
   },
   scenarioChipLabelSelected: {
+    fontFamily: fontFamily.pretendardSemibold,
     color: colors.text.onAccent,
     fontWeight: fontWeight.semibold,
   },
@@ -245,7 +246,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border.default,
   },
   closeLabel: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.base,
     fontWeight: fontWeight.semibold,
     color: colors.text.primary,

@@ -77,14 +77,14 @@ const styles = StyleSheet.create({
     gap: spacing[4],
   },
   hero: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['4xl'],
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
   },
   sub: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontWeight: fontWeight.medium,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
@@ -109,7 +109,7 @@ const styles = StyleSheet.create({
     gap: spacing[1],
   },
   rowLabel: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,

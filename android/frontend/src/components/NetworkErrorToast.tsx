@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing[4],
   },
   message: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontWeight: fontWeight.semibold,
     fontSize: fontSize.base,
     color: colors.status.error.text,

@@ -91,13 +91,13 @@ const styles = StyleSheet.create({
     marginBottom: spacing[2],
   },
   iconMark: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['2xl'],
     color: colors.text.onAccent,
   },
   title: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardBold,
     fontWeight: fontWeight.bold,
     fontSize: fontSize['2xl'],
     color: colors.text.primary,
