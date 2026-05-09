@@ -30,7 +30,7 @@ const styles = StyleSheet.create({
     gap: spacing[4],
   },
   label: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     color: colors.text.secondary,
     textAlign: 'center',
