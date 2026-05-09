@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 const AUTO_DISMISS_MS = 3000;
 const HIDDEN_OFFSET = -120;
@@ -65,8 +65,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing[4],
   },
   message: {
-    fontFamily: fontFamily.pretendard,
-    fontWeight: fontWeight.semibold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.base,
     color: colors.status.error.text,
   },

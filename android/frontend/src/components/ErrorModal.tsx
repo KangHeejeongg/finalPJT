@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 import { PrimaryButton } from './PrimaryButton';
 
@@ -91,14 +91,12 @@ const styles = StyleSheet.create({
     marginBottom: spacing[2],
   },
   iconMark: {
-    fontFamily: fontFamily.pretendard,
-    fontWeight: fontWeight.bold,
+    fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize['2xl'],
     color: colors.text.onAccent,
   },
   title: {
-    fontFamily: fontFamily.pretendard,
-    fontWeight: fontWeight.bold,
+    fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize['2xl'],
     color: colors.text.primary,
     textAlign: 'center',

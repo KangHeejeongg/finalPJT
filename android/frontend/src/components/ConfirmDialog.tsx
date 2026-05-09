@@ -1,6 +1,6 @@
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 import { PrimaryButton } from './PrimaryButton';
 
@@ -77,8 +77,7 @@ const styles = StyleSheet.create({
     gap: spacing[5],
   },
   title: {
-    fontFamily: fontFamily.pretendard,
-    fontWeight: fontWeight.bold,
+    fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.xl,
     color: colors.text.primary,
   },
