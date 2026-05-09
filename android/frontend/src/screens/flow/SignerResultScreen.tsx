@@ -118,8 +118,8 @@ export const SignerResultScreen = () => {
 const styles = StyleSheet.create({
   body: {
     flex: 1,
-    gap: spacing[5],
-    paddingTop: spacing[3],
+    gap: spacing[6],
+    paddingTop: spacing[4],
   },
   glossArea: {
     gap: spacing[3],
