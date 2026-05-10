@@ -1,17 +1,22 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   getRecordingPermissionsAsync,
   requestRecordingPermissionsAsync,
 } from 'expo-audio';
-import { useCameraPermissions } from 'expo-camera';
-import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { Camera } from 'expo-camera';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  AppState,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
-import { useHaptic } from '@/hooks/useHaptic';
 import {
   colors,
   fontFamily,
@@ -20,65 +25,92 @@ import {
   radius,
   spacing,
 } from '@/lib/theme';
-import { PERMISSIONS_SEEN_KEY } from '@/navigation/permissionsFlag';
 import { RootStackParamList } from '@/navigation/RootStack';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Permission'>;
+type PermStatus = 'unknown' | 'granted' | 'denied';
+type PermKey = 'mic' | 'camera';
 
-type PermissionItem = {
-  key: 'mic' | 'camera';
+// 농인 가독성 강화 — wireframe spec §9-1의 "(역할 진입 전) → 평문" 원칙에서
+// PermissionScreen만 평문 + 글로스 둘 다 노출 (lock-in 2026-05-10).
+type PermissionCard = {
+  key: PermKey;
+  icon: string;
   label: string;
-  detail: string;
+  detailPlain: string;
+  detailGloss: string;
+  tone: 'hearing' | 'signer';
 };
 
-const permissions: readonly PermissionItem[] = [
-  { key: 'mic', label: '마이크', detail: '청인 모드에서 음성을 입력할 때 사용해요' },
-  { key: 'camera', label: '카메라', detail: '농인 모드에서 수어를 인식할 때 사용해요' },
+const cards: readonly PermissionCard[] = [
+  {
+    key: 'mic',
+    icon: '🎙',
+    label: '마이크',
+    detailPlain: '음성 입력할 때 써요',
+    detailGloss: '음성 입력 / 사용',
+    tone: 'hearing',
+  },
+  {
+    key: 'camera',
+    icon: '📷',
+    label: '카메라',
+    detailPlain: '수어 인식할 때 써요',
+    detailGloss: '수어 인식 / 사용',
+    tone: 'signer',
+  },
 ];
+
+const mapStatus = (r: { granted: boolean; status: string }): PermStatus => {
+  if (r.granted) return 'granted';
+  if (r.status === 'denied') return 'denied';
+  return 'unknown';
+};
 
 export const PermissionScreen = () => {
   const navigation = useNavigation<Navigation>();
-  const haptic = useHaptic();
-  const [micGranted, setMicGranted] = useState(false);
-  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
-  const [requestedOnce, setRequestedOnce] = useState(false);
+  const [micStatus, setMicStatus] = useState<PermStatus>('unknown');
+  const [cameraStatus, setCameraStatus] = useState<PermStatus>('unknown');
 
-  // 진입 시 마이크 권한 현재 상태 확인 (카메라는 useCameraPermissions가 자동 확인)
-  useEffect(() => {
-    let cancelled = false;
-    void getRecordingPermissionsAsync().then((mic) => {
-      if (cancelled) return;
-      setMicGranted(mic.granted);
-    });
-    return () => {
-      cancelled = true;
-    };
+  const refreshStatuses = useCallback(async () => {
+    const [mic, cam] = await Promise.all([
+      getRecordingPermissionsAsync(),
+      Camera.getCameraPermissionsAsync(),
+    ]);
+    setMicStatus(mapStatus(mic));
+    setCameraStatus(mapStatus(cam));
   }, []);
 
-  const cameraGranted = cameraPermission?.granted ?? false;
-
-  // 둘 다 granted → 플래그 set 후 Main
+  // 진입 시 + 포그라운드 복귀 시 갱신 (시스템 설정 다녀온 후 자동 반영)
   useEffect(() => {
-    if (!micGranted || !cameraGranted) return;
-    void AsyncStorage.setItem(PERMISSIONS_SEEN_KEY, 'true').then(() => {
-      navigation.replace('Main');
+    void refreshStatuses();
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') void refreshStatuses();
     });
-  }, [micGranted, cameraGranted, navigation]);
+    return () => sub.remove();
+  }, [refreshStatuses]);
 
-  const handleRequest = async () => {
-    haptic.medium();
-    const mic = await requestRecordingPermissionsAsync();
-    setMicGranted(mic.granted);
-    await requestCameraPermission();
-    setRequestedOnce(true);
+  // 둘 다 granted → Main
+  useEffect(() => {
+    if (micStatus !== 'granted' || cameraStatus !== 'granted') return;
+    navigation.replace('Main');
+  }, [micStatus, cameraStatus, navigation]);
+
+  const handleCardTap = async (key: PermKey) => {
+    if (key === 'mic') {
+      const r = await requestRecordingPermissionsAsync();
+      setMicStatus(mapStatus(r));
+    } else {
+      const r = await Camera.requestCameraPermissionsAsync();
+      setCameraStatus(mapStatus(r));
+    }
   };
 
   const handleOpenSettings = () => {
     void Linking.openSettings();
   };
 
-  const partialDenied =
-    requestedOnce && (!micGranted || !cameraGranted);
+  const partialDenied = micStatus === 'denied' || cameraStatus === 'denied';
 
   return (
     <PageLayout
@@ -90,51 +122,62 @@ export const PermissionScreen = () => {
             size="lg"
             onPress={handleOpenSettings}
           />
-        ) : (
-          <PrimaryButton
-            label="권한 허용하기"
-            variant="hearing"
-            size="lg"
-            onPress={handleRequest}
-          />
-        )
+        ) : undefined
       }
     >
       <View style={styles.body}>
         <View style={styles.heroArea}>
-          <Text style={styles.hero}>{'마이크와 카메라\n권한이 필요해요'}</Text>
-          <Text style={styles.sub}>
-            {partialDenied
-              ? '거부된 권한이 있어요.\n시스템 설정에서 허용 후 돌아와주세요.'
-              : '청인 모드에선 마이크,\n농인 모드에선 카메라를 사용해요.'}
-          </Text>
+          <Text style={styles.hero}>권한이 필요해요</Text>
+          <Text style={styles.gloss}>권한 필요</Text>
         </View>
 
         <View style={styles.list}>
-          {permissions.map((p) => {
-            const granted = p.key === 'mic' ? micGranted : cameraGranted;
-            const denied = requestedOnce && !granted;
-            const mark = granted ? '✓' : '✕';
-            const markStyle = granted
-              ? styles.rowStatusGranted
-              : denied
-                ? styles.rowStatusDenied
-                : styles.rowStatusPending;
+          {cards.map((card) => {
+            const status = card.key === 'mic' ? micStatus : cameraStatus;
+            const isGranted = status === 'granted';
+            const isDenied = status === 'denied';
+
+            const cardStateStyle = isGranted
+              ? card.tone === 'hearing'
+                ? styles.cardGrantedHearing
+                : styles.cardGrantedSigner
+              : isDenied
+                ? styles.cardDenied
+                : styles.cardDefault;
+
+            const markStyle = isGranted
+              ? card.tone === 'hearing'
+                ? styles.markGrantedHearing
+                : styles.markGrantedSigner
+              : isDenied
+                ? styles.markDenied
+                : styles.markUnknown;
+
+            const mark = isGranted ? '✓' : '✕';
+
             return (
-              <View key={p.key} style={styles.row}>
-                <View style={styles.rowText}>
-                  <Text style={styles.rowLabel}>{p.label}</Text>
-                  <Text style={styles.rowDetail}>{p.detail}</Text>
+              <Pressable
+                key={card.key}
+                onPress={() => void handleCardTap(card.key)}
+                disabled={isGranted}
+                style={({ pressed }) => [
+                  styles.card,
+                  cardStateStyle,
+                  pressed && !isGranted && styles.cardPressed,
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={`${card.label} ${
+                  isGranted ? '허용됨' : isDenied ? '거부됨' : '허용해주세요'
+                }`}
+              >
+                <Text style={styles.icon}>{card.icon}</Text>
+                <View style={styles.cardText}>
+                  <Text style={styles.cardLabel}>{card.label}</Text>
+                  <Text style={styles.cardDetailPlain}>{card.detailPlain}</Text>
+                  <Text style={styles.cardDetailGloss}>{card.detailGloss}</Text>
                 </View>
-                <Text
-                  style={[styles.rowStatus, markStyle]}
-                  accessibilityLabel={
-                    granted ? '권한 허용됨' : denied ? '권한 거부됨' : '권한 미허용'
-                  }
-                >
-                  {mark}
-                </Text>
-              </View>
+                <Text style={[styles.mark, markStyle]}>{mark}</Text>
+              </Pressable>
             );
           })}
         </View>
@@ -143,6 +186,8 @@ export const PermissionScreen = () => {
   );
 };
 
+const ICON_FONT_SIZE = 36;
+
 const styles = StyleSheet.create({
   body: {
     flex: 1,
@@ -150,7 +195,7 @@ const styles = StyleSheet.create({
   },
   heroArea: {
     paddingTop: spacing[6],
-    gap: spacing[4],
+    gap: spacing[2],
   },
   hero: {
     fontFamily: fontFamily.pretendardBold,
@@ -158,7 +203,7 @@ const styles = StyleSheet.create({
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
   },
-  sub: {
+  gloss: {
     fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
@@ -167,43 +212,72 @@ const styles = StyleSheet.create({
   list: {
     gap: spacing[3],
   },
-  row: {
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing[4],
     borderWidth: 1,
-    borderColor: colors.border.default,
     borderRadius: radius.lg,
     paddingVertical: spacing[4],
     paddingHorizontal: spacing[5],
-    backgroundColor: colors.surface.card,
   },
-  rowText: {
+  cardDefault: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+  },
+  cardGrantedHearing: {
+    backgroundColor: colors.hearing.bg,
+    borderColor: colors.hearing.border,
+  },
+  cardGrantedSigner: {
+    backgroundColor: colors.signer.bg,
+    borderColor: colors.signer.border,
+  },
+  cardDenied: {
+    backgroundColor: colors.status.error.bg,
+    borderColor: colors.status.error.border,
+  },
+  cardPressed: {
+    transform: [{ scale: 0.98 }],
+  },
+  icon: {
+    fontSize: ICON_FONT_SIZE,
+  },
+  cardText: {
     flex: 1,
     gap: spacing[1],
   },
-  rowLabel: {
+  cardLabel: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },
-  rowDetail: {
+  cardDetailPlain: {
     fontFamily: fontFamily.pretendard,
     fontSize: fontSize.sm,
     lineHeight: lineHeight.sm,
     color: colors.text.secondary,
   },
-  rowStatus: {
+  cardDetailGloss: {
+    fontFamily: fontFamily.pretendardMedium,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
+    color: colors.text.muted,
+  },
+  mark: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.xl,
   },
-  rowStatusPending: {
+  markUnknown: {
     color: colors.text.muted,
   },
-  rowStatusGranted: {
+  markGrantedHearing: {
     color: colors.hearing.focusRing,
   },
-  rowStatusDenied: {
+  markGrantedSigner: {
+    color: colors.signer.focusRing,
+  },
+  markDenied: {
     color: colors.status.error.text,
   },
 });
