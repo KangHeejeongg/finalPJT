@@ -1,5 +1,7 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { CameraView } from 'expo-camera';
+import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +11,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
 import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
+import { useMediaPipeKeypoints } from '@/hooks/useMediaPipeKeypoints';
 import { useSignerDetectionState } from '@/hooks/useSignerDetectionState';
 import {
   colors,
@@ -27,12 +30,12 @@ import { RootStackParamList } from '@/navigation/RootStack';
 //   "잘 인식되고 있어요"               → "인식 / 좋다"
 //   "수어 인식을 준비하고 있어요"     → "준비"
 //
-// chunk 4 범위: Idle 모드 (jetson SignerIdleScreen 미러 — 손 아이콘 + 안내 + 시작 버튼).
-// chunk 5 범위: Recording 모드 (어두운 카메라 placeholder + REC + 검출 상태 + 취소·완료 액션 1:2).
-// chunk 6: CameraGuideOverlay (가이드 코너 브래킷).
-// chunk 7: useSignerDetectionState 훅 분리 — Stage 5-2에서 실 MediaPipe detection으로 swap 준비.
-// signer_idle / signer_recording 두 state 모두 이 화면에 라우팅됨 (FlowSwitch).
+// Phase 5: Recording 모드에서 expo-camera 마운트 + useMediaPipeKeypoints 결합.
+// Idle 모드는 손 아이콘 hero 유지 (Stage 4b 결정 — 카메라는 Recording 진입 시 활성).
+// 자동 startExtraction useEffect는 Stage 6 ErrorModal retry → JUMP_TO 'signer_recording' 흐름도 자연스럽게 받음.
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Flow'>;
+
+const MAX_RECORD_SEC = 10;
 
 const formatTime = (total: number): string => {
   const m = String(Math.floor(total / 60)).padStart(2, '0');
@@ -42,10 +45,24 @@ const formatTime = (total: number): string => {
 
 export const SignerInputScreen = () => {
   const navigation = useNavigation<Navigation>();
-  const { state, dispatch } = useFlow();
+  const { state, dispatch, setPendingSignFrames } = useFlow();
   const haptic = useHaptic();
+  const cameraRef = useRef<CameraView>(null);
+  const mp = useMediaPipeKeypoints(cameraRef);
 
   const isRecording = state === 'signer_recording';
+
+  // signer_recording 진입 시 자동 startExtraction (Stage 6 ErrorModal retry 흐름 포함)
+  const autoStartedRef = useRef(false);
+  useEffect(() => {
+    if (state !== 'signer_recording') {
+      autoStartedRef.current = false;
+      return;
+    }
+    if (autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    mp.startExtraction(MAX_RECORD_SEC);
+  }, [state, mp]);
 
   const handleStart = () => {
     haptic.medium();
@@ -53,11 +70,28 @@ export const SignerInputScreen = () => {
   };
 
   const handleClose = () => {
+    mp.cancelExtraction();
     navigation.replace('Main');
   };
 
   if (isRecording) {
-    return <SignerRecordingMode dispatch={dispatch} onClose={handleClose} />;
+    return (
+      <SignerRecordingMode
+        cameraRef={cameraRef}
+        mp={mp}
+        onClose={handleClose}
+        onCancel={() => {
+          mp.cancelExtraction();
+          dispatch({ type: 'CANCEL' });
+        }}
+        onStop={() => {
+          haptic.medium();
+          const frames = mp.stopExtraction();
+          setPendingSignFrames(frames);
+          dispatch({ type: 'STOP_INPUT' });
+        }}
+      />
+    );
   }
 
   return (
@@ -89,25 +123,26 @@ export const SignerInputScreen = () => {
   );
 };
 
-// Recording 모드 — 어두운 카메라 placeholder + 자동 REC mock + 좌·우 액션.
+// Recording 모드 — front 카메라 + 좌우 미러링 (셀카) + 자동 REC + 좌·우 액션.
 type RecordingProps = {
-  dispatch: ReturnType<typeof useFlow>['dispatch'];
+  cameraRef: RefObject<CameraView | null>;
+  mp: ReturnType<typeof useMediaPipeKeypoints>;
   onClose: () => void;
+  onCancel: () => void;
+  onStop: () => void;
 };
 
-const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
-  const haptic = useHaptic();
-  const { kind, isStable } = useSignerDetectionState(true);
-  const [isExtracting, setIsExtracting] = useState(false);
+const SignerRecordingMode = ({
+  cameraRef,
+  mp,
+  onClose,
+  onCancel,
+  onStop,
+}: RecordingProps) => {
+  const { kind } = useSignerDetectionState(true);
   const [recSeconds, setRecSeconds] = useState(0);
-  const tickTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // 검출 안정 시 자동 REC 시작 (Stage 5-2에서 실 MediaPipe detection 결과로 트리거)
-  useEffect(() => {
-    if (isStable && !isExtracting) {
-      setIsExtracting(true);
-    }
-  }, [isStable, isExtracting]);
+  const isExtracting = mp.isExtracting;
 
   // REC 타이머 — isExtracting일 때만 카운트
   useEffect(() => {
@@ -115,20 +150,9 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
       setRecSeconds(0);
       return;
     }
-    tickTimerRef.current = setInterval(() => setRecSeconds((s) => s + 1), 1000);
-    return () => {
-      if (tickTimerRef.current) clearInterval(tickTimerRef.current);
-    };
+    const timer = setInterval(() => setRecSeconds((s) => s + 1), 1000);
+    return () => clearInterval(timer);
   }, [isExtracting]);
-
-  const handleCancel = () => {
-    dispatch({ type: 'CANCEL' });
-  };
-
-  const handleStop = () => {
-    haptic.medium();
-    dispatch({ type: 'STOP_INPUT' });
-  };
 
   return (
     <PageLayout
@@ -140,7 +164,7 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
               label="취소"
               variant="secondary"
               size="lg"
-              onPress={handleCancel}
+              onPress={onCancel}
             />
           </View>
           <View style={styles.stopSlot}>
@@ -148,7 +172,7 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
               label="수어 완료"
               variant="signer"
               size="lg"
-              onPress={handleStop}
+              onPress={onStop}
               disabled={!isExtracting}
             />
           </View>
@@ -156,6 +180,11 @@ const SignerRecordingMode = ({ dispatch, onClose }: RecordingProps) => {
       }
     >
       <View style={styles.cameraStage}>
+        <CameraView
+          ref={cameraRef}
+          style={[StyleSheet.absoluteFillObject, styles.cameraMirrored]}
+          facing="front"
+        />
         <CameraGuideOverlay />
 
         <View style={styles.statusOverlay}>
@@ -239,6 +268,10 @@ const styles = StyleSheet.create({
     backgroundColor: '#1a1a18',
     borderRadius: radius.lg,
     overflow: 'hidden',
+  },
+  // front 카메라 좌우 미러링 (셀카 — 농인이 자기 수어 보면서 입력)
+  cameraMirrored: {
+    transform: [{ scaleX: -1 }],
   },
   dimOverlay: {
     ...StyleSheet.absoluteFillObject,
