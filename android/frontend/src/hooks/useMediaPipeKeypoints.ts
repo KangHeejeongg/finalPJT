@@ -260,6 +260,7 @@ export const useMediaPipeKeypoints = (
         stopTimerRef.current = setTimeout(() => {
           extractingRef.current = false;
           setIsExtracting(false);
+          stopTimerRef.current = null;
         }, maxDurationSec * 1000);
       }
     },
