@@ -1,6 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fontFamily, fontSize, fontWeight, radius, spacing } from '@/lib/theme';
+import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 type Role = 'hearing' | 'signer';
 
@@ -40,20 +40,19 @@ export const RoleHeader = ({ role, onClose }: Props) => (
 
 const styles = StyleSheet.create({
   root: {
-    height: 56,
+    height: 64,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   badge: {
-    paddingHorizontal: spacing[3],
-    paddingVertical: spacing[1],
+    paddingHorizontal: spacing[5],
+    paddingVertical: spacing[2],
     borderRadius: radius.full,
   },
   badgeLabel: {
-    fontFamily: fontFamily.pretendard,
-    fontWeight: fontWeight.semibold,
-    fontSize: fontSize.sm,
+    fontFamily: fontFamily.pretendardBold,
+    fontSize: fontSize.lg,
     color: colors.text.primary,
   },
   closeBtn: {
