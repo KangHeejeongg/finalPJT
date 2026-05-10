@@ -31,7 +31,7 @@ class GlossTranslator:
         print(f"[GlossTranslator] model load: {model_dir}")
         self.tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
         self.model = T5ForConditionalGeneration.from_pretrained(str(model_dir))
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        self.device = "cpu"
         self.model.to(self.device).eval()
         print(f"[GlossTranslator] ready ({self.device})")
 

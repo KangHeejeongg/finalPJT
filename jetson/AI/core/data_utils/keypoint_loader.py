@@ -20,7 +20,12 @@ from typing import Optional
 
 import numpy as np
 
-from core.config import IMG_W, IMG_H, KEYPOINT_DIM, CACHE_DIR, KEYPOINT_ZIP_PREFIX
+from core.config import IMG_W, IMG_H, CACHE_DIR, KEYPOINT_ZIP_PREFIX
+
+# zip 기반 AIHUB 데이터는 OpenPose 25pt 포맷 (134-dim) 고정.
+# KEYPOINT_DIM(현재 150)과 독립적으로 유지.
+_OPENPOSE_DIM = 134
+_OPENPOSE_PTS = 67
 
 
 def _extract_xy(flat: list, n_points: int) -> np.ndarray:
@@ -46,6 +51,7 @@ def normalize_sequence(seq: np.ndarray) -> np.ndarray:
     """
     (T, 134) → 어깨 중심 기준 상대 좌표 + 어깨 너비 스케일링.
     pose index: 2=rshoulder, 5=lshoulder (OpenPose 25-keypoint)
+    AIHUB zip 포맷 전용 — KEYPOINT_DIM(150)과 무관하게 134-dim 고정.
     """
     T = len(seq)
     out = seq.copy()
@@ -56,10 +62,10 @@ def normalize_sequence(seq: np.ndarray) -> np.ndarray:
     center = (r_shoulder + l_shoulder) / 2
     width  = np.linalg.norm(r_shoulder - l_shoulder, axis=1, keepdims=True).clip(min=1e-6)
 
-    out_2d = out.reshape(T, 67, 2)
+    out_2d = out.reshape(T, _OPENPOSE_PTS, 2)
     out_2d[:, :, 0] = (out_2d[:, :, 0] - center[:, 0:1]) / width
     out_2d[:, :, 1] = (out_2d[:, :, 1] - center[:, 1:2]) / width
-    return out_2d.reshape(T, KEYPOINT_DIM)
+    return out_2d.reshape(T, _OPENPOSE_DIM)
 
 
 def _folder_from_name(video_name: str) -> str:
