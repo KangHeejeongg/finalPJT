@@ -13,6 +13,7 @@ export const HearingLoadingScreen = () => {
     setLastSpeechToSign,
     pendingAudioFile,
     setPendingAudioFile,
+    setNetworkErrorMessage,
   } = useFlow();
   const haptic = useHaptic();
 
@@ -39,7 +40,8 @@ export const HearingLoadingScreen = () => {
         if (cancelled) return;
         console.warn('[HearingLoading] speechToSign failed', e);
         if (file) setPendingAudioFile(null);
-        // 정식 에러 분기는 Stage 6. 임시로 Idle 복귀.
+        // 정식 에러 분기(인식 실패 vs 네트워크)는 Stage 6. 여기선 일괄 toast + Idle 복귀.
+        setNetworkErrorMessage('연결에 문제가 있어요. 다시 시도해주세요');
         dispatch({ type: 'JUMP_TO', target: 'hearing_idle' });
       }
     };
@@ -48,7 +50,7 @@ export const HearingLoadingScreen = () => {
     return () => {
       cancelled = true;
     };
-  }, [setPendingAudioFile, setLastSpeechToSign, haptic, dispatch]);
+  }, [setPendingAudioFile, setLastSpeechToSign, setNetworkErrorMessage, haptic, dispatch]);
 
   return (
     <PageLayout>
