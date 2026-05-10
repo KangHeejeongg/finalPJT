@@ -19,10 +19,14 @@ export type FlowContextValue = {
   // Loading mount 시 useEffect로 읽어 speechToSign multipart 호출 후 clear.
   pendingAudioFile: RNFileInput | null;
   setPendingAudioFile: (f: RNFileInput | null) => void;
-  // 네트워크/통신 실패 시 NetworkErrorToast로 표시할 메시지.
-  // 임시 처리 — 정식 분기(인식 실패 / timeout 분리)는 Stage 6.
+  // 네트워크/통신/서버 에러 시 NetworkErrorToast로 표시할 메시지.
+  // catch 종류별로 호출자가 메시지 결정.
   networkErrorMessage: string | null;
   setNetworkErrorMessage: (m: string | null) => void;
+  // 응답 정상이지만 인식 결과 비음일 때 ErrorModal 표시.
+  // tone에 따라 카피·재시도 대상 화면 분기 (FlowContainer의 RecognitionErrorBoundary).
+  recognitionErrorTone: 'hearing' | 'signer' | null;
+  setRecognitionErrorTone: (t: 'hearing' | 'signer' | null) => void;
 };
 
 export const FlowContext = createContext<FlowContextValue | null>(null);
