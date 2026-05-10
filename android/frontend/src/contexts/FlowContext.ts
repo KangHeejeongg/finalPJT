@@ -19,6 +19,10 @@ export type FlowContextValue = {
   // Loading mount 시 useEffect로 읽어 speechToSign multipart 호출 후 clear.
   pendingAudioFile: RNFileInput | null;
   setPendingAudioFile: (f: RNFileInput | null) => void;
+  // 네트워크/통신 실패 시 NetworkErrorToast로 표시할 메시지.
+  // 임시 처리 — 정식 분기(인식 실패 / timeout 분리)는 Stage 6.
+  networkErrorMessage: string | null;
+  setNetworkErrorMessage: (m: string | null) => void;
 };
 
 export const FlowContext = createContext<FlowContextValue | null>(null);

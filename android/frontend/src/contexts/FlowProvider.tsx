@@ -19,6 +19,7 @@ export const FlowProvider = ({ entry, children }: Props) => {
   const [lastSpeechToSign, setLastSpeechToSign] = useState<SpeechToSignResult | null>(null);
   const [lastSignToSpeech, setLastSignToSpeech] = useState<SignToSpeechResult | null>(null);
   const [pendingAudioFile, setPendingAudioFile] = useState<RNFileInput | null>(null);
+  const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
 
   const value = useMemo<FlowContextValue>(
     () => ({
@@ -30,8 +31,10 @@ export const FlowProvider = ({ entry, children }: Props) => {
       setLastSignToSpeech,
       pendingAudioFile,
       setPendingAudioFile,
+      networkErrorMessage,
+      setNetworkErrorMessage,
     }),
-    [state, lastSpeechToSign, lastSignToSpeech, pendingAudioFile],
+    [state, lastSpeechToSign, lastSignToSpeech, pendingAudioFile, networkErrorMessage],
   );
 
   return <FlowContext.Provider value={value}>{children}</FlowContext.Provider>;
