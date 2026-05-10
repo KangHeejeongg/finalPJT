@@ -11,6 +11,7 @@ from fastapi import HTTPException
 from app.container import RuntimeContainer
 from app.services.timing import PipelineTimer
 from core.config import CACHE_DIR, KEYPOINT_DIM
+from core.data_utils.sequence_masking import apply_model_input_mask
 
 
 class SignToSpeechService:
@@ -88,6 +89,7 @@ class SignToSpeechService:
             raise HTTPException(status_code=422, detail="No keypoints were extracted.")
         if keypoints.ndim != 2 or keypoints.shape[1] != KEYPOINT_DIM:
             raise HTTPException(status_code=422, detail=f"Unexpected keypoint shape: {keypoints.shape}")
+        keypoints, _ = apply_model_input_mask(keypoints)
 
         timer = timer or PipelineTimer(pipeline_name or "sign_to_speech.keypoints")
 
@@ -115,13 +117,13 @@ class SignToSpeechService:
 
     def _ctc_infer(self, keypoints: np.ndarray) -> str:
         from core.sign_to_speech.model import ctc_greedy_decode
+        from runtime.sign_to_speech.infer import run_model
 
         model, vocab = self.container.get_ctc_model()
         device = next(model.parameters()).device
         tensor = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)
         lengths = torch.tensor([tensor.shape[1]], dtype=torch.long, device=device)
-        with torch.no_grad():
-            log_probs, _ = model(tensor, lengths=lengths)
+        log_probs, _ = run_model(model, tensor, lengths)
         return ctc_greedy_decode(log_probs, vocab)[0]
 
     def _translate_gloss(self, gloss: str) -> str:

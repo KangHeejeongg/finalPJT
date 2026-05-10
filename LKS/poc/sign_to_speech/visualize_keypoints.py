@@ -80,6 +80,22 @@ _OP_CONNECTIONS = [
     (0,15),(0,16),(15,17),(16,18),
 ]
 
+_OP_TO_MP_POSE = {
+    0: 0,
+    2: 12, 3: 14, 4: 16,
+    5: 11, 6: 13, 7: 15,
+    9: 24, 10: 26, 11: 28,
+    12: 23, 13: 25, 14: 27,
+    15: 5, 16: 2, 17: 8, 18: 7,
+    19: 31, 20: 17, 21: 29,
+    22: 32, 23: 18, 24: 30,
+}
+_MAL_MP_POSE_CONNECTIONS = [
+    (_OP_TO_MP_POSE[i], _OP_TO_MP_POSE[j])
+    for i, j in _OP_CONNECTIONS
+    if i in _OP_TO_MP_POSE and j in _OP_TO_MP_POSE
+]
+
 # ── Key joints for analysis ──────────────────────────────────────────────────
 # Each entry: joint_name -> (openpose_25pt_idx, mediapipe_33pt_idx)
 _KEY_JOINTS: dict[str, tuple[int, int]] = {
@@ -135,17 +151,22 @@ def _frame_to_native(results) -> np.ndarray:
 
 # ── Skeleton drawing ──────────────────────────────────────────────────────────
 def _draw_skeleton(frame: np.ndarray, pts: np.ndarray, connections, color,
-                   radius: int = 4, thickness: int = 2) -> None:
+                   radius: int = 4, thickness: int = 2,
+                   valid_mask: Optional[np.ndarray] = None) -> None:
     """pts: (N, 2) normalized [0,1] coordinates -> draw on frame in-place."""
     h, w = frame.shape[:2]
     px = np.round(pts * [w, h]).astype(int)
+    if valid_mask is None:
+        valid_mask = np.all(np.isfinite(pts), axis=1) & np.any(np.abs(pts) > 1e-8, axis=1)
     for i, j in connections:
-        if i < len(px) and j < len(px):
+        if i < len(px) and j < len(px) and valid_mask[i] and valid_mask[j]:
             x1, y1 = px[i]
             x2, y2 = px[j]
             if (0 <= x1 < w and 0 <= y1 < h and 0 <= x2 < w and 0 <= y2 < h):
                 cv2.line(frame, (x1, y1), (x2, y2), color, thickness, cv2.LINE_AA)
-    for x, y in px:
+    for idx, (x, y) in enumerate(px):
+        if not valid_mask[idx]:
+            continue
         if 0 <= x < w and 0 <= y < h:
             cv2.circle(frame, (x, y), radius, color, -1, cv2.LINE_AA)
 
@@ -162,9 +183,41 @@ def _overlay_native(frame: np.ndarray, vec: np.ndarray) -> np.ndarray:
     _draw_skeleton(out, lhand, _HAND_CONNECTIONS, (0, 200, 50),  radius=3)
     _draw_skeleton(out, rhand, _HAND_CONNECTIONS, (50, 50, 220), radius=3)
     h, w = frame.shape[:2]
-    cx = int((pose[11, 0] + pose[12, 0]) / 2 * w)
-    cy = int((pose[11, 1] + pose[12, 1]) / 2 * h)
-    cv2.drawMarker(out, (cx, cy), (0, 255, 255), cv2.MARKER_CROSS, 24, 2)
+    if np.any(np.abs(pose[11]) > 1e-8) and np.any(np.abs(pose[12]) > 1e-8):
+        cx = int((pose[11, 0] + pose[12, 0]) / 2 * w)
+        cy = int((pose[11, 1] + pose[12, 1]) / 2 * h)
+        cv2.drawMarker(out, (cx, cy), (0, 255, 255), cv2.MARKER_CROSS, 24, 2)
+    return out
+
+
+def _overlay_mal_native(frame: np.ndarray, vec: np.ndarray) -> np.ndarray:
+    """
+    Draw malmoongchi cache more conservatively.
+
+    The pose block comes from OpenPose body25 partially mapped into MediaPipe 33,
+    so drawing the full MediaPipe skeleton creates fake diagonal lines through
+    zero-filled joints. For malmoongchi we only draw the OpenPose-equivalent
+    subset connections that were actually mapped.
+    """
+    out = frame.copy()
+    pose  = vec[:66].reshape(33, 2)
+    face  = vec[FACE_START:LHAND_START].reshape(len(FACE_SELECTED_MP_IDX), 2)
+    lhand = vec[LHAND_START:RHAND_START].reshape(21, 2)
+    rhand = vec[RHAND_START:].reshape(21, 2)
+
+    pose_valid = np.zeros(33, dtype=bool)
+    for mp_idx in _OP_TO_MP_POSE.values():
+        pose_valid[mp_idx] = np.any(np.abs(pose[mp_idx]) > 1e-8)
+    _draw_skeleton(out, pose, _MAL_MP_POSE_CONNECTIONS, (255, 160, 0), radius=3, valid_mask=pose_valid)
+    _draw_skeleton(out, face, [], (210, 210, 0), radius=2, thickness=1)
+    _draw_skeleton(out, lhand, _HAND_CONNECTIONS, (0, 200, 50), radius=3)
+    _draw_skeleton(out, rhand, _HAND_CONNECTIONS, (50, 50, 220), radius=3)
+
+    if pose_valid[11] and pose_valid[12]:
+        h, w = frame.shape[:2]
+        cx = int((pose[11, 0] + pose[12, 0]) / 2 * w)
+        cy = int((pose[11, 1] + pose[12, 1]) / 2 * h)
+        cv2.drawMarker(out, (cx, cy), (0, 255, 255), cv2.MARKER_CROSS, 24, 2)
     return out
 
 

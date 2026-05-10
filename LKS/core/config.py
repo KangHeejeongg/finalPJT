@@ -131,11 +131,11 @@ MP_RSHOULDER_IDX = 12  # MediaPipe pose landmark index for right shoulder
 FPS          = 30
 
 # ── 모델 ──────────────────────────────────────────────────────────────────
-SIGN_MODEL_DIM        = 128
-SIGN_MODEL_LAYERS     = 2
-SIGN_MODEL_HEADS      = 4
-SIGN_MODEL_FF_MULT    = 2
-SIGN_CONV_KERNEL      = 9
+SIGN_MODEL_DIM        = 256
+SIGN_MODEL_LAYERS     = 4
+SIGN_MODEL_HEADS      = 8
+SIGN_MODEL_FF_MULT    = 4
+SIGN_CONV_KERNEL      = 15
 DROPOUT               = 0.2
 TOKEN_AUX_LOSS_WEIGHT = 0.2
 MAX_SEGMENT_FRAMES    = 96

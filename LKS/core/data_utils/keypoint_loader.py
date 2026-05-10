@@ -278,3 +278,36 @@ def load_malmoongchi_sentence_keypoints(
     except Exception as e:
         print(f"[malmoongchi_loader] {member}: {e}")
         return None, []
+
+
+def load_malmoongchi_glosses(
+    zip_path: Path,
+    member: str,
+) -> List[str]:
+    """
+    Read only gloss labels from a malmoongchi JSON member.
+
+    Used when keypoints are extracted from raw mp4 with MediaPipe but labels still
+    need to come from the paired JSON annotation.
+    """
+    try:
+        with zipfile.ZipFile(zip_path) as zf:
+            payload = json.loads(zf.read(member).decode("utf-8-sig"))
+
+        sign_script = payload.get("sign_script") or {}
+        gestures = sign_script.get("sign_gestures_strong") or []
+        timed = []
+        for g in gestures:
+            raw_id = str(g.get("gloss_id", "") or "").strip()
+            if raw_id:
+                gloss_id = _normalize_malmoongchi_gloss(raw_id)
+                start = float(g.get("start", 0.0) or 0.0)
+                timed.append((start, gloss_id))
+        if timed:
+            return [g for _, g in sorted(timed)]
+
+        raw = str(payload.get("sign_lang_sntenc", "") or "")
+        return [_normalize_malmoongchi_gloss(t) for t in raw.replace("/", " ").split() if t.strip()]
+    except Exception as e:
+        print(f"[malmoongchi_gloss] {member}: {e}")
+        return []
