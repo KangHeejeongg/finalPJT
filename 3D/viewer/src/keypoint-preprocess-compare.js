@@ -31,7 +31,6 @@ const frameLabel = document.querySelector('#frame-label');
 
 const urlParams = new URLSearchParams(window.location.search);
 const initialSourceWord = urlParams.get('source') || urlParams.get('word') || '0';
-const initialKind = urlParams.get('kind') || 'repair2d_QA_full';
 
 const state = {
   pairs: [],
@@ -292,49 +291,46 @@ function renderCanvases(frameIndex) {
 
 function buildPairs(entries) {
   const originalBySource = new Map();
-  const correctedEntries = [];
+  const correctedBySource = new Map();
   entries.forEach((entry) => {
     if (entry.qaKind === 'original2d_QA_full') {
       originalBySource.set(entry.sourceWord, entry);
     }
-    if (entry.qaKind === 'smooth2d_v2_QA_full' || entry.qaKind === 'repair2d_QA_full') {
-      correctedEntries.push(entry);
+    if (entry.qaKind === 'smooth2d_v2_QA_full') {
+      correctedBySource.set(entry.sourceWord, entry);
     }
   });
-  return correctedEntries
-    .filter((corrected) => originalBySource.has(corrected.sourceWord))
-    .map((corrected) => ({
-      sourceWord: corrected.sourceWord,
-      kind: corrected.qaKind,
-      displayLabel: `${corrected.qaKind === 'repair2d_QA_full' ? 'repair2d' : 'smooth2d_v2'} ${corrected.sourceWord}`,
-      original: originalBySource.get(corrected.sourceWord),
+  return Array.from(correctedBySource.entries())
+    .filter(([sourceWord]) => originalBySource.has(sourceWord))
+    .map(([sourceWord, corrected]) => ({
+      sourceWord,
+      original: originalBySource.get(sourceWord),
       corrected,
     }))
     .sort((a, b) => a.sourceWord.localeCompare(b.sourceWord, 'ko', {
       numeric: true,
       sensitivity: 'base',
-    }) || a.kind.localeCompare(b.kind));
+    }));
 }
 
 function populateSelect(pairs) {
   sourceSelect.innerHTML = '';
   pairs.forEach((pair) => {
     const option = document.createElement('option');
-    option.value = `${pair.kind}::${pair.sourceWord}`;
-    option.textContent = pair.displayLabel;
+    option.value = pair.sourceWord;
+    option.textContent = pair.sourceWord;
     sourceSelect.append(option);
   });
 }
 
 function selectInitialPair(pairs) {
-  return pairs.find((pair) => pair.sourceWord === initialSourceWord && pair.kind === initialKind)
-    ?? pairs.find((pair) => pair.sourceWord === initialSourceWord)
+  return pairs.find((pair) => pair.sourceWord === initialSourceWord)
     ?? pairs.find((pair) => pair.sourceWord === '0')
     ?? pairs[0];
 }
 
 function selectedPair() {
-  return state.pairs.find((entry) => `${entry.kind}::${entry.sourceWord}` === sourceSelect.value);
+  return state.pairs.find((entry) => entry.sourceWord === sourceSelect.value);
 }
 
 function stopPlayback() {
@@ -369,7 +365,7 @@ function playSequence() {
 async function renderPair(pair) {
   stopPlayback();
   state.currentPair = pair;
-  sourceSelect.value = `${pair.kind}::${pair.sourceWord}`;
+  sourceSelect.value = pair.sourceWord;
   state.originalPayload = await fetchJson(pair.original.path);
   state.correctedPayload = await fetchJson(pair.corrected.path);
   const totalFrames = Math.max(1, Math.min(frameCount(state.originalPayload), frameCount(state.correctedPayload)));
@@ -377,7 +373,7 @@ async function renderPair(pair) {
   frameRange.value = '0';
   originalMetaEl.textContent = pair.original.word;
   correctedMetaEl.textContent = pair.corrected.word;
-  statusEl.textContent = `${pair.sourceWord} | original2d vs ${pair.kind.replace('_QA_full', '')} | ${playbackSpeed()}x`;
+  statusEl.textContent = `${pair.sourceWord} | original2d vs smooth2d_v2 | ${playbackSpeed()}x`;
   renderCanvases(0);
 }
 
@@ -386,7 +382,7 @@ async function init() {
   const entries = Array.isArray(payload.words) ? payload.words : [];
   state.pairs = buildPairs(entries);
   if (!state.pairs.length) {
-    throw new Error('No original2d/smooth2d_v2/repair2d QA pairs found.');
+    throw new Error('No original2d/smooth2d_v2 QA pairs found.');
   }
   populateSelect(state.pairs);
   await renderPair(selectInitialPair(state.pairs));
@@ -412,8 +408,7 @@ async function init() {
   });
 
   speedSelect.addEventListener('change', () => {
-    const pair = state.currentPair;
-    statusEl.textContent = `${pair?.sourceWord ?? '-'} | original2d vs ${pair?.kind?.replace('_QA_full', '') ?? '-'} | ${playbackSpeed()}x`;
+    statusEl.textContent = `${state.currentPair?.sourceWord ?? '-'} | original2d vs smooth2d_v2 | ${playbackSpeed()}x`;
   });
 
   frameRange.addEventListener('input', () => {
