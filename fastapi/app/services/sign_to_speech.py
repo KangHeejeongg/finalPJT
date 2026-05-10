@@ -93,12 +93,10 @@ class SignToSpeechService:
             raise FrameInputEmptyError()
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
-            from core.data_utils.keypoint_loader import normalize_sequence
-            from core.data_utils.mediapipe_converter import converter_frames_to_sequence
+            from core.data_utils.mediapipe_converter import frames_to_sequence_v2
 
             try:
-                keypoints = converter_frames_to_sequence(frames)
-                keypoints = normalize_sequence(keypoints)
+                keypoints = frames_to_sequence_v2(frames)
             except Exception:
                 logger.exception("frames_to_speech의 frame 정규화 단계에서 오류가 발생.")
                 raise
@@ -117,7 +115,7 @@ class SignToSpeechService:
         if keypoints is None or len(keypoints) == 0:
             logger.warning("keypoints_to_speech에서 빈 keypoint 데이터가 감지")
             raise KeypointInputEmptyError()
-        if keypoints.ndim != 2 or keypoints.shape[1] != 134:
+        if keypoints.ndim != 2 or keypoints.shape[1] != 150:
             logger.warning("keypoints_to_speech에서 예상하지 못한 keypoint shape가 감지. shape=%s", keypoints.shape)
             raise KeypointShapeInvalidError(f"keypoint 데이터 형식이 올바르지 않습니다. shape={keypoints.shape}")
 

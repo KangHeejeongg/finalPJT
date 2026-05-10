@@ -68,11 +68,9 @@ class SignToSpeechService:
             raise HTTPException(status_code=400, detail="No frames were provided.")
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
-            from core.data_utils.keypoint_loader import normalize_sequence
-            from core.data_utils.mediapipe_converter import converter_frames_to_sequence
+            from core.data_utils.mediapipe_converter import frames_to_sequence_v2
 
-            keypoints = converter_frames_to_sequence(frames)
-            keypoints = normalize_sequence(keypoints)
+            keypoints = frames_to_sequence_v2(frames)
         result = self._keypoints_to_speech(keypoints, timer=timer)
         result["frame_count"] = len(frames)
         return result
@@ -86,7 +84,7 @@ class SignToSpeechService:
     ) -> dict[str, Any]:
         if keypoints is None or len(keypoints) == 0:
             raise HTTPException(status_code=422, detail="No keypoints were extracted.")
-        if keypoints.ndim != 2 or keypoints.shape[1] != 134:
+        if keypoints.ndim != 2 or keypoints.shape[1] != 150:
             raise HTTPException(status_code=422, detail=f"Unexpected keypoint shape: {keypoints.shape}")
 
         timer = timer or PipelineTimer(pipeline_name or "sign_to_speech.keypoints")
