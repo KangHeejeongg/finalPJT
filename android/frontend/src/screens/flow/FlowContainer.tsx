@@ -1,8 +1,10 @@
 import { RouteProp, useRoute } from '@react-navigation/native';
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { NetworkErrorToast } from '@/components/NetworkErrorToast';
 import { FlowProvider } from '@/contexts/FlowProvider';
 import { DevJumpPanel } from '@/dev/DevJumpPanel';
+import { useFlow } from '@/hooks/useFlow';
 import { useFlowSystemPolicy } from '@/hooks/useFlowSystemPolicy';
 import { RootStackParamList } from '@/navigation/RootStack';
 
@@ -27,6 +29,17 @@ const FlowSystemBoundary = () => {
   );
 };
 
+const FlowNetworkErrorBoundary = () => {
+  const { networkErrorMessage, setNetworkErrorMessage } = useFlow();
+  return (
+    <NetworkErrorToast
+      visible={networkErrorMessage !== null}
+      message={networkErrorMessage ?? ''}
+      onDismiss={() => setNetworkErrorMessage(null)}
+    />
+  );
+};
+
 export const FlowContainer = () => {
   const route = useRoute<FlowRoute>();
   const { entry } = route.params;
@@ -35,6 +48,7 @@ export const FlowContainer = () => {
     <FlowProvider entry={entry}>
       <FlowSwitch />
       <FlowSystemBoundary />
+      <FlowNetworkErrorBoundary />
       {__DEV__ ? <DevJumpPanel /> : null}
     </FlowProvider>
   );

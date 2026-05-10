@@ -30,7 +30,7 @@ const formatDuration = (millis: number): string => {
 
 export const HearingInputScreen = () => {
   const navigation = useNavigation<Navigation>();
-  const { state, dispatch } = useFlow();
+  const { state, dispatch, setPendingAudioFile } = useFlow();
   const haptic = useHaptic();
   const mic = useMicRecording();
 
@@ -45,7 +45,13 @@ export const HearingInputScreen = () => {
 
   const handleStop = async () => {
     haptic.medium();
-    await mic.stop();
+    const file = await mic.stop();
+    if (!file) {
+      // 녹음 파일 누락 — 전송 불가, Idle 복귀
+      dispatch({ type: 'CANCEL' });
+      return;
+    }
+    setPendingAudioFile(file);
     dispatch({ type: 'STOP_INPUT' });
   };
 
