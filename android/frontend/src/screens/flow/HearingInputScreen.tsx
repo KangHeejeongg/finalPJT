@@ -1,5 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageLayout } from '@/components/PageLayout';
@@ -35,6 +36,7 @@ export const HearingInputScreen = () => {
   const mic = useMicRecording();
 
   const isSpeaking = state === 'hearing_speaking';
+  const autoStartedRef = useRef(false);
 
   const handleStart = async () => {
     const ok = await mic.start();
@@ -42,6 +44,18 @@ export const HearingInputScreen = () => {
     haptic.medium();
     dispatch({ type: 'START_INPUT' });
   };
+
+  // ErrorModal "다시 시도"가 JUMP_TO 'hearing_speaking'으로 보냈을 때 녹음 자동 시작.
+  // 사용자가 직접 handleStart 거친 경우엔 mic.isRecording이 true라 중복 호출 X.
+  useEffect(() => {
+    if (state !== 'hearing_speaking') {
+      autoStartedRef.current = false;
+      return;
+    }
+    if (mic.isRecording || autoStartedRef.current) return;
+    autoStartedRef.current = true;
+    void mic.start();
+  }, [state, mic]);
 
   const handleStop = async () => {
     haptic.medium();
