@@ -3,6 +3,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { AvatarVideoPlayer } from '@/components/AvatarVideoPlayer';
 import { GlossPill } from '@/components/GlossPill';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -107,8 +108,12 @@ export const SignerResultScreen = () => {
           <Text style={styles.replayLabel}>다시 보기</Text>
         </Pressable>
 
-        <View key={`avatar-${replayNonce}`} style={styles.avatarStage}>
-          <Text style={styles.avatarGlyph}>🧍</Text>
+        <View style={styles.avatarStage}>
+          <AvatarVideoPlayer
+            keypointSequence={lastSpeechToSign?.keypoint_payload?.frames}
+            replayNonce={replayNonce}
+            fps={30}
+          />
         </View>
       </View>
     </PageLayout>
@@ -168,21 +173,9 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },
-  // jetson AvatarVideoPlayer placeholder 미러 — 흰 카드 + 점선 peach 테두리.
-  // replayNonce는 현재 미사용 (Stage 5-4에서 AvatarVideoPlayer로 전달).
+  // AvatarVideoPlayer가 자체 placeholder(흰 surface + peach 점선)를 가짐 — wrapper만 flex.
   avatarStage: {
     flex: 1,
-    backgroundColor: colors.surface.screen,
-    borderWidth: 2,
-    borderColor: colors.signer.border,
-    borderStyle: 'dashed',
-    borderRadius: radius.xl,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarGlyph: {
-    fontSize: 200,
-    lineHeight: 220,
   },
   footer: {
     gap: spacing[3],
