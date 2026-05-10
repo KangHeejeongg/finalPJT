@@ -133,9 +133,14 @@ export const AvatarVideoPlayer = ({
     <View style={styles.root}>
       <View style={styles.placeholder}>
         <Text style={styles.placeholderGlyph}>🧍</Text>
-        <Text style={styles.placeholderLabel}>
-          {hasSequence ? 'Renderer Slot' : 'Placeholder'}
-        </Text>
+        <View style={styles.placeholderMeta}>
+          {hasSequence && (
+            <Text style={styles.frameCounter}>{`${displayedFrameIndex + 1} / ${totalFrames}`}</Text>
+          )}
+          <Text style={styles.placeholderLabel}>
+            {hasSequence ? 'Renderer Slot' : 'Placeholder'}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -160,10 +165,19 @@ const styles = StyleSheet.create({
     fontSize: 200,
     lineHeight: 220,
   },
-  placeholderLabel: {
+  placeholderMeta: {
     position: 'absolute',
     right: spacing[3],
     bottom: spacing[2],
+    alignItems: 'flex-end',
+    gap: spacing[1],
+  },
+  frameCounter: {
+    fontFamily: fontFamily.pretendardSemibold,
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  placeholderLabel: {
     fontFamily: fontFamily.pretendard,
     fontSize: fontSize.xs,
     color: colors.text.muted,
