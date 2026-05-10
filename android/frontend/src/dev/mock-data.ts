@@ -27,7 +27,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['안녕', '만나다', '반갑다'],
       missing_glosses: [],
@@ -60,7 +67,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['어디', '가다', '싶다'],
       missing_glosses: [],
@@ -93,7 +107,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['돕다', '드리다'],
       missing_glosses: [],
