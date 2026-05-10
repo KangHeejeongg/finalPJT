@@ -154,3 +154,37 @@ export const fetchMockSignToSpeech = async (
   await wait(MOCK_RESPONSE_DELAY_MS);
   return pickScenario(scenarioIndex).signerToHearing;
 };
+
+// 추천 화면 mock — 백엔드 endpoint 부재 시 fallback (chunk 3).
+export const recommendCategories: readonly string[] = [
+  '병원',
+  '식당',
+  '관공서',
+  '교통',
+];
+
+const candidatesByCategory: Record<string, readonly string[]> = {
+  병원: ['아프다', '가다', '도움', '부탁', '감사', '질문', '주사', '약'],
+  식당: ['먹다', '주문', '계산', '맛있다', '추천', '메뉴', '물', '감사'],
+  관공서: ['신청', '서류', '확인', '도움', '부탁', '감사', '질문', '주민'],
+  교통: ['가다', '오다', '버스', '지하철', '도착', '출발', '느리다', '빠르다'],
+};
+
+export const fetchMockRecommendations = async (
+  category: string,
+  sequence: string[],
+): Promise<string[]> => {
+  await wait(200);
+  const all = candidatesByCategory[category] ?? [];
+  return all.filter((g) => !sequence.includes(g));
+};
+
+export const fetchMockGlossesToSpeech = async (
+  glosses: string[],
+): Promise<{ korean: string; audio_url: string }> => {
+  await wait(800);
+  return {
+    korean: glosses.join(' ') + '입니다.',
+    audio_url: '/api/assets/audio/mock_recommend.mp3',
+  };
+};
