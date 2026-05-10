@@ -29,7 +29,13 @@
     "plugins": [
       "expo-font",
       "expo-audio",
-      "expo-asset"
+      "expo-asset",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "농인 모드에서 수어를 인식할 때 카메라를 사용해요."
+        }
+      ]
     ]
   }
 }

@@ -1,7 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View } from 'react-native';
+import {
+  getRecordingPermissionsAsync,
+  requestRecordingPermissionsAsync,
+} from 'expo-audio';
+import { useCameraPermissions } from 'expo-camera';
+import { useEffect, useState } from 'react';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -19,47 +25,118 @@ import { RootStackParamList } from '@/navigation/RootStack';
 
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Permission'>;
 
-const permissions = [
-  { label: '마이크', detail: '청인 모드에서 음성을 입력할 때 사용해요' },
-  { label: '카메라', detail: '농인 모드에서 수어를 인식할 때 사용해요' },
-] as const;
+type PermissionItem = {
+  key: 'mic' | 'camera';
+  label: string;
+  detail: string;
+};
+
+const permissions: readonly PermissionItem[] = [
+  { key: 'mic', label: '마이크', detail: '청인 모드에서 음성을 입력할 때 사용해요' },
+  { key: 'camera', label: '카메라', detail: '농인 모드에서 수어를 인식할 때 사용해요' },
+];
 
 export const PermissionScreen = () => {
   const navigation = useNavigation<Navigation>();
   const haptic = useHaptic();
+  const [micGranted, setMicGranted] = useState(false);
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [requestedOnce, setRequestedOnce] = useState(false);
 
-  const handleAllow = async () => {
+  // 진입 시 마이크 권한 현재 상태 확인 (카메라는 useCameraPermissions가 자동 확인)
+  useEffect(() => {
+    let cancelled = false;
+    void getRecordingPermissionsAsync().then((mic) => {
+      if (cancelled) return;
+      setMicGranted(mic.granted);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const cameraGranted = cameraPermission?.granted ?? false;
+
+  // 둘 다 granted → 플래그 set 후 Main
+  useEffect(() => {
+    if (!micGranted || !cameraGranted) return;
+    void AsyncStorage.setItem(PERMISSIONS_SEEN_KEY, 'true').then(() => {
+      navigation.replace('Main');
+    });
+  }, [micGranted, cameraGranted, navigation]);
+
+  const handleRequest = async () => {
     haptic.medium();
-    await AsyncStorage.setItem(PERMISSIONS_SEEN_KEY, 'true');
-    navigation.replace('Main');
+    const mic = await requestRecordingPermissionsAsync();
+    setMicGranted(mic.granted);
+    await requestCameraPermission();
+    setRequestedOnce(true);
   };
+
+  const handleOpenSettings = () => {
+    void Linking.openSettings();
+  };
+
+  const partialDenied =
+    requestedOnce && (!micGranted || !cameraGranted);
 
   return (
     <PageLayout
       footer={
-        <PrimaryButton label="권한 허용하기" variant="hearing" size="lg" onPress={handleAllow} />
+        partialDenied ? (
+          <PrimaryButton
+            label="시스템 설정으로 이동"
+            variant="secondary"
+            size="lg"
+            onPress={handleOpenSettings}
+          />
+        ) : (
+          <PrimaryButton
+            label="권한 허용하기"
+            variant="hearing"
+            size="lg"
+            onPress={handleRequest}
+          />
+        )
       }
     >
       <View style={styles.body}>
         <View style={styles.heroArea}>
           <Text style={styles.hero}>{'마이크와 카메라\n권한이 필요해요'}</Text>
           <Text style={styles.sub}>
-            {'청인 모드에선 마이크,\n농인 모드에선 카메라를 사용해요.'}
+            {partialDenied
+              ? '거부된 권한이 있어요.\n시스템 설정에서 허용 후 돌아와주세요.'
+              : '청인 모드에선 마이크,\n농인 모드에선 카메라를 사용해요.'}
           </Text>
         </View>
 
         <View style={styles.list}>
-          {permissions.map((p) => (
-            <View key={p.label} style={styles.row}>
-              <View style={styles.rowText}>
-                <Text style={styles.rowLabel}>{p.label}</Text>
-                <Text style={styles.rowDetail}>{p.detail}</Text>
+          {permissions.map((p) => {
+            const granted = p.key === 'mic' ? micGranted : cameraGranted;
+            const denied = requestedOnce && !granted;
+            const mark = granted ? '✓' : '✕';
+            const markStyle = granted
+              ? styles.rowStatusGranted
+              : denied
+                ? styles.rowStatusDenied
+                : styles.rowStatusPending;
+            return (
+              <View key={p.key} style={styles.row}>
+                <View style={styles.rowText}>
+                  <Text style={styles.rowLabel}>{p.label}</Text>
+                  <Text style={styles.rowDetail}>{p.detail}</Text>
+                </View>
+                <Text
+                  style={[styles.rowStatus, markStyle]}
+                  accessibilityLabel={
+                    granted ? '권한 허용됨' : denied ? '권한 거부됨' : '권한 미허용'
+                  }
+                >
+                  {mark}
+                </Text>
               </View>
-              <Text style={styles.rowStatus} accessibilityLabel="권한 미허용">
-                ✕
-              </Text>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </View>
     </PageLayout>
@@ -117,8 +194,16 @@ const styles = StyleSheet.create({
     color: colors.text.secondary,
   },
   rowStatus: {
-    fontFamily: fontFamily.pretendard,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.xl,
+  },
+  rowStatusPending: {
     color: colors.text.muted,
+  },
+  rowStatusGranted: {
+    color: colors.hearing.focusRing,
+  },
+  rowStatusDenied: {
+    color: colors.status.error.text,
   },
 });
