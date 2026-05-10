@@ -1,12 +1,12 @@
 """
-동영상 파일 → (T, 134) keypoint 시퀀스
+동영상 파일 → (T, 150) keypoint 시퀀스 (sign-v2)
 
 MediaPipe Holistic으로 각 프레임의 랜드마크를 추출한 뒤
-(134,) 벡터로 변환.
+mediapipe_to_frame_v2()로 (150,) 벡터 변환 후 어깨 기준 정규화.
 
 사용:
-    from data_utils.video_to_keypoints import video_to_keypoints
-    seq = video_to_keypoints("path/to/video.mp4")   # (T, 134) or None
+    from core.data_utils.video_to_keypoints import video_to_keypoints
+    seq = video_to_keypoints("path/to/video.mp4")   # (T, 150) or None
 """
 from __future__ import annotations
 
@@ -15,38 +15,15 @@ from typing import Optional
 
 import numpy as np
 
-# MediaPipe 33pt → OpenPose 25pt 직접 인덱스 (dict 변환 없이 numpy 직접 접근)
-# _POSE_MAP의 is_calc=False 항목을 (dst_idx, src_idx) 쌍으로 분리해 벡터 인덱싱에 사용
-_DIRECT_DST = np.array([0, 2, 3, 4, 5, 6, 7, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], dtype=np.intp)
-_DIRECT_SRC = np.array([0, 12, 14, 16, 11, 13, 15, 24, 26, 28, 23, 25, 27, 5, 2, 8, 7, 31, 17, 29, 32, 18, 30], dtype=np.intp)
-# is_calc=True: (dst, src_a, src_b)  Neck=(11+12)/2, MidHip=(23+24)/2
-_CALC = ((1, 11, 12), (8, 23, 24))
 
-
-def _landmarks_to_xy(landmark_list) -> np.ndarray:
-    """MediaPipe LandmarkList → (N, 2) float32 (dict 변환 없이 직접 추출)"""
-    return np.array([[lm.x, lm.y] for lm in landmark_list], dtype=np.float32)
-
-
-def _frame_from_results(results) -> np.ndarray:
-    """MediaPipe Holistic results → (134,) float32 (mirror_x=False 고정)"""
-    pose_xy = np.zeros((25, 2), dtype=np.float32)
-    if results.pose_landmarks:
-        src = _landmarks_to_xy(results.pose_landmarks.landmark)  # (33, 2)
-        pose_xy[_DIRECT_DST] = src[_DIRECT_SRC]
-        for dst, a, b in _CALC:
-            pose_xy[dst] = (src[a] + src[b]) * 0.5
-
-    lhand_xy = (
-        _landmarks_to_xy(results.left_hand_landmarks.landmark)
-        if results.left_hand_landmarks else np.zeros((21, 2), dtype=np.float32)
-    )
-    rhand_xy = (
-        _landmarks_to_xy(results.right_hand_landmarks.landmark)
-        if results.right_hand_landmarks else np.zeros((21, 2), dtype=np.float32)
-    )
-
-    return np.concatenate([pose_xy, lhand_xy, rhand_xy], axis=0).flatten()  # (134,)
+def _lm_to_dict(lm) -> dict:
+    """MediaPipe NormalizedLandmark 객체 → dict"""
+    return {
+        "x": lm.x,
+        "y": lm.y,
+        "z": lm.z,
+        "visibility": getattr(lm, "visibility", 0.0),
+    }
 
 
 def video_to_keypoints(
@@ -58,7 +35,7 @@ def video_to_keypoints(
     skip_empty: bool = True,
 ) -> Optional[np.ndarray]:
     """
-    동영상 파일 → 어깨 기준 정규화된 (T, 134) float32.
+    동영상 파일 → 어깨 기준 정규화된 (T, 150) float32 (sign-v2).
 
     Args:
         video_path:                동영상 파일 경로 (.mp4 등)
@@ -68,7 +45,7 @@ def video_to_keypoints(
         skip_empty:                pose 미검출 프레임 건너뜀 (기본 True)
 
     Returns:
-        (T, 134) float32  — normalize_sequence 적용 완료
+        (T, 150) float32  — frames_to_sequence_v2 정규화 적용 완료
         None              — 유효 프레임이 없을 경우
     """
     try:
@@ -76,9 +53,6 @@ def video_to_keypoints(
     except ImportError as e:
         raise ImportError(f"pip install opencv-python  ({e})")
 
-    # MediaPipe 버전별 import 분기
-    # - 0.9.x / 0.10.x 초반: mp.solutions.holistic.Holistic
-    # - 0.10.x 후반: solutions 패키지 자체 제거됨 → 하위 호환 버전 필요
     try:
         import mediapipe as mp
         Holistic = mp.solutions.holistic.Holistic
@@ -93,13 +67,13 @@ def video_to_keypoints(
                 "Holistic은 mediapipe 0.10.x 중반 이후 제거됐습니다."
             )
 
-    from core.data_utils.keypoint_loader import normalize_sequence
+    from core.data_utils.mediapipe_converter import frames_to_sequence_v2
 
     cap = cv2.VideoCapture(str(video_path))
     if not cap.isOpened():
         raise FileNotFoundError(f"영상 열기 실패: {video_path}")
 
-    frames: list[np.ndarray] = []
+    raw_frames: list[dict] = []
 
     with Holistic(
         static_image_mode=False,
@@ -118,12 +92,24 @@ def video_to_keypoints(
             if skip_empty and results.pose_landmarks is None:
                 continue
 
-            frames.append(_frame_from_results(results))
+            raw_frames.append({
+                "poseLandmarks": (
+                    [_lm_to_dict(lm) for lm in results.pose_landmarks.landmark]
+                    if results.pose_landmarks else []
+                ),
+                "leftHandLandmarks": (
+                    [_lm_to_dict(lm) for lm in results.left_hand_landmarks.landmark]
+                    if results.left_hand_landmarks else []
+                ),
+                "rightHandLandmarks": (
+                    [_lm_to_dict(lm) for lm in results.right_hand_landmarks.landmark]
+                    if results.right_hand_landmarks else []
+                ),
+            })
 
     cap.release()
 
-    if not frames:
+    if not raw_frames:
         return None
 
-    seq = np.stack(frames, axis=0)          # (T, 134)
-    return normalize_sequence(seq)          # 어깨 기준 정규화
+    return frames_to_sequence_v2(raw_frames)   # (T, 150)

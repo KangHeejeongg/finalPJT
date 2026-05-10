@@ -31,9 +31,7 @@ from core.data_utils.keypoint_loader import parse_frame, normalize_sequence
 
 
 def get_runtime_device() -> torch.device:
-    # Jetson Orin Nano 유니파이드 메모리: MediaPipe(TFLite)와 T5(CPU)가 선점하므로
-    # 경량 CTC 모델(dim=128, 2 layers)은 CPU로 충분.
-    return torch.device("cpu")
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 def get_runtime_device_info() -> dict:
