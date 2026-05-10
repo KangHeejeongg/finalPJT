@@ -7,6 +7,20 @@ import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
 import { speechToSign } from '@/lib/api/translation';
 
+// 응답 정상이지만 인식 실패로 간주할 케이스.
+const isRecognitionFailure = (result: { coverage: number; glosses: string[] }): boolean =>
+  result.coverage === 0 || result.glosses.length === 0;
+
+// catch한 에러를 종류별 사용자 안내 메시지로 변환.
+const messageFromError = (e: unknown): string => {
+  if (e instanceof Error) {
+    if (e.name === 'AbortError') return '응답이 늦어지고 있어요. 다시 시도해주세요';
+    if (e instanceof TypeError) return '네트워크에 연결되지 않았어요';
+    if (e.message) return e.message;
+  }
+  return '연결에 문제가 있어요. 다시 시도해주세요';
+};
+
 export const HearingLoadingScreen = () => {
   const {
     dispatch,
@@ -14,6 +28,7 @@ export const HearingLoadingScreen = () => {
     pendingAudioFile,
     setPendingAudioFile,
     setNetworkErrorMessage,
+    setRecognitionErrorTone,
   } = useFlow();
   const haptic = useHaptic();
 
@@ -32,16 +47,26 @@ export const HearingLoadingScreen = () => {
           ? await speechToSign(file)
           : await fetchMockSpeechToSign(0);
         if (cancelled) return;
-        setLastSpeechToSign(result);
+
         if (file) setPendingAudioFile(null);
+
+        // 인식 실패 분기 — 응답은 정상이지만 결과 비음
+        if (isRecognitionFailure(result)) {
+          haptic.error();
+          setRecognitionErrorTone('hearing');
+          // ErrorModal이 사용자 액션을 받아 JUMP_TO. 여기선 추가 dispatch X.
+          return;
+        }
+
+        setLastSpeechToSign(result);
         haptic.success();
         dispatch({ type: 'RECEIVE_REPLY' });
       } catch (e) {
         if (cancelled) return;
         console.warn('[HearingLoading] speechToSign failed', e);
         if (file) setPendingAudioFile(null);
-        // 정식 에러 분기(인식 실패 vs 네트워크)는 Stage 6. 여기선 일괄 toast + Idle 복귀.
-        setNetworkErrorMessage('연결에 문제가 있어요. 다시 시도해주세요');
+        haptic.error();
+        setNetworkErrorMessage(messageFromError(e));
         dispatch({ type: 'JUMP_TO', target: 'hearing_idle' });
       }
     };
@@ -50,7 +75,14 @@ export const HearingLoadingScreen = () => {
     return () => {
       cancelled = true;
     };
-  }, [setPendingAudioFile, setLastSpeechToSign, setNetworkErrorMessage, haptic, dispatch]);
+  }, [
+    setPendingAudioFile,
+    setLastSpeechToSign,
+    setNetworkErrorMessage,
+    setRecognitionErrorTone,
+    haptic,
+    dispatch,
+  ]);
 
   return (
     <PageLayout>
