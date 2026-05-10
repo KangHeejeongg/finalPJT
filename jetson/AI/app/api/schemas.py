@@ -43,6 +43,7 @@ class SignToSpeechResponse(BaseModel):
     korean: str
     audio_url: str | None = None
     audio_path: str | None = None
+    visualize_url: str | None = None
     timings: dict[str, float]
     label: str | None = None
     label_match: bool | None = None
