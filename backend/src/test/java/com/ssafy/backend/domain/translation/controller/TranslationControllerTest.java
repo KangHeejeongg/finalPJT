@@ -105,10 +105,48 @@ class TranslationControllerTest extends RestControllerTestSupport {
                 .andExpect(jsonPath("$.data.coverage").value(0.0));
     }
 
+    @DisplayName("speech-to-sign 요청에서 file 파트가 없으면 공통 에러 응답을 반환한다")
+    @Test
+    void speech2sign_missingFilePart() throws Exception {
+        mockMvc.perform(multipart("/api/translation/speech-to-sign")
+                        .file(new MockMultipartFile(
+                                "dummy",
+                                "",
+                                "text/plain",
+                                "value".getBytes()
+                        )))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.message").value("필수 multipart 파트 'file'가 없습니다."))
+                .andExpect(jsonPath("$.data").doesNotExist());
+    }
+
     @DisplayName("sign-to-speech 서비스에서 FastAPI 400 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
     @Test
     void sign2speech_fastapiBadRequest() throws Exception {
         assertSign2SpeechServiceExceptionResponse(TranslationClientErrorCode.FASTAPI_BAD_REQUEST);
+    }
+
+    @DisplayName("sign-to-speech 서비스에서 FastAPI 상세 예외가 전달되면 code와 message에 상세값을 담아 반환한다")
+    @Test
+    void sign2speech_fastapiDetailedError() throws Exception {
+        given(translationService.sign2speech(any()))
+                .willThrow(new TranslationClientException(
+                        TranslationClientErrorCode.FASTAPI_BAD_REQUEST,
+                        "FRAME_INPUT_EMPTY",
+                        "프레임 입력이 비어 있습니다.",
+                        400,
+                        "sign_to_speech",
+                        "frames_to_speech"
+                ));
+
+        mockMvc.perform(post("/api/translation/sign-to-speech")
+                        .contentType(APPLICATION_JSON)
+                        .content(createValidRequestJson()))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.code").value("FRAME_INPUT_EMPTY"))
+                .andExpect(jsonPath("$.message").value("프레임 입력이 비어 있습니다."))
+                .andExpect(jsonPath("$.data").doesNotExist());
     }
 
     @DisplayName("sign-to-speech 서비스에서 FastAPI 인증 예외가 발생하면 BAD_GATEWAY 응답을 반환한다")
