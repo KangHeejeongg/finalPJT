@@ -2,6 +2,7 @@ import { ReactNode, useMemo, useReducer, useState } from 'react';
 
 import type {
   RNFileInput,
+  SignerFrame,
   SignToSpeechResult,
   SpeechToSignResult,
 } from '@/lib/api/types';
@@ -19,6 +20,7 @@ export const FlowProvider = ({ entry, children }: Props) => {
   const [lastSpeechToSign, setLastSpeechToSign] = useState<SpeechToSignResult | null>(null);
   const [lastSignToSpeech, setLastSignToSpeech] = useState<SignToSpeechResult | null>(null);
   const [pendingAudioFile, setPendingAudioFile] = useState<RNFileInput | null>(null);
+  const [pendingSignFrames, setPendingSignFrames] = useState<SignerFrame[] | null>(null);
   const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
   const [recognitionErrorTone, setRecognitionErrorTone] = useState<'hearing' | 'signer' | null>(
     null,
@@ -34,6 +36,8 @@ export const FlowProvider = ({ entry, children }: Props) => {
       setLastSignToSpeech,
       pendingAudioFile,
       setPendingAudioFile,
+      pendingSignFrames,
+      setPendingSignFrames,
       networkErrorMessage,
       setNetworkErrorMessage,
       recognitionErrorTone,
@@ -44,6 +48,7 @@ export const FlowProvider = ({ entry, children }: Props) => {
       lastSpeechToSign,
       lastSignToSpeech,
       pendingAudioFile,
+      pendingSignFrames,
       networkErrorMessage,
       recognitionErrorTone,
     ],
