@@ -50,3 +50,33 @@ export function absoluteAudioUrl(audioUrl: string): string {
   if (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) return audioUrl;
   return buildUrl(audioUrl);
 }
+
+// 글로스 추천 — 카테고리 + 현재 시퀀스 → 다음 후보
+export type GlossRecommendResponse = {
+  recommendations: string[];
+};
+
+export function recommendGlosses(category: string, sequence: string[]) {
+  return requestJson<GlossRecommendResponse>(ENDPOINTS.glossRecommend, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category, sequence }),
+  });
+}
+
+// 글로스 시퀀스 → 음성
+export type GlossesToSpeechResponse = {
+  type: 'sign_to_speech_result';
+  source: 'signer';
+  glosses: string[];
+  korean: string;
+  audio_url?: string | null;
+};
+
+export function glossesToSpeech(glosses: string[]) {
+  return requestJson<GlossesToSpeechResponse>(ENDPOINTS.glossesToSpeech, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ glosses }),
+  });
+}
