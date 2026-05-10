@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -23,8 +25,14 @@ else:
 
 METHODS = ("linear", "smoothstep", "hermite", "catmull_rom", "bezier")
 DEFAULT_WORDS = ("1", "시간_10분", "해결")
+DEFAULT_AIHUB_WORDS = (
+    "NIA_SL_WORD0001_REAL01_F",
+    "NIA_SL_WORD0002_REAL01_F",
+    "NIA_SL_WORD0003_REAL01_F",
+)
 THREE_D_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_WORD_ROOT = THREE_D_ROOT / "data" / "words"
+DEFAULT_AIHUB_ROOT = THREE_D_ROOT.parents[1] / "수어 영상" / "1.Training"
 DEFAULT_OUTPUT_ROOT = THREE_D_ROOT / "sen" / "interpolation-tests"
 
 
@@ -45,6 +53,154 @@ def _values(block: dict[str, Any], part_name: str) -> np.ndarray:
     if not isinstance(values, list):
         raise ValueError(f"Missing keypoint values for part: {part_name}")
     return np.asarray(values, dtype=np.float32)
+
+
+def _reshape_people_values(people: dict[str, Any], field_name: str, channels: int) -> np.ndarray:
+    raw_values = people.get(field_name)
+    if not isinstance(raw_values, list):
+        raise ValueError(f"Missing AIHub people field: {field_name}")
+    values = np.asarray(raw_values, dtype=np.float32)
+    if values.size % channels != 0:
+        raise ValueError(f"Unexpected {field_name} length: {values.size}")
+    return values.reshape(values.size // channels, channels)
+
+
+def _viewer_frames_array(frames: list[Any], field_name: str, channels: int, path: Path) -> np.ndarray:
+    values_by_frame = []
+    for index, frame in enumerate(frames):
+        people = frame.get("people") if isinstance(frame, dict) else None
+        if not isinstance(people, dict):
+            raise ValueError(f"Frame {index} has no people object: {path}")
+        values_by_frame.append(_reshape_people_values(people, field_name, channels))
+    return np.stack(values_by_frame, axis=0).astype(np.float32)
+
+
+def _find_aihub_sequence_dir(aihub_root: Path, sequence_id: str) -> Path:
+    for dataset_dir in sorted(aihub_root.iterdir()):
+        if (
+            not dataset_dir.is_dir()
+            or not dataset_dir.name.startswith("[라벨]")
+            or not dataset_dir.name.endswith("_real_word_keypoint")
+        ):
+            continue
+        for split_dir in sorted(dataset_dir.iterdir()):
+            if not split_dir.is_dir():
+                continue
+            candidate = split_dir / sequence_id
+            if candidate.is_dir():
+                return candidate
+    raise FileNotFoundError(f"AIHub sequence not found under {aihub_root}: {sequence_id}")
+
+
+def _aihub_morpheme_path(aihub_root: Path, sequence_dir: Path, sequence_id: str) -> Path:
+    keypoint_root = sequence_dir.parent.parent
+    split_name = sequence_dir.parent.name
+    morpheme_dir_name = keypoint_root.name.replace("_real_word_keypoint", "_real_word_morpheme")
+    return aihub_root / morpheme_dir_name / "morpheme" / split_name / f"{sequence_id}_morpheme.json"
+
+
+def _load_aihub_trim_meta(
+    aihub_root: Path,
+    sequence_dir: Path,
+    sequence_id: str,
+    frame_count: int,
+    fps: int,
+) -> dict[str, Any]:
+    morpheme_path = _aihub_morpheme_path(aihub_root, sequence_dir, sequence_id)
+    if not morpheme_path.exists():
+        return {
+            "trim_source": "full-sequence-morpheme-missing",
+            "trim_start_frame": 0,
+            "trim_end_frame": max(0, frame_count - 1),
+            "morpheme_path": str(morpheme_path),
+        }
+
+    payload = _load_json(morpheme_path)
+    data = payload.get("data")
+    if not isinstance(data, list) or not data:
+        return {
+            "trim_source": "full-sequence-empty-morpheme",
+            "trim_start_frame": 0,
+            "trim_end_frame": max(0, frame_count - 1),
+            "morpheme_path": str(morpheme_path),
+        }
+
+    starts = [float(item["start"]) for item in data if isinstance(item, dict) and item.get("start") is not None]
+    ends = [float(item["end"]) for item in data if isinstance(item, dict) and item.get("end") is not None]
+    if not starts or not ends:
+        return {
+            "trim_source": "full-sequence-invalid-morpheme",
+            "trim_start_frame": 0,
+            "trim_end_frame": max(0, frame_count - 1),
+            "morpheme_path": str(morpheme_path),
+        }
+
+    start_sec = min(starts)
+    end_sec = max(ends)
+    start_frame = int(math.floor(start_sec * fps))
+    end_frame = int(math.ceil(end_sec * fps)) - 1
+    start_frame = max(0, min(start_frame, frame_count - 1))
+    end_frame = max(start_frame, min(end_frame, frame_count - 1))
+    labels = [
+        str(attr.get("name"))
+        for item in data
+        if isinstance(item, dict)
+        for attr in item.get("attributes", [])
+        if isinstance(attr, dict) and attr.get("name")
+    ]
+    return {
+        "trim_source": "aihub-morpheme",
+        "trim_start_frame": start_frame,
+        "trim_end_frame": end_frame,
+        "morpheme_path": str(morpheme_path),
+        "morpheme_start_sec": start_sec,
+        "morpheme_end_sec": end_sec,
+        "morpheme_labels": labels,
+    }
+
+
+def _load_aihub_frame(path: Path) -> dict[str, np.ndarray]:
+    payload = _load_json(path)
+    people = payload.get("people")
+    if not isinstance(people, dict):
+        raise ValueError(f"AIHub frame has no people object: {path}")
+    return {
+        "pose_2d": _reshape_people_values(people, "pose_keypoints_2d", 3),
+        "pose_3d": _reshape_people_values(people, "pose_keypoints_3d", 4),
+        "left_hand_2d": _reshape_people_values(people, "hand_left_keypoints_2d", 3),
+        "left_hand_3d": _reshape_people_values(people, "hand_left_keypoints_3d", 4),
+        "right_hand_2d": _reshape_people_values(people, "hand_right_keypoints_2d", 3),
+        "right_hand_3d": _reshape_people_values(people, "hand_right_keypoints_3d", 4),
+        "face_2d": _reshape_people_values(people, "face_keypoints_2d", 3),
+        "face_3d": _reshape_people_values(people, "face_keypoints_3d", 4),
+    }
+
+
+def load_aihub_keypoint_clip(aihub_root: Path, sequence_id: str) -> ClipAsset:
+    sequence_dir = _find_aihub_sequence_dir(aihub_root, sequence_id)
+    frame_paths = sorted(sequence_dir.glob("*_keypoints.json"))
+    if not frame_paths:
+        raise FileNotFoundError(f"No AIHub keypoint frames found: {sequence_dir}")
+
+    frame_arrays = [_load_aihub_frame(path) for path in frame_paths]
+    arrays = {
+        key: np.stack([frame[key] for frame in frame_arrays], axis=0).astype(np.float32)
+        for key in frame_arrays[0].keys()
+    }
+    trim_meta = _load_aihub_trim_meta(aihub_root, sequence_dir, sequence_id, len(frame_paths), fps=30)
+    return ClipAsset(
+        id=sequence_id,
+        label=sequence_id,
+        fps=30,
+        source="word",
+        path=sequence_dir,
+        arrays=arrays,
+        meta={
+            "source": "aihub-keypoint-dir",
+            "raw_frame_count": len(frame_paths),
+            **trim_meta,
+        },
+    )
 
 
 def _build_3d_frame_block(
@@ -81,6 +237,40 @@ def _pick_3d_block(keypoints: dict[str, Any]) -> dict[str, Any] | None:
 def load_word_json_clip(word_root: Path, word_id: str) -> ClipAsset:
     path = word_root / f"{word_id}.json"
     payload = _load_json(path)
+
+    if payload.get("schema_version") == "sign-keypoint-clip/v1" and isinstance(payload.get("frames"), list):
+        frames = payload["frames"]
+        if not frames:
+            raise ValueError(f"Word JSON has no frames: {path}")
+        arrays = {
+            "pose_2d": _viewer_frames_array(frames, "pose_keypoints_2d", 3, path),
+            "pose_3d": _viewer_frames_array(frames, "pose_keypoints_3d", 4, path),
+            "left_hand_2d": _viewer_frames_array(frames, "hand_left_keypoints_2d", 3, path),
+            "left_hand_3d": _viewer_frames_array(frames, "hand_left_keypoints_3d", 4, path),
+            "right_hand_2d": _viewer_frames_array(frames, "hand_right_keypoints_2d", 3, path),
+            "right_hand_3d": _viewer_frames_array(frames, "hand_right_keypoints_3d", 4, path),
+            "face_2d": _viewer_frames_array(frames, "face_keypoints_2d", 3, path),
+            "face_3d": _viewer_frames_array(frames, "face_keypoints_3d", 4, path),
+        }
+        return ClipAsset(
+            id=str(payload.get("sample_id") or payload.get("gloss") or word_id),
+            label=str(payload.get("gloss") or word_id),
+            fps=int(payload.get("fps") or 30),
+            source="word",
+            path=path,
+            arrays=arrays,
+            meta={
+                "source": "sign-keypoint-clip",
+                "trim_start_frame": 0,
+                "trim_end_frame": max(0, len(frames) - 1),
+                "source_start_frame": int((payload.get("segment") or {}).get("source_start_frame") or 0),
+                "source_end_frame_exclusive": int(
+                    (payload.get("segment") or {}).get("source_end_frame_exclusive") or len(frames)
+                ),
+                "trim_source": (payload.get("processing") or {}).get("trim_policy"),
+            },
+        )
+
     sample = payload.get("sample")
     if not isinstance(sample, dict):
         raise ValueError(f"Word JSON has no sample: {path}")
@@ -229,9 +419,34 @@ def _summarize_method(method: str, frames: list[FrameData], segments: list[Any],
 
 def run_comparison(args: argparse.Namespace) -> dict[str, Any]:
     test_dir = Path(args.output_root) / args.test_name
+    asset_root = Path(args.word_root)
+    clip_loader = load_word_json_clip
+    if args.input_source == "aihub":
+        asset_root = Path(args.aihub_root)
+        clip_loader = load_aihub_keypoint_clip
+    source_clips = [clip_loader(asset_root, word_id) for word_id in args.words]
+
     report: dict[str, Any] = {
         "test_name": args.test_name,
+        "input_source": args.input_source,
+        "asset_root": str(asset_root),
         "word_ids": args.words,
+        "source_clips": [
+            {
+                "id": clip.id,
+                "label": clip.label,
+                "path": str(clip.path) if clip.path else None,
+                "raw_frame_count": int((clip.meta or {}).get("raw_frame_count") or clip.frame_count),
+                "trim_start_frame": (clip.meta or {}).get("trim_start_frame"),
+                "trim_end_frame": (clip.meta or {}).get("trim_end_frame"),
+                "trim_source": (clip.meta or {}).get("trim_source"),
+                "morpheme_start_sec": (clip.meta or {}).get("morpheme_start_sec"),
+                "morpheme_end_sec": (clip.meta or {}).get("morpheme_end_sec"),
+                "morpheme_path": (clip.meta or {}).get("morpheme_path"),
+                "morpheme_labels": (clip.meta or {}).get("morpheme_labels"),
+            }
+            for clip in source_clips
+        ],
         "target_fps": args.target_fps,
         "transition_frames": args.transition_frames,
         "methods": {},
@@ -248,17 +463,21 @@ def run_comparison(args: argparse.Namespace) -> dict[str, Any]:
             start_hold_frames=args.start_hold_frames,
             end_hold_frames=args.end_hold_frames,
         )
+        started = time.perf_counter()
         arrays, segments, stats = compose_sequence(
             request,
-            Path(args.word_root),
+            asset_root,
             TransitionSelector(max_entries=0),
-            clip_loader=load_word_json_clip,
+            clip_loader=clip_loader,
         )
         frames = _frame_list_from_arrays(arrays)
+        sentence_path = test_dir / f"{method}.json"
         sentence_payload = {
             "version": VERSION,
             "fps": args.target_fps,
             "frame_count": len(frames),
+            "input_source": args.input_source,
+            "asset_root": str(asset_root),
             "word_ids": list(args.words),
             "transition_method": method,
             "transition_frames": args.transition_frames,
@@ -266,8 +485,11 @@ def run_comparison(args: argparse.Namespace) -> dict[str, Any]:
             "segments": [_dump_model(segment) for segment in segments],
             "stats": _dump_model(stats),
         }
-        _write_json(test_dir / f"{method}.json", sentence_payload)
+        _write_json(sentence_path, sentence_payload)
+        elapsed = time.perf_counter() - started
         summary = _summarize_method(method, frames, segments, stats)
+        summary["generation_seconds"] = round(elapsed, 4)
+        summary["output_file"] = str(sentence_path)
         summary["viewer_url"] = f"/sentence.html?src=/sen/interpolation-tests/{args.test_name}/{method}.json"
         report["methods"][method] = summary
         if summary["warnings"]:
@@ -280,14 +502,19 @@ def run_comparison(args: argparse.Namespace) -> dict[str, Any]:
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--test-name", default="default")
-    parser.add_argument("--words", nargs="+", default=list(DEFAULT_WORDS))
+    parser.add_argument("--words", nargs="+", default=None)
+    parser.add_argument("--input-source", choices=("word-json", "aihub"), default="word-json")
     parser.add_argument("--word-root", default=str(DEFAULT_WORD_ROOT))
+    parser.add_argument("--aihub-root", default=str(DEFAULT_AIHUB_ROOT))
     parser.add_argument("--output-root", default=str(DEFAULT_OUTPUT_ROOT))
     parser.add_argument("--transition-frames", type=int, default=12)
     parser.add_argument("--target-fps", type=int, choices=[20, 24, 30], default=30)
     parser.add_argument("--start-hold-frames", type=int, default=3)
     parser.add_argument("--end-hold-frames", type=int, default=4)
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.words is None:
+        args.words = list(DEFAULT_AIHUB_WORDS if args.input_source == "aihub" else DEFAULT_WORDS)
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:

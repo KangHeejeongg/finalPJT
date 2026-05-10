@@ -14,6 +14,10 @@ export default defineConfig(({ mode }) => {
     env.VITE_SENTENCE_DATA_ROOT ??
     env.THREE_D_SENTENCES_ROOT ??
     resolve(__dirname, '../sen');
+  const aihubRoot =
+    env.VITE_AIHUB_KEYPOINT_ROOT ??
+    env.THREE_D_AIHUB_KEYPOINT_ROOT ??
+    resolve(__dirname, '../../../수어 영상/1.Training');
   const wordRoot =
     env.VITE_WORD_DATA_ROOT ??
     env.THREE_D_WORDS_ROOT ??
@@ -29,6 +33,7 @@ export default defineConfig(({ mode }) => {
       interpolationTestPlugin({
         env,
         sentenceRoot,
+        aihubRoot,
         wordRoot,
       }),
     ],
@@ -39,6 +44,7 @@ export default defineConfig(({ mode }) => {
           ...(dataRoot ? [dataRoot] : []),
           ...(videoRoot ? [videoRoot] : []),
           ...(sentenceRoot ? [sentenceRoot] : []),
+          ...(aihubRoot ? [aihubRoot] : []),
           ...(wordRoot ? [wordRoot] : []),
         ],
       },
@@ -60,7 +66,7 @@ export default defineConfig(({ mode }) => {
   };
 });
 
-function interpolationTestPlugin({ env, sentenceRoot, wordRoot }) {
+function interpolationTestPlugin({ env, sentenceRoot, aihubRoot, wordRoot }) {
   return {
     name: 'interpolation-test-runner',
     configureServer(server) {
@@ -76,6 +82,7 @@ function interpolationTestPlugin({ env, sentenceRoot, wordRoot }) {
           const payload = await readJsonBody(req);
           const testName = sanitizeTestName(payload.testName);
           const words = normalizeWords(payload.words);
+          const inputSource = String(payload.inputSource || env.THREE_D_INTERPOLATION_INPUT_SOURCE || 'aihub');
           const transitionFrames = Math.max(1, Math.floor(Number(payload.transitionFrames) || 12));
           const pythonExecutable = env.THREE_D_PYTHON ?? env.PYTHON ?? 'python3';
           const outputRoot = path.join(path.resolve(sentenceRoot), 'interpolation-tests');
@@ -86,6 +93,10 @@ function interpolationTestPlugin({ env, sentenceRoot, wordRoot }) {
             testName,
             '--word-root',
             path.resolve(wordRoot),
+            '--aihub-root',
+            path.resolve(aihubRoot),
+            '--input-source',
+            inputSource,
             '--output-root',
             outputRoot,
             '--transition-frames',
