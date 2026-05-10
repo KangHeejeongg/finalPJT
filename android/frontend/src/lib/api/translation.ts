@@ -6,12 +6,12 @@ import type {
   SignToSpeechRequest,
   SignToSpeechResult,
   SpeechToSignResult,
-  SpeechToSignTextRequest,
+  TextToSignRequest,
 } from './types';
 
 // 텍스트 → 수어
-export function speechToSignText(body: SpeechToSignTextRequest) {
-  return requestJson<SpeechToSignResult>(ENDPOINTS.speechToSignText, {
+export function textToSign(body: TextToSignRequest) {
+  return requestJson<SpeechToSignResult>(ENDPOINTS.textToSign, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -20,11 +20,11 @@ export function speechToSignText(body: SpeechToSignTextRequest) {
 
 // 음성(파일) → 수어 — multipart 업로드
 // 가이드: Content-Type 직접 지정 X (FormData가 boundary 포함해서 알아서 처리)
-export function speechToSignAudio(file: RNFileInput) {
+export function speechToSign(file: RNFileInput) {
   const formData = new FormData();
   formData.append('file', file as unknown as Blob);
 
-  return requestJson<SpeechToSignResult>(ENDPOINTS.speechToSignAudio, {
+  return requestJson<SpeechToSignResult>(ENDPOINTS.speechToSign, {
     method: 'POST',
     body: formData,
   });
