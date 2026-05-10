@@ -16,7 +16,7 @@ import torch
 from torch.utils.data import Dataset
 
 from sign_v2.config import (
-    V2_CACHE_DIR, VOCAB_PATH,
+    V2_CACHE_DIR, VOCAB_PATH, DERIVED_DIR,
     FEAT_DIM, MAX_FRAMES,
 )
 
@@ -60,9 +60,20 @@ class Vocabulary:
         return v
 
 
-def build_vocab(top_k: Optional[int] = None, cache_dir: Path = V2_CACHE_DIR) -> Vocabulary:
-    """캐시 gloss JSON에서 vocab 빌드.
-    top_k=None 이면 전체 글로스 사용, int면 빈도 상위 N개만.
+TOP_K_GLOSSES_PATH = DERIVED_DIR / "vocab_v2_top_glosses.json"
+
+
+def build_vocab(
+    top_k: Optional[int] = None,
+    cache_dir: Path = V2_CACHE_DIR,
+    use_aihub: bool = True,
+) -> Vocabulary:
+    """
+    캐시 gloss JSON에서 vocab 빌드.
+    - v2_*.json  : 말뭉치
+    - aihub_*.json: AIHUB (use_aihub=True일 때)
+    top_k=None이면 전체, int면 빈도 상위 N개만 사용.
+    선택된 글로스 목록을 TOP_K_GLOSSES_PATH에 저장.
     """
     counter: Counter = Counter()
     for gf in cache_dir.glob("v2_*.json"):
@@ -70,11 +81,22 @@ def build_vocab(top_k: Optional[int] = None, cache_dir: Path = V2_CACHE_DIR) -> 
             counter.update(json.loads(gf.read_text(encoding="utf-8")))
         except Exception:
             continue
+    mal_unique = len(counter)
+
+    if use_aihub:
+        for gf in cache_dir.glob("aihub_*.json"):
+            try:
+                counter.update(json.loads(gf.read_text(encoding="utf-8")))
+            except Exception:
+                continue
+        print(f"[vocab] 말뭉치 고유: {mal_unique}개  AIHUB 추가 후: {len(counter)}개")
+    else:
+        print(f"[vocab] 말뭉치 고유: {mal_unique}개")
 
     vocab = Vocabulary()
     if top_k is None:
         selected = [g for g, _ in counter.most_common()]
-        print(f"[vocab] 전체 빌드: {len(counter)}개 고유 글로스")
+        print(f"[vocab] 전체 빌드: {len(counter)}개")
     else:
         selected = [g for g, _ in counter.most_common(top_k)]
         min_freq = counter[counter.most_common(top_k)[-1][0]]
@@ -83,16 +105,25 @@ def build_vocab(top_k: Optional[int] = None, cache_dir: Path = V2_CACHE_DIR) -> 
     for g in sorted(selected):
         vocab.add(g)
 
-    print(f"[vocab] 완료: {len(vocab)}개 토큰 (blank+unk 포함)")
+    # 선택된 글로스 목록 저장 (blank, unk 제외)
+    gloss_list = vocab.tokens[2:]
+    TOP_K_GLOSSES_PATH.write_text(
+        json.dumps(gloss_list, ensure_ascii=False, indent=2), encoding="utf-8"
+    )
+    print(f"[vocab] 완료: {len(vocab)}개 토큰 → {TOP_K_GLOSSES_PATH.name} 저장")
     return vocab
 
 
-def get_vocab(top_k: Optional[int] = None, force: bool = False) -> Vocabulary:
+def get_vocab(
+    top_k: Optional[int] = None,
+    force: bool = False,
+    use_aihub: bool = True,
+) -> Vocabulary:
     if not force and VOCAB_PATH.exists():
         v = Vocabulary.load(VOCAB_PATH)
         print(f"[vocab] 로드: {len(v)}개 토큰")
         return v
-    vocab = build_vocab(top_k)
+    vocab = build_vocab(top_k, use_aihub=use_aihub)
     vocab.save(VOCAB_PATH)
     return vocab
 
@@ -118,38 +149,45 @@ def extract_features(arr: np.ndarray) -> np.ndarray:
 
 # ── Dataset ───────────────────────────────────────────────────────────────────
 
-class MalDataset(Dataset):
-    """말뭉치 캐시 기반 CTC 학습 Dataset."""
+class SignDataset(Dataset):
+    """
+    말뭉치(v2_*.npy) + AIHUB(aihub_*.npy) 통합 CTC 학습 Dataset.
+
+    파일명 prefix로 소스 구분:
+      v2_*    → 말뭉치 (150-dim, 직접 사용)
+      aihub_* → AIHUB  (150-dim, 직접 사용)
+    """
 
     VAL_RATIO = 0.1
 
     def __init__(
         self,
         vocab: Vocabulary,
-        split: str = "train",            # "train" | "val"
-        top_k: Optional[int] = None,    # None=전체, int=상위 N개 글로스만
+        split: str = "train",
+        top_k: Optional[int] = None,
         max_frames: int = MAX_FRAMES,
         seed: int = 42,
+        use_aihub: bool = True,
+        user_only: bool = False,
     ):
         assert split in ("train", "val")
         self.vocab      = vocab
         self.split      = split
         self.max_frames = max_frames
-        # top_k=None이면 OOV 필터 비활성화 (전체 학습)
         self.top_k_set  = set(vocab.tokens[2:]) if top_k is not None else None
 
-        samples = self._load_all(seed)
+        self.user_only = user_only
+        samples = self._load_all(seed, use_aihub, user_only)
         n_val   = max(1, int(len(samples) * self.VAL_RATIO))
         self.samples = samples[n_val:] if split == "train" else samples[:n_val]
 
-        print(f"[MalDataset/{split}] {len(self.samples)}개 샘플 (top-{top_k})")
+        print(f"[SignDataset/{split}] {len(self.samples)}개 샘플")
         self._preload()
 
-    def _load_all(self, seed: int):
-        all_samples = []
+    def _load_one_source(self, pattern: str, label: str):
+        samples = []
         skipped_oov = skipped_short = skipped_bad = 0
-
-        for npy_path in sorted(V2_CACHE_DIR.glob("v2_*.npy")):
+        for npy_path in sorted(V2_CACHE_DIR.glob(pattern)):
             gloss_path = V2_CACHE_DIR / (npy_path.stem + ".json")
             if not gloss_path.exists():
                 continue
@@ -162,21 +200,29 @@ class MalDataset(Dataset):
                 if not glosses:
                     skipped_bad += 1
                     continue
-                # OOV 필터: top_k 지정 시에만 적용
                 if self.top_k_set is not None and not all(g in self.top_k_set for g in glosses):
                     skipped_oov += 1
                     continue
-                T = arr.shape[0]
-                U = len(glosses)
-                if T < 2 * U:
+                if arr.shape[0] < 2 * len(glosses):
                     skipped_short += 1
                     continue
-                all_samples.append((npy_path, glosses))
+                samples.append((npy_path, glosses))
             except Exception:
                 skipped_bad += 1
+        print(f"  [{label}] {len(samples)}개  "
+              f"(oov={skipped_oov} 짧음={skipped_short} 불량={skipped_bad})")
+        return samples
 
-        print(f"[MalDataset] 로드: {len(all_samples)}개 "
-              f"(oov제외={skipped_oov} 짧음={skipped_short} 불량={skipped_bad})")
+    def _load_all(self, seed: int, use_aihub: bool, user_only: bool = False):
+        print(f"[SignDataset] 데이터 로드 중...")
+        if user_only:
+            all_samples = self._load_one_source("user_*.npy", "사용자(only)")
+        else:
+            all_samples = self._load_one_source("v2_*.npy", "말뭉치")
+            if use_aihub:
+                all_samples += self._load_one_source("aihub_*.npy", "AIHUB")
+            all_samples += self._load_one_source("user_*.npy", "사용자")
+        print(f"[SignDataset] 합계: {len(all_samples)}개")
 
         rng = random.Random(seed)
         all_samples.sort(key=lambda x: x[0].stem)
@@ -184,8 +230,7 @@ class MalDataset(Dataset):
         return all_samples
 
     def _preload(self):
-        """전체 데이터를 RAM에 올려 학습 중 I/O 제거."""
-        print(f"[MalDataset/{self.split}] RAM preload 중...", flush=True)
+        print(f"[SignDataset/{self.split}] RAM preload 중...", flush=True)
         self._seqs:   List[torch.Tensor] = []
         self._labels: List[torch.Tensor] = []
 
@@ -198,7 +243,7 @@ class MalDataset(Dataset):
             self._seqs.append(torch.from_numpy(seq))
             self._labels.append(torch.tensor(label_ids, dtype=torch.long))
 
-        print(f"[MalDataset/{self.split}] preload 완료", flush=True)
+        print(f"[SignDataset/{self.split}] preload 완료", flush=True)
 
     def __len__(self):
         return len(self._seqs)

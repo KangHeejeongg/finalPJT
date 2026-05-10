@@ -19,7 +19,7 @@ from sign_v2.config import (
     CKPT_DIR, VOCAB_PATH,
     BATCH_SIZE, LR, EPOCHS, GRAD_CLIP, WARMUP_EPOCHS, PATIENCE, MAX_FRAMES,
 )
-from sign_v2.data import MalDataset, get_vocab
+from sign_v2.data import SignDataset, get_vocab
 from sign_v2.model import build_model, ctc_greedy_decode, wer
 
 
@@ -172,23 +172,37 @@ def train(args):
     print(f"Device: {device}")
 
     # vocab
-    vocab = get_vocab(top_k=args.top_k, force=args.rebuild_vocab)
+    vocab = get_vocab(top_k=args.top_k, force=args.rebuild_vocab,
+                      use_aihub=not args.no_aihub)
 
     # dataset
-    train_ds = MalDataset(vocab, split="train", top_k=args.top_k,
-                          max_frames=args.max_frames)
-    val_ds   = MalDataset(vocab, split="val",   top_k=args.top_k,
-                          max_frames=args.max_frames)
+    train_ds = SignDataset(vocab, split="train", top_k=args.top_k,
+                           max_frames=args.max_frames, use_aihub=not args.no_aihub,
+                           user_only=args.user_only)
+    val_ds   = SignDataset(vocab, split="val",   top_k=args.top_k,
+                           max_frames=args.max_frames, use_aihub=not args.no_aihub,
+                           user_only=args.user_only)
     train_loader = DataLoader(train_ds, batch_size=args.batch_size, shuffle=True,
-                              collate_fn=MalDataset.collate_fn, num_workers=0)
+                              collate_fn=SignDataset.collate_fn, num_workers=0)
     val_loader   = DataLoader(val_ds,   batch_size=args.batch_size, shuffle=False,
-                              collate_fn=MalDataset.collate_fn, num_workers=0)
+                              collate_fn=SignDataset.collate_fn, num_workers=0)
     print(f"[data] train={len(train_ds)}  val={len(val_ds)}")
 
     # model
     model     = build_model(vocab_size=len(vocab), arch=args.arch).to(device)
     n_params  = sum(p.numel() for p in model.parameters() if p.requires_grad)
     print(f"[model] {args.arch}  params={n_params:,}")
+
+    # finetune: 가중치만 로드, optimizer는 새로 시작
+    if args.finetune_from:
+        ft_path = Path(args.finetune_from)
+        if not ft_path.exists():
+            ft_path = CKPT_DIR / args.finetune_from / "best.pt"
+        print(f"[finetune] {ft_path} 에서 가중치 로드")
+        ft_ckpt = torch.load(ft_path, map_location=device, weights_only=False)
+        model.load_state_dict(ft_ckpt["model"], strict=False)
+        print(f"  pretrain: epoch={ft_ckpt['epoch']}  "
+              f"val_loss={ft_ckpt['val_loss']:.4f}  val_WER={ft_ckpt['val_wer']:.3f}")
 
     criterion = nn.CTCLoss(blank=0, zero_infinity=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2)
@@ -265,7 +279,13 @@ if __name__ == "__main__":
     parser.add_argument("--patience",      type=int,   default=PATIENCE)
     parser.add_argument("--max-frames",    type=int,   default=MAX_FRAMES, dest="max_frames")
     parser.add_argument("--rebuild-vocab", action="store_true", dest="rebuild_vocab")
+    parser.add_argument("--no-aihub",     action="store_true",  dest="no_aihub",
+                        help="AIHUB 데이터 제외하고 말뭉치만 학습")
+    parser.add_argument("--user-only",    action="store_true",  dest="user_only",
+                        help="사용자 데이터(user_*.npy)만 학습 (fine-tuning용)")
     parser.add_argument("--resume",        action="store_true",
                         help="마지막 체크포인트에서 이어서 학습")
+    parser.add_argument("--finetune-from", type=str, default=None, dest="finetune_from",
+                        help="가중치만 로드할 체크포인트 경로 또는 run 이름 (예: v2-conformer-aihub-top2000)")
     args = parser.parse_args()
     train(args)

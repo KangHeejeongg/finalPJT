@@ -282,23 +282,226 @@ def extract(
     print(f"[extract] 저장 위치: {V2_CACHE}")
 
 
+# ── AIHUB 캐시 변환 (134-dim → 150-dim) ─────────────────────────────────────
+
+# OpenPose 25pt index → MediaPipe 33pt index (openpose_to_mediapipe.py와 동일)
+_OP_TO_MP = [
+    (0, 0),
+    (2, 12), (3, 14), (4, 16),
+    (5, 11), (6, 13), (7, 15),
+    (9, 24), (10, 26), (11, 28),
+    (12, 23), (13, 25), (14, 27),
+    (15, 5), (16, 2), (17, 8), (18, 7),
+    (19, 31), (20, 17), (21, 29),
+    (22, 32), (23, 18), (24, 30),
+]
+
+
+def _convert_134_to_150(arr: np.ndarray) -> np.ndarray:
+    """
+    AIHUB 구버전 캐시 (T, 134) → sign_v2 포맷 (T, 150).
+
+    134-dim layout: pose_op25(50) + lhand(42) + rhand(42)
+    150-dim layout: pose_mp33(66) + lhand(42) + rhand(42)
+
+    OpenPose 25pt → MediaPipe 33pt 매핑 적용.
+    매핑 없는 MP 포인트(고관절·무릎·발 등)는 0으로 채움(하체라 학습에 무관).
+    """
+    T = arr.shape[0]
+    out = np.zeros((T, 150), dtype=np.float32)
+
+    op_pose = arr[:, :50].reshape(T, 25, 2)
+    mp_pose = np.zeros((T, 33, 2), dtype=np.float32)
+    for op_idx, mp_idx in _OP_TO_MP:
+        mp_pose[:, mp_idx] = op_pose[:, op_idx]
+    out[:, :66]    = mp_pose.reshape(T, 66)
+    out[:, 66:108] = arr[:, 50:92]   # lhand (동일)
+    out[:, 108:150] = arr[:, 92:134]  # rhand (동일)
+    return out
+
+
+def extract_aihub(
+    limit: Optional[int] = None,
+    force: bool = False,
+    **_kwargs,   # workers, complexity, stride 등 무시 (변환만)
+):
+    """
+    기존 AIHUB 134-dim 캐시 → aihub_*.npy (T, 150) 변환.
+    영상 재추출 없이 포맷 변환만 수행 (빠름).
+    gloss 레이블은 CSV에서 읽어 aihub_*.json 으로 저장.
+    """
+    import csv, sys
+    sys.path.insert(0, str(LKS_DIR))
+    from core.config import (
+        OFFICIAL_TRAIN_CSV, OFFICIAL_VAL_CSV,
+        TRAIN_CSV, VAL_CSV,
+        CACHE_DIR as OLD_CACHE,
+    )
+
+    V2_CACHE.mkdir(parents=True, exist_ok=True)
+
+    # 1. CSV → gloss JSON 저장 (OFFICIAL 전체 + available 필터 모두 커버)
+    print("[aihub] CSV에서 글로스 레이블 저장 중...")
+    label_count = 0
+    seen_csvs = set()
+    csv_candidates = [OFFICIAL_TRAIN_CSV, OFFICIAL_VAL_CSV, TRAIN_CSV, VAL_CSV]
+    for csv_path in csv_candidates:
+        if not csv_path.exists() or str(csv_path) in seen_csvs:
+            continue
+        seen_csvs.add(str(csv_path))
+        with open(csv_path, encoding="euc-kr") as f:
+            reader = csv.reader(f)
+            next(reader, None)   # header
+            for row in reader:
+                if len(row) < 3 or not row[2].strip():
+                    continue
+                name    = row[1].replace(".mp4", "")
+                glosses = row[2].strip().split()
+                gf      = V2_CACHE / f"aihub_{name}.json"
+                if not gf.exists():
+                    gf.write_text(json.dumps(glosses, ensure_ascii=False), encoding="utf-8")
+                    label_count += 1
+    print(f"  글로스 저장: {label_count}개 신규")
+
+    # 2. 기존 134-dim 캐시 → 150-dim 변환
+    all_old = sorted(OLD_CACHE.glob("NIA_SL_*.npy"))
+    if limit:
+        all_old = all_old[:limit]
+
+    ok = skip = err = 0
+    total = len(all_old)
+    t0 = time.time()
+    print(f"[aihub] 134→150 변환 시작: {total}개")
+
+    for i, old_npy in enumerate(all_old, 1):
+        name    = old_npy.stem
+        npy_out = V2_CACHE / f"aihub_{name}.npy"
+        gf_out  = V2_CACHE / f"aihub_{name}.json"
+
+        if not force and npy_out.exists() and gf_out.exists():
+            skip += 1
+        elif not gf_out.exists():
+            err += 1  # 글로스 없으면 스킵
+        else:
+            try:
+                arr = np.load(old_npy)
+                if arr.ndim != 2 or arr.shape[1] != 134:
+                    err += 1
+                else:
+                    glosses = json.loads(gf_out.read_text(encoding="utf-8"))
+                    arr150  = _convert_134_to_150(arr)
+                    if arr150.shape[0] >= 2 * len(glosses) and glosses:
+                        np.save(npy_out, arr150)
+                        ok += 1
+                    else:
+                        err += 1
+            except Exception:
+                err += 1
+
+        elapsed = time.time() - t0
+        speed = i / elapsed if elapsed > 0 else 0
+        eta   = (total - i) / speed if speed > 0 else 0
+        print(f"  [{i:5d}/{total}] ok={ok} skip={skip} err={err} "
+              f"{speed:.0f}it/s  ETA {eta/60:.1f}m", end="\r", flush=True)
+
+    print(f"\n[aihub] 완료: ok={ok} skip={skip} err={err}  "
+          f"({(time.time()-t0)/60:.1f}분)")
+
+
+# ── 사용자 signer_keypoints JSON → npy 변환 ──────────────────────────────────
+
+def extract_user_json(json_dir: Path, force: bool = False):
+    """
+    서비스 입력 형식 JSON(signer_keypoints) → user_{stem}.npy 변환.
+    파일명에서 GT 글로스 추출 ("문의 가능 2.json" → ["문의", "가능"]).
+    평가용 채영씨 샘플 등 사용자 데이터를 학습에 포함할 때 사용.
+    """
+    import re
+    V2_CACHE.mkdir(parents=True, exist_ok=True)
+    json_files = sorted(json_dir.glob("*.json"))
+    ok = skip = err = 0
+
+    for jf in json_files:
+        stem    = jf.stem
+        npy_out = V2_CACHE / f"user_{stem}.npy"
+        gf_out  = V2_CACHE / f"user_{stem}.json"
+
+        if not force and npy_out.exists() and gf_out.exists():
+            skip += 1
+            continue
+
+        # 파일명에서 글로스 추출 ("문의 가능 2" → ["문의", "가능"])
+        clean   = re.sub(r"\s+\d+$", "", stem).strip()
+        glosses = clean.split() if clean else []
+        if not glosses:
+            err += 1
+            continue
+
+        try:
+            data   = json.loads(jf.read_text(encoding="utf-8"))
+            if data.get("type") != "signer_keypoints":
+                err += 1
+                continue
+
+            frames = data.get("frames") or []
+            if not frames:
+                err += 1
+                continue
+
+            def lm_xy(lms, n):
+                arr = np.zeros((n, 2), dtype=np.float32)
+                if lms:
+                    for i, lm in enumerate(lms[:n]):
+                        arr[i] = [lm["x"], lm["y"]]
+                return arr
+
+            rows = []
+            for f in frames:
+                pose  = lm_xy(f.get("poseLandmarks"),     33)
+                lhand = lm_xy(f.get("leftHandLandmarks"),  21)
+                rhand = lm_xy(f.get("rightHandLandmarks"), 21)
+                rows.append(np.concatenate([pose, lhand, rhand]).flatten())
+
+            if len(rows) < 2 * len(glosses):
+                err += 1
+                continue
+
+            seq = np.stack(rows).astype(np.float32)
+            seq = _shoulder_normalize(seq)
+
+            np.save(npy_out, seq)
+            gf_out.write_text(json.dumps(glosses, ensure_ascii=False), encoding="utf-8")
+            ok += 1
+        except Exception as e:
+            err += 1
+            if err <= 5:
+                print(f"  [ERR] {stem}: {e}")
+
+    print(f"[user] 변환 완료: ok={ok} skip={skip} err={err}  →  {V2_CACHE}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--limit",      type=int, default=None,
-                        help="테스트용: N개만 추출")
-    parser.add_argument("--force",      action="store_true",
-                        help="기존 캐시 무시하고 재추출")
-    parser.add_argument("--workers",    type=int, default=1,
-                        help="병렬 프로세스 수 (기본: 1, 권장: CPU코어수-1)")
-    parser.add_argument("--complexity", type=int, default=1, choices=[0, 1, 2],
-                        help="MediaPipe 모델 복잡도 (0=빠름 1=기본 2=정확)")
-    parser.add_argument("--stride",     type=int, default=1,
-                        help="프레임 샘플링 간격 (1=전체 2=격프레임 3=1/3)")
+    parser.add_argument("--source",     choices=["malmoongchi", "aihub", "user", "all"],
+                        default="malmoongchi", help="추출 대상 (기본: malmoongchi)")
+    parser.add_argument("--limit",      type=int, default=None)
+    parser.add_argument("--force",      action="store_true")
+    parser.add_argument("--workers",    type=int, default=1)
+    parser.add_argument("--complexity", type=int, default=1, choices=[0, 1, 2])
+    parser.add_argument("--stride",        type=int, default=1)
+    parser.add_argument("--user-json-dir", type=str, default=None, dest="user_json_dir",
+                        help="사용자 signer_keypoints JSON 폴더 (--source user 시 필요)")
     args = parser.parse_args()
-    extract(
-        limit=args.limit,
-        force=args.force,
-        workers=args.workers,
-        complexity=args.complexity,
-        stride=args.stride,
-    )
+
+    kw = dict(limit=args.limit, force=args.force,
+              workers=args.workers, complexity=args.complexity, stride=args.stride)
+    if args.source in ("malmoongchi", "all"):
+        extract(**kw)
+    if args.source in ("aihub", "all"):
+        extract_aihub(**kw)
+    if args.source in ("user", "all"):
+        folder = getattr(args, "user_json_dir", None)
+        if not folder:
+            print("[user] --user-json-dir 필요")
+        else:
+            extract_user_json(Path(folder), force=args.force)

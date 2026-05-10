@@ -16,9 +16,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from sign_v2.config import (
-    CACHE_DIR, V2_CACHE_DIR, MP_LSHOULDER, MP_RSHOULDER,
-)
+from sign_v2.config import CACHE_DIR, V2_CACHE_DIR
 
 # ── 스켈레톤 연결선 ──────────────────────────────────────────────────────────
 # MediaPipe 33pt (150/192-dim 말뭉치용)
@@ -199,8 +197,6 @@ def main(args):
             glosses = []
             if json_path.exists():
                 try:
-                    from sign_v2.extract import extract_glosses
-                    import zipfile, io
                     payload = json.loads(json_path.read_text(encoding="utf-8-sig"))
                     sign_script = payload.get("sign_script") or {}
                     gestures = sign_script.get("sign_gestures_strong") or []
@@ -216,21 +212,34 @@ def main(args):
         print("완료.")
         return
 
-    if args.aihub:
-        # AIHUB 134-dim
+    if args.aihub_v2:
+        # AIHUB v2 캐시 (150-dim, 변환 완료)
+        all_npy = sorted(V2_CACHE_DIR.glob("aihub_*.npy"))
+        if args.stem:
+            targets = [V2_CACHE_DIR / f"aihub_{args.stem}.npy"]
+        else:
+            targets = random.sample(all_npy, min(args.n, len(all_npy)))
+        print(f"[AIHUB-v2] {len(targets)}개 렌더링 → {out_dir}")
+        for npy_path in targets:
+            gloss_path = V2_CACHE_DIR / (npy_path.stem + ".json")
+            glosses = json.loads(gloss_path.read_text(encoding="utf-8")) \
+                      if gloss_path.exists() else []
+            render_video_mal(npy_path, out_dir / f"{npy_path.stem}.mp4")
+    elif args.aihub:
+        # AIHUB 구버전 134-dim
         all_npy = [p for p in sorted(CACHE_DIR.glob("*.npy"))
                    if not p.stem.startswith("mal_")]
         if args.stem:
             targets = [CACHE_DIR / f"{args.stem}.npy"]
         else:
             targets = random.sample(all_npy, min(args.n, len(all_npy)))
-        print(f"[AIHUB] {len(targets)}개 렌더링 → {out_dir}")
+        print(f"[AIHUB-134] {len(targets)}개 렌더링 → {out_dir}")
         for npy_path in targets:
-            render_video_aihub(npy_path, out_dir / f"aihub_{npy_path.stem}.mp4")
+            render_video_aihub(npy_path, out_dir / f"aihub134_{npy_path.stem}.mp4")
     else:
-        # 말뭉치 192→150-dim
+        # 말뭉치 v2 캐시
         if args.stem:
-            targets = [CACHE_DIR / f"mal_{args.stem}.npy"]
+            targets = [V2_CACHE_DIR / f"v2_{args.stem}.npy"]
         else:
             all_npy = sorted(V2_CACHE_DIR.glob("v2_*.npy"))
             targets = random.sample(all_npy, min(args.n, len(all_npy)))
@@ -247,8 +256,10 @@ if __name__ == "__main__":
                         help="랜덤 샘플 수 (기본: 3)")
     parser.add_argument("--stem",    type=str, default=None,
                         help="특정 파일 stem")
-    parser.add_argument("--aihub",   action="store_true",
-                        help="말뭉치 대신 AIHUB 134-dim 캐시 렌더링")
+    parser.add_argument("--aihub",    action="store_true",
+                        help="AIHUB 구버전 134-dim 캐시 렌더링")
+    parser.add_argument("--aihub-v2", action="store_true", dest="aihub_v2",
+                        help="AIHUB 변환 완료 150-dim 캐시 렌더링")
     parser.add_argument("--folder",      type=str, default=None,
                         help="mp4 파일이 있는 폴더 경로 (직접 추출+시각화)")
     parser.add_argument("--signer-json", type=str, default=None, dest="signer_json",
