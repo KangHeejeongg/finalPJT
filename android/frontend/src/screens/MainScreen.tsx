@@ -1,6 +1,6 @@
-import { useNavigation } from '@react-navigation/native';
+import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HapticToggle } from '@/components/HapticToggle';
 import { PageLayout } from '@/components/PageLayout';
@@ -31,11 +31,24 @@ export const MainScreen = () => {
     navigation.navigate('Flow', { entry: 'signer' });
   };
 
+  const handleOpenDrawer = () =>
+    navigation.dispatch(DrawerActions.openDrawer());
+
   return (
     <PageLayout
       header={
         <View style={styles.headerRow}>
-          <Text style={styles.appName}>오손도손</Text>
+          <View style={styles.headerLeft}>
+            <Pressable
+              onPress={handleOpenDrawer}
+              accessibilityRole="button"
+              accessibilityLabel="메뉴 열기"
+              hitSlop={8}
+            >
+              <Text style={styles.menuGlyph}>☰</Text>
+            </Pressable>
+            <Text style={styles.appName}>오손도손</Text>
+          </View>
           <HapticToggle />
         </View>
       }
@@ -69,6 +82,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: spacing[2],
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+  },
+  menuGlyph: {
+    fontFamily: fontFamily.pretendardBold,
+    fontSize: fontSize['2xl'],
+    color: colors.text.primary,
   },
   appName: {
     fontFamily: fontFamily.pretendardSemibold,
