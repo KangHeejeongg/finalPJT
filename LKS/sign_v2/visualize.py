@@ -170,6 +170,25 @@ def main(args):
     out_dir = Path(args.out_dir)
 
     # ── 폴더 내 mp4 직접 처리 ───────────────────────────────────────────────
+    # ── signer_keypoints JSON 폴더 ─────────────────────────────────────────────
+    if args.signer_json:
+        from sign_v2.evaluate import parse_signer_json, gt_from_filename
+        json_dir  = Path(args.signer_json)
+        json_files = sorted(json_dir.glob("*.json"))
+        print(f"[signer_json] {json_dir}  {len(json_files)}개 → {out_dir}")
+        for jp in json_files:
+            glosses  = gt_from_filename(jp.stem)
+            seq      = parse_signer_json(jp)
+            if seq is None:
+                print(f"  SKIP {jp.name} (파싱 실패)")
+                continue
+            out_path = out_dir / f"signer_{jp.stem}.mp4"
+            print(f"  렌더링: {jp.name}  {seq.shape[0]}프레임  GT={glosses}")
+            _write_video(seq, out_path,
+                         lambda t, s=seq, g=glosses, n=jp.stem: draw_frame_mal(s, t, g, n))
+        print("완료.")
+        return
+
     if args.folder:
         folder = Path(args.folder)
         mp4_files = sorted(folder.glob("*.mp4"))
@@ -230,8 +249,10 @@ if __name__ == "__main__":
                         help="특정 파일 stem")
     parser.add_argument("--aihub",   action="store_true",
                         help="말뭉치 대신 AIHUB 134-dim 캐시 렌더링")
-    parser.add_argument("--folder",  type=str, default=None,
+    parser.add_argument("--folder",      type=str, default=None,
                         help="mp4 파일이 있는 폴더 경로 (직접 추출+시각화)")
+    parser.add_argument("--signer-json", type=str, default=None, dest="signer_json",
+                        help="signer_keypoints JSON 폴더 (서비스 입력 형식)")
     parser.add_argument("--out-dir", type=str,
                         default="data/derived/visualize_v2",
                         dest="out_dir")

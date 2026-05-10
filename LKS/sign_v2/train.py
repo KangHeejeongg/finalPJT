@@ -115,7 +115,7 @@ def run_train(model, loader, criterion, optimizer, scaler, device):
 
 def run_val(model, loader, criterion, vocab, device):
     model.eval()
-    total_loss = total_blank = 0.0
+    total_loss = 0.0
     pred_strs, tgt_strs = [], []
     n = len(loader)
 
@@ -133,7 +133,6 @@ def run_val(model, loader, criterion, vocab, device):
 
             if torch.isfinite(loss):
                 total_loss += loss.item()
-            total_blank += (log_probs.argmax(dim=-1) == 0).float().mean().item()
             pred_strs.extend(ctc_greedy_decode(log_probs, vocab))
 
             offset = 0
@@ -143,14 +142,9 @@ def run_val(model, loader, criterion, vocab, device):
                 tgt_strs.append(tgt)
                 offset += ll
 
-            print(f"  [Val]   {i:3d}/{n} loss={total_loss/i:.4f} blank={total_blank/i:.3f}",
+            print(f"  [Val]   {i:3d}/{n} loss={total_loss/i:.4f}",
                   end="\r", flush=True)
     print()
-
-    avg_blank = total_blank / max(n, 1)
-    if avg_blank > 0.95:
-        print(f"  [WARN] blank={avg_blank:.3f} — CTC collapse 의심!")
-
     return total_loss / n, wer(pred_strs, tgt_strs)
 
 
@@ -158,12 +152,14 @@ def run_val(model, loader, criterion, vocab, device):
 
 def save_ckpt(path: Path, epoch, model, optimizer, scheduler, val_loss, val_wer, vocab):
     torch.save({
-        "epoch": epoch,
-        "model": model.state_dict(),
+        "epoch":     epoch,
+        "model":     model.state_dict(),
         "optimizer": optimizer.state_dict(),
-        "val_loss": val_loss,
-        "val_wer": val_wer,
-        "vocab": vocab.tokens,
+        "scheduler": {"epoch": scheduler._epoch,
+                      "plateau": scheduler.plateau.state_dict()},
+        "val_loss":  val_loss,
+        "val_wer":   val_wer,
+        "vocab":     vocab.tokens,
     }, path)
 
 
@@ -190,9 +186,9 @@ def train(args):
     print(f"[data] train={len(train_ds)}  val={len(val_ds)}")
 
     # model
-    model     = build_model(vocab_size=len(vocab)).to(device)
+    model     = build_model(vocab_size=len(vocab), arch=args.arch).to(device)
     n_params  = sum(p.numel() for p in model.parameters() if p.requires_grad)
-    print(f"[model] SignBiLSTM  params={n_params:,}")
+    print(f"[model] {args.arch}  params={n_params:,}")
 
     criterion = nn.CTCLoss(blank=0, zero_infinity=True)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=1e-2)
@@ -202,8 +198,26 @@ def train(args):
     best_loss   = float("inf")
     best_wer_v  = float("inf")
     no_improve  = 0
+    start_epoch = 1
 
-    for epoch in range(1, args.epochs + 1):
+    if args.resume:
+        # 가장 최근 epoch_*.pt 또는 best.pt 로드
+        ckpts = sorted(ckpt_dir.glob("epoch_*.pt"),
+                       key=lambda p: int(p.stem.split("_")[1]))
+        ckpt_path = ckpts[-1] if ckpts else (ckpt_dir / "best.pt")
+        if ckpt_path.exists():
+            print(f"[resume] {ckpt_path.name} 로드")
+            ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
+            model.load_state_dict(ckpt["model"])
+            optimizer.load_state_dict(ckpt["optimizer"])
+            start_epoch = ckpt["epoch"] + 1
+            best_loss   = ckpt.get("val_loss", float("inf"))
+            best_wer_v  = ckpt.get("val_wer",  float("inf"))
+            print(f"  epoch={ckpt['epoch']}  best_loss={best_loss:.4f}  best_WER={best_wer_v:.3f}")
+        else:
+            print("[resume] 체크포인트 없음 — 처음부터 시작")
+
+    for epoch in range(start_epoch, args.epochs + 1):
         print(f"\n{'='*55}")
         print(f"Epoch {epoch:03d}/{args.epochs}")
         print(f"{'='*55}")
@@ -240,6 +254,8 @@ def train(args):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--name",          type=str,   default="run")
+    parser.add_argument("--arch",          type=str,   default="conformer",
+                        choices=["conformer", "bilstm"])
     parser.add_argument("--top-k",         type=int,   default=None, dest="top_k",
                         help="상위 N개 글로스만 학습 (기본: None=전체)")
     parser.add_argument("--epochs",        type=int,   default=EPOCHS)
@@ -249,5 +265,7 @@ if __name__ == "__main__":
     parser.add_argument("--patience",      type=int,   default=PATIENCE)
     parser.add_argument("--max-frames",    type=int,   default=MAX_FRAMES, dest="max_frames")
     parser.add_argument("--rebuild-vocab", action="store_true", dest="rebuild_vocab")
+    parser.add_argument("--resume",        action="store_true",
+                        help="마지막 체크포인트에서 이어서 학습")
     args = parser.parse_args()
     train(args)

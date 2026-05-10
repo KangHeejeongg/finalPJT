@@ -25,10 +25,18 @@ MP_LSHOULDER = 11
 MP_RSHOULDER = 12
 LOWER_BODY_START = 23   # 23~32번 포인트 = 하체 → 학습 시 제로
 
-# ── 모델 ──────────────────────────────────────────────────────
+# ── BiLSTM ────────────────────────────────────────────────────
 HIDDEN_DIM  = 256
 NUM_LAYERS  = 3
-DROPOUT     = 0.3
+
+# ── Conformer ──────────────────────────────────────────────────
+CONF_DIM        = 256   # model dimension
+CONF_LAYERS     = 4     # conformer blocks
+CONF_HEADS      = 4     # attention heads
+CONF_FF_MULT    = 4     # feed-forward expansion
+CONF_CONV_KERNEL = 15   # depthwise conv kernel size
+
+DROPOUT     = 0.1
 
 # ── 학습 ──────────────────────────────────────────────────────
 BATCH_SIZE     = 32
