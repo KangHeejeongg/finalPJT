@@ -1,6 +1,10 @@
 import { ReactNode, useMemo, useReducer, useState } from 'react';
 
-import type { SignToSpeechResult, SpeechToSignResult } from '@/lib/api/types';
+import type {
+  RNFileInput,
+  SignToSpeechResult,
+  SpeechToSignResult,
+} from '@/lib/api/types';
 
 import { FlowContext, FlowContextValue } from './FlowContext';
 import { FlowEntry, flowReducer, initialStateFor } from './flowMachine';
@@ -14,6 +18,8 @@ export const FlowProvider = ({ entry, children }: Props) => {
   const [state, dispatch] = useReducer(flowReducer, entry, initialStateFor);
   const [lastSpeechToSign, setLastSpeechToSign] = useState<SpeechToSignResult | null>(null);
   const [lastSignToSpeech, setLastSignToSpeech] = useState<SignToSpeechResult | null>(null);
+  const [pendingAudioFile, setPendingAudioFile] = useState<RNFileInput | null>(null);
+  const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
 
   const value = useMemo<FlowContextValue>(
     () => ({
@@ -23,8 +29,12 @@ export const FlowProvider = ({ entry, children }: Props) => {
       lastSignToSpeech,
       setLastSpeechToSign,
       setLastSignToSpeech,
+      pendingAudioFile,
+      setPendingAudioFile,
+      networkErrorMessage,
+      setNetworkErrorMessage,
     }),
-    [state, lastSpeechToSign, lastSignToSpeech],
+    [state, lastSpeechToSign, lastSignToSpeech, pendingAudioFile, networkErrorMessage],
   );
 
   return <FlowContext.Provider value={value}>{children}</FlowContext.Provider>;

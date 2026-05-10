@@ -40,7 +40,7 @@ export type SignToSpeechResult = {
   } | null;
 };
 
-export type SpeechToSignTextRequest = {
+export type TextToSignRequest = {
   text: string;
 };
 

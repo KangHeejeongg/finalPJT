@@ -1,11 +1,11 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { getRecordingPermissionsAsync } from 'expo-audio';
+import { Camera } from 'expo-camera';
 import { useEffect } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fontFamily, fontSize } from '@/lib/theme';
-import { PERMISSIONS_SEEN_KEY } from '@/navigation/permissionsFlag';
 import { RootStackParamList } from '@/navigation/RootStack';
 
 const SPLASH_DURATION_MS = 1000;
@@ -17,15 +17,19 @@ export const SplashScreen = () => {
 
   useEffect(() => {
     let cancelled = false;
-
     const start = Date.now();
-    AsyncStorage.getItem(PERMISSIONS_SEEN_KEY).then((seen) => {
+
+    Promise.all([
+      getRecordingPermissionsAsync(),
+      Camera.getCameraPermissionsAsync(),
+    ]).then(([mic, cam]) => {
       if (cancelled) return;
       const elapsed = Date.now() - start;
       const remaining = Math.max(0, SPLASH_DURATION_MS - elapsed);
+      const allGranted = mic.granted && cam.granted;
       setTimeout(() => {
         if (cancelled) return;
-        navigation.replace(seen === 'true' ? 'Main' : 'Permission');
+        navigation.replace(allGranted ? 'Main' : 'Permission');
       }, remaining);
     });
 
