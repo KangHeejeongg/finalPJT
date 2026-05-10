@@ -304,3 +304,24 @@ export const useMediaPipeKeypoints = (
     framesCountRef,
   };
 };
+
+// 디버깅용 — 추출된 frames 요약 콘솔 출력. 좌표 정합성·landmark 수 빠른 확인 용도.
+// 호출처(SignerInputScreen 등)가 stopExtraction 결과 받자마자 호출하면
+// `SignerFrame` 타입(`lib/api/types.ts`)대로 채워졌는지 검증 가능.
+export const debugLogFrames = (frames: readonly SignerFrame[]): void => {
+  if (!__DEV__) return;
+  if (frames.length === 0) {
+    console.log('[mediapipe] frames 없음');
+    return;
+  }
+  const first = frames[0];
+  console.log('[mediapipe] frames 추출 완료', {
+    count: frames.length,
+    poseCount: first.poseLandmarks.length,
+    leftHandCount: first.leftHandLandmarks.length,
+    rightHandCount: first.rightHandLandmarks.length,
+    faceCount: first.faceLandmarks.length,
+    videoWidth: first.videoWidth,
+    videoHeight: first.videoHeight,
+  });
+};
