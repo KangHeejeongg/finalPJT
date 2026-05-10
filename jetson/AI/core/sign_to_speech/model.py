@@ -1,10 +1,13 @@
 """
-Lightweight Conformer-style CTC model for sign-to-gloss recognition.
+Conformer CTC model for sign-to-gloss recognition (sign-v2).
 
-Design goals:
-- stronger temporal modeling than the previous BiLSTM baseline
-- small enough to coexist with seq2seq / TTS / API runtime on Jetson Orin Nano
-- support sentence-level CTC and token-level auxiliary supervision
+Architecture reverse-engineered from checkpoint key names:
+  input_proj          : nn.Linear (single layer, not Sequential)
+  blocks              : nn.ModuleList of ConformerBlock (was 'encoder')
+  blocks.X.attn       : AttentionModule wrapper (norm + MHA)
+  blocks.X.conv       : ConvModule with pw1/dw/bn/pw2 naming
+  blocks.X.norm       : final LayerNorm (was 'final_norm')
+  ctc_head            : nn.Linear
 """
 from typing import Optional, Tuple
 
@@ -34,12 +37,6 @@ def _logsumexp(a: float, b: float) -> float:
 
 
 def _collapse_repeated_ngrams(tokens: list[str], max_n: int = 4) -> list[str]:
-    """
-    Collapse immediately repeated n-grams such as:
-      A B C A B C -> A B C
-      X Y X Y     -> X Y
-    This is a lightweight post-process for runaway CTC repetitions.
-    """
     if len(tokens) < 2:
         return tokens
 
@@ -109,7 +106,6 @@ def ctc_beam_decode(log_probs: torch.Tensor, vocab, beam_size: int = 8) -> list[
                     if idx == last:
                         same = next_beam.get(prefix, (float("-inf"), float("-inf")))
                         next_beam[prefix] = (same[0], _logsumexp(same[1], p_non_blank + p))
-
                         ext = next_beam.get(new_prefix, (float("-inf"), float("-inf")))
                         next_beam[new_prefix] = (ext[0], _logsumexp(ext[1], p_blank + p))
                     else:
@@ -156,84 +152,74 @@ class FeedForwardModule(nn.Module):
         return self.net(x)
 
 
-class ConvModule(nn.Module):
-    def __init__(self, dim: int, kernel_size: int, dropout: float):
+class AttentionModule(nn.Module):
+    """Attention with pre-norm wrapped into a sub-module (matches checkpoint: attn.norm, attn.attn)."""
+
+    def __init__(self, dim: int, heads: int, dropout: float):
         super().__init__()
-        padding = kernel_size // 2
-        self.layer_norm = nn.LayerNorm(dim)
-        self.pointwise_in = nn.Conv1d(dim, dim * 2, kernel_size=1)
-        self.depthwise = nn.Conv1d(
-            dim,
-            dim,
-            kernel_size=kernel_size,
-            padding=padding,
-            groups=dim,
-        )
         self.norm = nn.LayerNorm(dim)
-        self.pointwise_out = nn.Conv1d(dim, dim, kernel_size=1)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        # x: (B, T, C)
-        x = self.layer_norm(x)
-        x = x.transpose(1, 2)
-        x = F.glu(self.pointwise_in(x), dim=1)
-        x = self.depthwise(x)
-        x = x.transpose(1, 2)  # (B, T, C) for LayerNorm
-        x = self.norm(x)
-        x = F.silu(x)
-        x = x.transpose(1, 2)  # (B, C, T) for pointwise_out
-        x = self.pointwise_out(x)
-        x = self.dropout(x)
-        return x.transpose(1, 2)
-
-
-class ConformerBlock(nn.Module):
-    def __init__(self, dim: int, heads: int, ff_mult: int, kernel_size: int, dropout: float):
-        super().__init__()
-        self.ff1 = FeedForwardModule(dim, ff_mult, dropout)
-        self.attn_norm = nn.LayerNorm(dim)
         self.attn = nn.MultiheadAttention(
             embed_dim=dim,
             num_heads=heads,
             dropout=dropout,
             batch_first=True,
         )
-        self.attn_dropout = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor, key_padding_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
+        x_norm = self.norm(x)
+        out, _ = self.attn(x_norm, x_norm, x_norm, key_padding_mask=key_padding_mask, need_weights=False)
+        return out
+
+
+class ConvModule(nn.Module):
+    """Convolution sub-module (matches checkpoint: norm/pw1/dw/bn/pw2 naming)."""
+
+    def __init__(self, dim: int, kernel_size: int, dropout: float):
+        super().__init__()
+        padding = kernel_size // 2
+        self.norm = nn.LayerNorm(dim)
+        self.pw1 = nn.Conv1d(dim, dim * 2, kernel_size=1)
+        self.dw = nn.Conv1d(dim, dim, kernel_size=kernel_size, padding=padding, groups=dim)
+        self.bn = nn.BatchNorm1d(dim)
+        self.pw2 = nn.Conv1d(dim, dim, kernel_size=1)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        # x: (B, T, C)
+        x = self.norm(x)
+        x = x.transpose(1, 2)          # (B, C, T)
+        x = F.glu(self.pw1(x), dim=1)  # (B, C, T)
+        x = self.dw(x)
+        x = self.bn(x)
+        x = F.silu(x)
+        x = self.pw2(x)
+        x = self.dropout(x)
+        return x.transpose(1, 2)       # (B, T, C)
+
+
+class ConformerBlock(nn.Module):
+    def __init__(self, dim: int, heads: int, ff_mult: int, kernel_size: int, dropout: float):
+        super().__init__()
+        self.ff1 = FeedForwardModule(dim, ff_mult, dropout)
+        self.attn = AttentionModule(dim, heads, dropout)
         self.conv = ConvModule(dim, kernel_size, dropout)
         self.ff2 = FeedForwardModule(dim, ff_mult, dropout)
-        self.final_norm = nn.LayerNorm(dim)
+        self.norm = nn.LayerNorm(dim)
 
     def forward(self, x: torch.Tensor, key_padding_mask: Optional[torch.Tensor] = None) -> torch.Tensor:
         x = x + 0.5 * self.ff1(x)
-
-        residual = x
-        x_norm = self.attn_norm(x)
-        attn_out, _ = self.attn(
-            x_norm,
-            x_norm,
-            x_norm,
-            key_padding_mask=key_padding_mask,
-            need_weights=False,
-        )
-        x = residual + self.attn_dropout(attn_out)
-
+        x = x + self.attn(x, key_padding_mask)
         x = x + self.conv(x)
         x = x + 0.5 * self.ff2(x)
-        return self.final_norm(x)
+        return self.norm(x)
 
 
 class SignConformerCTC(nn.Module):
     def __init__(self, vocab_size: int):
         super().__init__()
         dim = SIGN_MODEL_DIM
-        self.input_proj = nn.Sequential(
-            nn.Linear(KEYPOINT_DIM, dim),
-            nn.LayerNorm(dim),
-            nn.SiLU(),
-            nn.Dropout(DROPOUT),
-        )
-        self.encoder = nn.ModuleList(
+        self.input_proj = nn.Linear(KEYPOINT_DIM, dim)
+        self.blocks = nn.ModuleList(
             [
                 ConformerBlock(
                     dim=dim,
@@ -246,7 +232,6 @@ class SignConformerCTC(nn.Module):
             ]
         )
         self.ctc_head = nn.Linear(dim, vocab_size)
-        self.token_head = nn.Linear(dim, vocab_size)
 
     def encode(
         self,
@@ -260,7 +245,7 @@ class SignConformerCTC(nn.Module):
             max_t = x.size(1)
             key_padding_mask = torch.arange(max_t, device=x.device).unsqueeze(0) >= lengths.unsqueeze(1)
 
-        for block in self.encoder:
+        for block in self.blocks:
             x = block(x, key_padding_mask=key_padding_mask)
         return x
 
@@ -276,31 +261,17 @@ class SignConformerCTC(nn.Module):
         log_probs = F.log_softmax(logits, dim=-1)
         return log_probs.permute(1, 0, 2), encoded
 
-    def classify_segments(self, encoded: torch.Tensor, segments: list[dict]) -> torch.Tensor:
-        pooled = []
-        for seg in segments:
-            batch_idx = seg["batch_idx"]
-            start = seg["start"]
-            end = seg["end"]
-            pooled.append(encoded[batch_idx, start:end].mean(dim=0))
-        if not pooled:
-            return encoded.new_zeros((0, self.token_head.out_features))
-        pooled_tensor = torch.stack(pooled, dim=0)
-        return self.token_head(pooled_tensor)
-
 
 def build_sign_model(vocab_size: int) -> SignConformerCTC:
     return SignConformerCTC(vocab_size=vocab_size)
 
 
-# Backward-compatible import name used across the repo.
+# Backward-compatible alias.
 SignLSTM = SignConformerCTC
 
 
 class StreamingDecoder:
-    """
-    Stateless sliding-window decoder for webcam / chunked inference.
-    """
+    """Stateless sliding-window decoder for webcam / chunked inference."""
 
     def __init__(
         self,

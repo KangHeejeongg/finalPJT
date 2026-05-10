@@ -221,3 +221,62 @@ def converter_frames_to_sequence(frames: list[dict]) -> np.ndarray:
     """
     arr = [parse_frame_converter(f) for f in frames]
     return np.stack(arr, axis=0)
+
+
+# ── sign-v2: MediaPipe → (150,) 직접 변환 ────────────────────────────────────
+
+def mediapipe_to_frame_v2(mp_data: dict) -> np.ndarray:
+    """
+    MediaPipe Holistic 1프레임 → (150,) float32 (sign-v2 포맷).
+
+    OpenPose 25pt 변환 없이 MediaPipe 33pt pose를 그대로 사용.
+    포맷: pose 33pt×2 (66) + lhand 21pt×2 (42) + rhand 21pt×2 (42) = 150
+
+    Args:
+        mp_data: {"poseLandmarks": [...33개], "leftHandLandmarks": [...21개], "rightHandLandmarks": [...21개]}
+
+    Returns:
+        (150,) float32 — shoulder normalization 적용 전
+    """
+    def _lm_xy(lms, n: int) -> np.ndarray:
+        arr = np.zeros((n, 2), dtype=np.float32)
+        if lms:
+            for i, lm in enumerate(lms[:n]):
+                arr[i] = [lm.get("x", 0.0), lm.get("y", 0.0)]
+        return arr
+
+    pose  = _lm_xy(mp_data.get("poseLandmarks"),     33)
+    lhand = _lm_xy(mp_data.get("leftHandLandmarks"),  21)
+    rhand = _lm_xy(mp_data.get("rightHandLandmarks"), 21)
+    return np.concatenate([pose, lhand, rhand]).flatten().astype(np.float32)
+
+
+def frames_to_sequence_v2(frames: list[dict]) -> np.ndarray:
+    """
+    signer_keypoints 프레임 리스트 → (T, 150) shoulder-normalized float32 (sign-v2).
+
+    Args:
+        frames: [{"poseLandmarks": [...], "leftHandLandmarks": [...], ...}, ...]
+
+    Returns:
+        (T, 150) float32
+    """
+    from core.config import MP_LSHOULDER, MP_RSHOULDER, LOWER_BODY_START
+
+    rows = [mediapipe_to_frame_v2(f) for f in frames]
+    seq  = np.stack(rows, axis=0)   # (T, 150)
+
+    T       = len(seq)
+    pose_xy = seq[:, :66].reshape(T, 33, 2)
+    ls      = pose_xy[:, MP_LSHOULDER]
+    rs      = pose_xy[:, MP_RSHOULDER]
+    center  = (ls + rs) / 2
+    width   = np.linalg.norm(rs - ls, axis=1, keepdims=True).clip(min=1e-6)
+    all_pts = seq.reshape(T, 75, 2)
+    all_pts[:, :, 0] = (all_pts[:, :, 0] - center[:, 0:1]) / width
+    all_pts[:, :, 1] = (all_pts[:, :, 1] - center[:, 1:2]) / width
+    seq = all_pts.reshape(T, 150)
+
+    # 하체 포인트 제로 (pose point 23~32 = dim 46~65)
+    seq[:, LOWER_BODY_START * 2:66] = 0.0
+    return seq
