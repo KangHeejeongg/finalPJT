@@ -2,6 +2,7 @@ import { createContext } from 'react';
 
 import type {
   RNFileInput,
+  SignerFrame,
   SignToSpeechResult,
   SpeechToSignResult,
 } from '@/lib/api/types';
@@ -19,6 +20,10 @@ export type FlowContextValue = {
   // Loading mount 시 useEffect로 읽어 speechToSign multipart 호출 후 clear.
   pendingAudioFile: RNFileInput | null;
   setPendingAudioFile: (f: RNFileInput | null) => void;
+  // 농인이 녹화한 수어 좌표 frames를 SignerInput → SignerLoading으로 넘기는 store.
+  // Loading mount 시 useEffect로 읽어 signToSpeech 호출 후 clear.
+  pendingSignFrames: SignerFrame[] | null;
+  setPendingSignFrames: (f: SignerFrame[] | null) => void;
   // 네트워크/통신/서버 에러 시 NetworkErrorToast로 표시할 메시지.
   // catch 종류별로 호출자가 메시지 결정.
   networkErrorMessage: string | null;
