@@ -43,3 +43,10 @@ export function signToSpeech(body: SignToSpeechRequest) {
 export function audioAssetUrl(fileName: string): string {
   return buildUrl(ENDPOINTS.audioAsset(fileName));
 }
+
+// 응답의 audio_url을 재생 가능한 절대 URL로 변환.
+// 상대 경로(`/api/assets/audio/...`)면 BASE_URL prefix, 절대 URL이면 그대로.
+export function absoluteAudioUrl(audioUrl: string): string {
+  if (audioUrl.startsWith('http://') || audioUrl.startsWith('https://')) return audioUrl;
+  return buildUrl(audioUrl);
+}
