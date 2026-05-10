@@ -30,6 +30,9 @@ const HAND_MODEL =
 // 15fps target (jetson 30fps의 절반)
 const TARGET_FPS = 15;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
+// 안전망 — maxDurationSec와 무관 강제 cap. 20초 @ 15fps.
+// maxDurationSec setTimeout이 어떤 이유(백그라운드 진입 등)로 실행되지 않아도 메모리 누수 방지.
+const MAX_FRAMES = 300;
 
 // 안전한 high-resolution timer (Hermes/WebView 모두 호환)
 const nowMs = (): number =>
@@ -165,6 +168,16 @@ export const useMediaPipeKeypoints = (
       latestFrameRef.current = frame;
 
       if (extractingRef.current) {
+        // 안전망 — MAX_FRAMES 초과 시 extraction 자동 stop.
+        if (framesRef.current.length >= MAX_FRAMES) {
+          extractingRef.current = false;
+          setIsExtracting(false);
+          if (stopTimerRef.current !== null) {
+            clearTimeout(stopTimerRef.current);
+            stopTimerRef.current = null;
+          }
+          return;
+        }
         framesRef.current.push(frame);
         framesCountRef.current = framesRef.current.length;
       }
@@ -211,6 +224,17 @@ export const useMediaPipeKeypoints = (
       rafIdRef.current = null;
     }
     latestFrameRef.current = null;
+    // extraction이 진행 중이었다면 같이 정리 (메모리 누수 방지)
+    if (extractingRef.current) {
+      extractingRef.current = false;
+      setIsExtracting(false);
+      if (stopTimerRef.current !== null) {
+        clearTimeout(stopTimerRef.current);
+        stopTimerRef.current = null;
+      }
+      framesRef.current = [];
+      framesCountRef.current = 0;
+    }
   }, []);
 
   const startExtraction = useCallback(
@@ -248,14 +272,23 @@ export const useMediaPipeKeypoints = (
       clearTimeout(stopTimerRef.current);
       stopTimerRef.current = null;
     }
-    return [...framesRef.current];
+    // 호출자가 사본을 받자마자 framesRef는 즉시 비움 — 누적 메모리 즉시 회수.
+    const result = [...framesRef.current];
+    framesRef.current = [];
+    framesCountRef.current = 0;
+    return result;
   }, []);
 
   const cancelExtraction = useCallback(() => {
-    stopExtraction();
+    extractingRef.current = false;
+    setIsExtracting(false);
+    if (stopTimerRef.current !== null) {
+      clearTimeout(stopTimerRef.current);
+      stopTimerRef.current = null;
+    }
     framesRef.current = [];
     framesCountRef.current = 0;
-  }, [stopExtraction]);
+  }, []);
 
   return {
     isReady,
