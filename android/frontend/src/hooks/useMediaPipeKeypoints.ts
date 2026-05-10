@@ -20,8 +20,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { SignerFrame } from '@/lib/api/types';
 
 // MediaPipe Tasks 모델 자산 — Google CDN. 로컬 번들 X (앱 크기 절약).
+// wasm 버전은 package.json의 설치 버전과 맞춤 — 향후 메이저 업데이트로 호환성 깨짐 방지.
 const TASKS_WASM_BASE =
-  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm';
+  'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm';
 const POSE_MODEL =
   'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task';
 const HAND_MODEL =
