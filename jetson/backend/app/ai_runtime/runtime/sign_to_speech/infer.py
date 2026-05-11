@@ -1,18 +1,8 @@
 """
-Sign-to-Speech 추론
+Sign-to-Speech 추론 (sign-v2)
 
-입력: numpy keypoint (T, 134)  ← 영상→keypoint 변환은 별도 모듈 담당
+입력: numpy keypoint (T, 150)  ← 영상→keypoint 변환은 별도 모듈 담당
 출력: 글로스 시퀀스 → 한국어 텍스트 → 음성 파일
-
-실행:
-    # 프레임별 keypoint JSON 파일들이 있는 폴더
-    python -m sign_to_speech.infer --json_dir path/to/frame_jsons/
-
-    # 단일 JSON (프레임 배열 또는 단일 프레임)
-    python -m sign_to_speech.infer --json path/to/keypoints.json
-
-    # TTS 없이
-    python -m sign_to_speech.infer --json_dir path/to/frame_jsons/ --no_tts
 """
 import argparse
 import tempfile
@@ -27,7 +17,7 @@ from app.ai_runtime.core.sign_to_speech.dataset import Vocabulary
 from app.ai_runtime.core.sign_to_speech.model import build_sign_model, ctc_greedy_decode
 from app.ai_runtime.runtime.sign_to_speech.gloss_to_korean import gloss_to_korean
 from app.ai_runtime.runtime.sign_to_speech.tts import speak
-from app.ai_runtime.core.data_utils.keypoint_loader import parse_frame, normalize_sequence
+from app.ai_runtime.runtime.sign_to_speech.mediapipe_converter import mediapipe_to_frame_v2, frames_to_sequence_v2
 
 
 def get_runtime_device() -> torch.device:
@@ -78,15 +68,15 @@ def infer(
 ) -> dict:
     """
     Args:
-        keypoints: (T, 134) float32  ← 외부에서 추출해서 넘겨줌
+        keypoints: (T, 150) float32  ← 외부에서 추출해서 넘겨줌
 
     Returns:
-        {"gloss": "버스 곳 내리다", "korean": "...", "audio": Path or None}
+        {"gloss": "...", "korean": "...", "audio": Path or None}
     """
     model, vocab = load_model(ckpt_path)
     device = next(model.parameters()).device
 
-    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)  # (1, T, 134)
+    x = torch.from_numpy(keypoints).float().unsqueeze(0).to(device)  # (1, T, 150)
     lengths = torch.tensor([x.shape[1]], dtype=torch.long, device=device)
     log_probs, _ = model(x, lengths=lengths)
 
@@ -107,33 +97,28 @@ def infer(
 
 def keypoints_from_json_dir(json_dir: Path) -> np.ndarray:
     """
-    프레임별 keypoint JSON 파일 폴더 → (T, 134).
+    프레임별 keypoint JSON 파일 폴더 → (T, 150).
     파일명 오름차순으로 프레임 순서 결정.
     """
     import json
     files = sorted(json_dir.glob("*.json"))
     if not files:
         raise FileNotFoundError(f"JSON 파일 없음: {json_dir}")
-    frames = [parse_frame(json.loads(f.read_text(encoding="utf-8"))) for f in files]
-    seq = np.stack(frames, axis=0)
-    return normalize_sequence(seq)
+    frames = [json.loads(f.read_text(encoding="utf-8")) for f in files]
+    return frames_to_sequence_v2(frames)
 
 
 def keypoints_from_json_file(json_path: Path) -> np.ndarray:
     """
-    단일 JSON 파일 → (T, 134).
-    파일 구조 자동 감지:
-      - 프레임 배열: [{"people": ...}, {"people": ...}, ...]
-      - 단일 프레임: {"people": ...}
+    단일 JSON 파일 → (T, 150).
     """
     import json
     data = json.loads(json_path.read_text(encoding="utf-8"))
     if isinstance(data, list):
-        frames = [parse_frame(d) for d in data]
+        frames = data
     else:
-        frames = [parse_frame(data)]
-    seq = np.stack(frames, axis=0)
-    return normalize_sequence(seq)
+        frames = [data]
+    return frames_to_sequence_v2(frames)
 
 
 if __name__ == "__main__":
