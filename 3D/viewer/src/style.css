@@ -161,6 +161,13 @@ input[type="range"] {
   margin-top: 16px;
 }
 
+.preset-buttons {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
 .button-row button {
   flex: 1;
 }
@@ -169,6 +176,11 @@ input[type="range"] {
 .text-button {
   color: #e5e7eb;
   background: #1e293b;
+}
+
+.preset-buttons .is-active {
+  color: #07111f;
+  background: #93c5fd;
 }
 
 .secondary-button:hover,

@@ -28,29 +28,57 @@ const DEFAULT_CAMERA_VIEW = Object.freeze({
   targetHeight: 1.42,
 });
 const DEFAULT_EXPOSURE = 1.08;
-const AVATURN_LIGHTING_PRESET = Object.freeze({
-  toneMappingExposure: DEFAULT_EXPOSURE,
-  hemisphere: {
-    groundColor: '#64748b',
-    intensity: 2.4,
-    skyColor: '#ffffff',
-  },
-  key: {
-    color: '#fff7ed',
-    intensity: 4.2,
-    position: [3.4, 6.25, 6.35],
-  },
-  fill: {
-    color: '#e0f2fe',
-    intensity: 1.4,
-    position: [-3.5, 2.4, 3],
-  },
-  rim: {
-    color: '#bfdbfe',
-    intensity: 2.2,
-    position: [-2.8, 2, -3],
-  },
+const LIGHTING_PRESETS = Object.freeze({
+  soft: Object.freeze({
+    label: 'Soft preset',
+    toneMappingExposure: DEFAULT_EXPOSURE,
+    hemisphere: {
+      groundColor: '#64748b',
+      intensity: 2.4,
+      skyColor: '#ffffff',
+    },
+    key: {
+      color: '#fff7ed',
+      intensity: 4.2,
+      position: [3.4, 6.25, 6.35],
+    },
+    fill: {
+      color: '#e0f2fe',
+      intensity: 1.4,
+      position: [-3.5, 2.4, 3],
+    },
+    spot: {
+      color: '#bfdbfe',
+      intensity: 0,
+      position: [-2.8, 2, -3],
+    },
+  }),
+  avaturn: Object.freeze({
+    label: 'Avaturn Ref preset',
+    toneMappingExposure: 0.15,
+    hemisphere: {
+      groundColor: '#64748b',
+      intensity: 2,
+      skyColor: '#ffffff',
+    },
+    key: {
+      color: '#fff7ed',
+      intensity: 12.5,
+      position: [3.4, 6.25, 6.35],
+    },
+    fill: {
+      color: '#e0f2fe',
+      intensity: 0,
+      position: [-3.5, 2.4, 3],
+    },
+    spot: {
+      color: '#bfdbfe',
+      intensity: 12.2,
+      position: [-2.8, 2, -3],
+    },
+  }),
 });
+const DEFAULT_LIGHTING_PRESET = 'soft';
 const urlParams = new URLSearchParams(window.location.search);
 
 const elements = {
@@ -84,6 +112,9 @@ const elements = {
   exposure: document.querySelector('#exposure'),
   exposureValue: document.querySelector('#exposure-value'),
   resetExposure: document.querySelector('#reset-exposure'),
+  lightingSoft: document.querySelector('#lighting-soft'),
+  lightingAvaturn: document.querySelector('#lighting-avaturn'),
+  lightingStatus: document.querySelector('#lighting-status'),
   sequenceMeta: document.querySelector('#sequence-meta'),
 };
 
@@ -119,18 +150,61 @@ function createDirectionalLight(config) {
   return light;
 }
 
-function applyLightingPreset(targetScene, targetRenderer, preset) {
+function createSpotLight(config) {
+  const light = new THREE.SpotLight(config.color, config.intensity);
+  light.position.set(...config.position);
+  light.angle = Math.PI / 3.5;
+  light.penumbra = 0.55;
+  light.decay = 1;
+  light.distance = 0;
+  return light;
+}
+
+function createLightingRig(targetScene) {
+  const rig = {
+    fill: createDirectionalLight(LIGHTING_PRESETS.soft.fill),
+    hemisphere: new THREE.HemisphereLight(
+      LIGHTING_PRESETS.soft.hemisphere.skyColor,
+      LIGHTING_PRESETS.soft.hemisphere.groundColor,
+      LIGHTING_PRESETS.soft.hemisphere.intensity,
+    ),
+    key: createDirectionalLight(LIGHTING_PRESETS.soft.key),
+    spot: createSpotLight(LIGHTING_PRESETS.soft.spot),
+  };
+
+  targetScene.add(rig.hemisphere, rig.key, rig.fill, rig.spot, rig.spot.target);
+  return rig;
+}
+
+function applyDirectionalConfig(light, config) {
+  light.color.set(config.color);
+  light.intensity = config.intensity;
+  light.position.set(...config.position);
+}
+
+function applySpotConfig(light, config) {
+  light.color.set(config.color);
+  light.intensity = config.intensity;
+  light.position.set(...config.position);
+}
+
+function applyLightingPreset(lightingRig, targetRenderer, presetName) {
+  const preset = LIGHTING_PRESETS[presetName] ?? LIGHTING_PRESETS[DEFAULT_LIGHTING_PRESET];
+
   targetRenderer.toneMapping = THREE.ACESFilmicToneMapping;
   targetRenderer.toneMappingExposure = preset.toneMappingExposure;
+  setInputValue(elements.exposure, preset.toneMappingExposure);
+  renderExposureValue(preset.toneMappingExposure);
 
-  targetScene.add(new THREE.HemisphereLight(
-    preset.hemisphere.skyColor,
-    preset.hemisphere.groundColor,
-    preset.hemisphere.intensity,
-  ));
-  targetScene.add(createDirectionalLight(preset.key));
-  targetScene.add(createDirectionalLight(preset.fill));
-  targetScene.add(createDirectionalLight(preset.rim));
+  lightingRig.hemisphere.color.set(preset.hemisphere.skyColor);
+  lightingRig.hemisphere.groundColor.set(preset.hemisphere.groundColor);
+  lightingRig.hemisphere.intensity = preset.hemisphere.intensity;
+  applyDirectionalConfig(lightingRig.key, preset.key);
+  applyDirectionalConfig(lightingRig.fill, preset.fill);
+  applySpotConfig(lightingRig.spot, preset.spot);
+  elements.lightingSoft.classList.toggle('is-active', presetName === 'soft');
+  elements.lightingAvaturn.classList.toggle('is-active', presetName === 'avaturn');
+  elements.lightingStatus.textContent = preset.label;
 }
 
 const camera = new THREE.PerspectiveCamera(
@@ -157,7 +231,8 @@ controls.target.set(0, DEFAULT_CAMERA_VIEW.targetHeight, 0);
 controls.enableDamping = true;
 controls.update();
 
-applyLightingPreset(scene, renderer, AVATURN_LIGHTING_PRESET);
+const lightingRig = createLightingRig(scene);
+applyLightingPreset(lightingRig, renderer, DEFAULT_LIGHTING_PRESET);
 
 const state = {
   dictionary: [],
@@ -294,6 +369,10 @@ function renderCameraValues(view = readCameraView()) {
   elements.cameraFovValue.textContent = String(Math.round(view.fov));
 }
 
+function renderExposureValue(exposure) {
+  elements.exposureValue.textContent = exposure.toFixed(2);
+}
+
 function applyCameraView(view = readCameraView()) {
   camera.position.set(0, view.height, view.distance);
   controls.target.set(0, view.targetHeight, 0);
@@ -314,13 +393,13 @@ function resetCameraView() {
 function applyExposure(value = Number(elements.exposure.value)) {
   const exposure = THREE.MathUtils.clamp(
     Number.isFinite(value) ? value : DEFAULT_EXPOSURE,
-    0.5,
+    0.05,
     1.5,
   );
 
   renderer.toneMappingExposure = exposure;
   elements.exposure.value = exposure.toFixed(2);
-  elements.exposureValue.textContent = exposure.toFixed(2);
+  renderExposureValue(exposure);
 }
 
 function resetExposure() {
@@ -905,6 +984,10 @@ function setupEvents() {
   elements.resetCamera.addEventListener('click', resetCameraView);
   elements.exposure.addEventListener('input', () => applyExposure());
   elements.resetExposure.addEventListener('click', resetExposure);
+  elements.lightingSoft.addEventListener('click', () =>
+    applyLightingPreset(lightingRig, renderer, 'soft'));
+  elements.lightingAvaturn.addEventListener('click', () =>
+    applyLightingPreset(lightingRig, renderer, 'avaturn'));
   elements.wordSearch.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       addTypedWord();
