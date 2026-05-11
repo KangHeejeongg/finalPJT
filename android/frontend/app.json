@@ -21,7 +21,16 @@
         "backgroundColor": "#ffffff"
       },
       "edgeToEdgeEnabled": true,
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA"
+      ],
+      "package": "com.devchaezerojj.frontend"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -35,7 +44,13 @@
         {
           "cameraPermission": "농인 모드에서 수어를 인식할 때 카메라를 사용해요."
         }
-      ]
-    ]
+      ],
+      "./plugins/withMediaPipeAssets"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "a1ab8ae3-a1a5-4599-83a7-59ac488e0aa9"
+      }
+    }
   }
 }

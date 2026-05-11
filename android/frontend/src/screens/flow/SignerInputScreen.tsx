@@ -1,9 +1,12 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { CameraView } from 'expo-camera';
-import type { RefObject } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import {
+  Camera,
+  useCameraDevice,
+  useCameraPermission,
+} from 'react-native-vision-camera';
 
 import { CameraGuideOverlay } from '@/components/CameraGuideOverlay';
 import { PageLayout } from '@/components/PageLayout';
@@ -11,7 +14,7 @@ import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
 import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
-import { useMediaPipeKeypoints } from '@/hooks/useMediaPipeKeypoints';
+import { debugLogFrames, useMediaPipeKeypoints } from '@/hooks/useMediaPipeKeypoints';
 import { useSignerDetectionState } from '@/hooks/useSignerDetectionState';
 import {
   colors,
@@ -35,7 +38,7 @@ import { RootStackParamList } from '@/navigation/RootStack';
 // 자동 startExtraction useEffect는 Stage 6 ErrorModal retry → JUMP_TO 'signer_recording' 흐름도 자연스럽게 받음.
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Flow'>;
 
-const MAX_RECORD_SEC = 10;
+const MAX_RECORD_SEC = 30;
 
 const formatTime = (total: number): string => {
   const m = String(Math.floor(total / 60)).padStart(2, '0');
@@ -47,12 +50,19 @@ export const SignerInputScreen = () => {
   const navigation = useNavigation<Navigation>();
   const { state, dispatch, setPendingSignFrames } = useFlow();
   const haptic = useHaptic();
-  const cameraRef = useRef<CameraView>(null);
-  const mp = useMediaPipeKeypoints(cameraRef);
+  const mp = useMediaPipeKeypoints();
+  const { hasPermission, requestPermission } = useCameraPermission();
+
+  useEffect(() => {
+    if (!hasPermission) {
+      void requestPermission();
+    }
+  }, [hasPermission, requestPermission]);
 
   const isRecording = state === 'signer_recording';
 
   // signer_recording 진입 시 자동 startExtraction (Stage 6 ErrorModal retry 흐름 포함)
+  // maxDurationSec(30s) 도달 시 사용자가 "수어 완료" 안 눌러도 자동으로 frames 전달 + 다음 화면.
   const autoStartedRef = useRef(false);
   useEffect(() => {
     if (state !== 'signer_recording') {
@@ -61,8 +71,13 @@ export const SignerInputScreen = () => {
     }
     if (autoStartedRef.current) return;
     autoStartedRef.current = true;
-    mp.startExtraction(MAX_RECORD_SEC);
-  }, [state, mp]);
+    mp.startExtraction(MAX_RECORD_SEC, (frames) => {
+      debugLogFrames(frames);
+      haptic.medium();
+      setPendingSignFrames(frames);
+      dispatch({ type: 'STOP_INPUT' });
+    });
+  }, [state, mp, haptic, setPendingSignFrames, dispatch]);
 
   const handleStart = () => {
     haptic.medium();
@@ -77,7 +92,6 @@ export const SignerInputScreen = () => {
   if (isRecording) {
     return (
       <SignerRecordingMode
-        cameraRef={cameraRef}
         mp={mp}
         onClose={handleClose}
         onCancel={() => {
@@ -87,6 +101,7 @@ export const SignerInputScreen = () => {
         onStop={() => {
           haptic.medium();
           const frames = mp.stopExtraction();
+          debugLogFrames(frames);
           setPendingSignFrames(frames);
           dispatch({ type: 'STOP_INPUT' });
         }}
@@ -125,7 +140,6 @@ export const SignerInputScreen = () => {
 
 // Recording 모드 — front 카메라 + 좌우 미러링 (셀카) + 자동 REC + 좌·우 액션.
 type RecordingProps = {
-  cameraRef: RefObject<CameraView | null>;
   mp: ReturnType<typeof useMediaPipeKeypoints>;
   onClose: () => void;
   onCancel: () => void;
@@ -133,12 +147,12 @@ type RecordingProps = {
 };
 
 const SignerRecordingMode = ({
-  cameraRef,
   mp,
   onClose,
   onCancel,
   onStop,
 }: RecordingProps) => {
+  const device = useCameraDevice('front');
   const { kind } = useSignerDetectionState(true);
   const [recSeconds, setRecSeconds] = useState(0);
 
@@ -180,11 +194,17 @@ const SignerRecordingMode = ({
       }
     >
       <View style={styles.cameraStage}>
-        <CameraView
-          ref={cameraRef}
-          style={[StyleSheet.absoluteFillObject, styles.cameraMirrored]}
-          facing="front"
-        />
+        {device ? (
+          <Camera
+            style={[StyleSheet.absoluteFillObject, styles.cameraMirrored]}
+            device={device}
+            isActive={true}
+            frameProcessor={mp.frameProcessor}
+            pixelFormat="rgb"
+          />
+        ) : (
+          <View style={[StyleSheet.absoluteFillObject, styles.cameraFallback]} />
+        )}
         <CameraGuideOverlay />
 
         <View style={styles.statusOverlay}>
@@ -272,6 +292,9 @@ const styles = StyleSheet.create({
   // front 카메라 좌우 미러링 (셀카 — 농인이 자기 수어 보면서 입력)
   cameraMirrored: {
     transform: [{ scaleX: -1 }],
+  },
+  cameraFallback: {
+    backgroundColor: '#000',
   },
   dimOverlay: {
     ...StyleSheet.absoluteFillObject,
