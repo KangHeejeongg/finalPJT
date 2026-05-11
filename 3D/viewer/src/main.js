@@ -21,8 +21,15 @@ import {
 
 const WORD_RENDER_LIMIT = 160;
 const DEFAULT_TRANSITION_FRAMES = 12;
+const DEFAULT_CAMERA_VIEW = Object.freeze({
+  distance: 2.28,
+  fov: 28,
+  height: 1.42,
+  targetHeight: 1.42,
+});
+const DEFAULT_EXPOSURE = 1.08;
 const AVATURN_LIGHTING_PRESET = Object.freeze({
-  toneMappingExposure: 1.08,
+  toneMappingExposure: DEFAULT_EXPOSURE,
   hemisphere: {
     groundColor: '#64748b',
     intensity: 2.4,
@@ -65,6 +72,18 @@ const elements = {
   faceMode: document.querySelector('#face-mode'),
   frameRange: document.querySelector('#frame-range'),
   frameNumber: document.querySelector('#frame-number'),
+  cameraDistance: document.querySelector('#camera-distance'),
+  cameraDistanceValue: document.querySelector('#camera-distance-value'),
+  cameraHeight: document.querySelector('#camera-height'),
+  cameraHeightValue: document.querySelector('#camera-height-value'),
+  targetHeight: document.querySelector('#target-height'),
+  targetHeightValue: document.querySelector('#target-height-value'),
+  cameraFov: document.querySelector('#camera-fov'),
+  cameraFovValue: document.querySelector('#camera-fov-value'),
+  resetCamera: document.querySelector('#reset-camera'),
+  exposure: document.querySelector('#exposure'),
+  exposureValue: document.querySelector('#exposure-value'),
+  resetExposure: document.querySelector('#reset-exposure'),
   sequenceMeta: document.querySelector('#sequence-meta'),
 };
 
@@ -115,12 +134,12 @@ function applyLightingPreset(targetScene, targetRenderer, preset) {
 }
 
 const camera = new THREE.PerspectiveCamera(
-  28,
+  DEFAULT_CAMERA_VIEW.fov,
   elements.canvas.clientWidth / elements.canvas.clientHeight,
   0.1,
   100,
 );
-camera.position.set(0, 1.42, 2.28);
+camera.position.set(0, DEFAULT_CAMERA_VIEW.height, DEFAULT_CAMERA_VIEW.distance);
 
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -134,7 +153,7 @@ scene.environment = environment;
 pmremGenerator.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.set(0, 1.42, 0);
+controls.target.set(0, DEFAULT_CAMERA_VIEW.targetHeight, 0);
 controls.enableDamping = true;
 controls.update();
 
@@ -253,6 +272,59 @@ function shouldUseInterpolation() {
 
 function shouldUseModelDefaultFace() {
   return elements.faceMode.value === 'default';
+}
+
+function setInputValue(input, value) {
+  input.value = String(value);
+}
+
+function readCameraView() {
+  return {
+    distance: Number(elements.cameraDistance.value) || DEFAULT_CAMERA_VIEW.distance,
+    fov: Number(elements.cameraFov.value) || DEFAULT_CAMERA_VIEW.fov,
+    height: Number(elements.cameraHeight.value) || DEFAULT_CAMERA_VIEW.height,
+    targetHeight: Number(elements.targetHeight.value) || DEFAULT_CAMERA_VIEW.targetHeight,
+  };
+}
+
+function renderCameraValues(view = readCameraView()) {
+  elements.cameraDistanceValue.textContent = view.distance.toFixed(2);
+  elements.cameraHeightValue.textContent = view.height.toFixed(2);
+  elements.targetHeightValue.textContent = view.targetHeight.toFixed(2);
+  elements.cameraFovValue.textContent = String(Math.round(view.fov));
+}
+
+function applyCameraView(view = readCameraView()) {
+  camera.position.set(0, view.height, view.distance);
+  controls.target.set(0, view.targetHeight, 0);
+  camera.fov = view.fov;
+  camera.updateProjectionMatrix();
+  controls.update();
+  renderCameraValues(view);
+}
+
+function resetCameraView() {
+  setInputValue(elements.cameraDistance, DEFAULT_CAMERA_VIEW.distance);
+  setInputValue(elements.cameraHeight, DEFAULT_CAMERA_VIEW.height);
+  setInputValue(elements.targetHeight, DEFAULT_CAMERA_VIEW.targetHeight);
+  setInputValue(elements.cameraFov, DEFAULT_CAMERA_VIEW.fov);
+  applyCameraView(DEFAULT_CAMERA_VIEW);
+}
+
+function applyExposure(value = Number(elements.exposure.value)) {
+  const exposure = THREE.MathUtils.clamp(
+    Number.isFinite(value) ? value : DEFAULT_EXPOSURE,
+    0.5,
+    1.5,
+  );
+
+  renderer.toneMappingExposure = exposure;
+  elements.exposure.value = exposure.toFixed(2);
+  elements.exposureValue.textContent = exposure.toFixed(2);
+}
+
+function resetExposure() {
+  applyExposure(DEFAULT_EXPOSURE);
 }
 
 async function fetchJson(url) {
@@ -822,6 +894,17 @@ function setupEvents() {
     stopPlayback();
     showFrame(elements.frameNumber.value);
   });
+  [
+    elements.cameraDistance,
+    elements.cameraHeight,
+    elements.targetHeight,
+    elements.cameraFov,
+  ].forEach((input) => {
+    input.addEventListener('input', () => applyCameraView());
+  });
+  elements.resetCamera.addEventListener('click', resetCameraView);
+  elements.exposure.addEventListener('input', () => applyExposure());
+  elements.resetExposure.addEventListener('click', resetExposure);
   elements.wordSearch.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       addTypedWord();
@@ -919,6 +1002,8 @@ function animate() {
 }
 
 setupEvents();
+applyCameraView(DEFAULT_CAMERA_VIEW);
+applyExposure(DEFAULT_EXPOSURE);
 renderSelectedWords();
 renderSentenceMeta();
 loadDictionary().catch((error) => {

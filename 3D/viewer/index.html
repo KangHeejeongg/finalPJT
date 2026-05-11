@@ -74,6 +74,44 @@
         </section>
 
         <section class="panel-section">
+          <div class="section-title-row">
+            <h2>Camera</h2>
+            <button id="reset-camera" type="button" class="text-button">Reset</button>
+          </div>
+          <div class="camera-grid">
+            <label>
+              Distance <span id="camera-distance-value">2.28</span>
+              <input id="camera-distance" type="range" min="1.4" max="3.5" step="0.01" value="2.28" />
+            </label>
+            <label>
+              Camera Height <span id="camera-height-value">1.42</span>
+              <input id="camera-height" type="range" min="1" max="1.8" step="0.01" value="1.42" />
+            </label>
+            <label>
+              Target Height <span id="target-height-value">1.42</span>
+              <input id="target-height" type="range" min="1" max="1.8" step="0.01" value="1.42" />
+            </label>
+            <label>
+              FOV <span id="camera-fov-value">28</span>
+              <input id="camera-fov" type="range" min="20" max="40" step="1" value="28" />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-title-row">
+            <h2>Exposure</h2>
+            <button id="reset-exposure" type="button" class="text-button">Reset</button>
+          </div>
+          <div class="camera-grid">
+            <label>
+              Tone Mapping Exposure <span id="exposure-value">1.08</span>
+              <input id="exposure" type="range" min="0.5" max="1.5" step="0.01" value="1.08" />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section">
           <label class="field-label" for="frame-range">Frame</label>
           <div class="inline-row">
             <input id="frame-range" type="range" min="0" max="0" value="0" />
