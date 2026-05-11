@@ -3,6 +3,13 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { AfterimagePass } from 'three/examples/jsm/postprocessing/AfterimagePass.js';
+import { BrightnessContrastShader } from 'three/examples/jsm/shaders/BrightnessContrastShader.js';
 import {
   DEFAULT_FACE_MODE,
   computeHeadFaceStrategy,
@@ -79,6 +86,54 @@ const LIGHTING_PRESETS = Object.freeze({
   }),
 });
 const DEFAULT_LIGHTING_PRESET = 'soft';
+const MOTION_BLUR_MODES = Object.freeze({
+  afterimage: 'afterimage',
+  off: 'off',
+  velocity: 'velocity',
+});
+const DEFAULT_POST_FX = Object.freeze({
+  bloomEnabled: true,
+  bloomStrength: 0.1,
+  brightness: 0,
+  contrast: 0.14,
+  enabled: true,
+  motionAmount: 0.1,
+  motionMode: MOTION_BLUR_MODES.afterimage,
+});
+const VelocityMotionBlurShader = {
+  name: 'VelocityMotionBlurShader',
+  uniforms: {
+    amount: { value: 0 },
+    direction: { value: new THREE.Vector2(0, 0) },
+    tDiffuse: { value: null },
+  },
+  vertexShader: `
+    varying vec2 vUv;
+
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: `
+    uniform float amount;
+    uniform vec2 direction;
+    uniform sampler2D tDiffuse;
+    varying vec2 vUv;
+
+    void main() {
+      vec2 blur = direction * amount;
+      vec4 color = texture2D(tDiffuse, vUv) * 0.28;
+      color += texture2D(tDiffuse, vUv - blur * 0.25) * 0.18;
+      color += texture2D(tDiffuse, vUv + blur * 0.25) * 0.18;
+      color += texture2D(tDiffuse, vUv - blur * 0.55) * 0.13;
+      color += texture2D(tDiffuse, vUv + blur * 0.55) * 0.13;
+      color += texture2D(tDiffuse, vUv - blur) * 0.05;
+      color += texture2D(tDiffuse, vUv + blur) * 0.05;
+      gl_FragColor = color;
+    }
+  `,
+};
 const urlParams = new URLSearchParams(window.location.search);
 
 const elements = {
@@ -115,6 +170,24 @@ const elements = {
   lightingSoft: document.querySelector('#lighting-soft'),
   lightingAvaturn: document.querySelector('#lighting-avaturn'),
   lightingStatus: document.querySelector('#lighting-status'),
+  postFxOn: document.querySelector('#post-fx-on'),
+  postFxOff: document.querySelector('#post-fx-off'),
+  postFxAvaturn: document.querySelector('#post-fx-avaturn'),
+  resetPostFx: document.querySelector('#reset-post-fx'),
+  brightness: document.querySelector('#brightness'),
+  brightnessValue: document.querySelector('#brightness-value'),
+  contrast: document.querySelector('#contrast'),
+  contrastValue: document.querySelector('#contrast-value'),
+  bloomOn: document.querySelector('#bloom-on'),
+  bloomOff: document.querySelector('#bloom-off'),
+  bloomStrength: document.querySelector('#bloom-strength'),
+  bloomStrengthValue: document.querySelector('#bloom-strength-value'),
+  motionOff: document.querySelector('#motion-off'),
+  motionAfterimage: document.querySelector('#motion-afterimage'),
+  motionVelocity: document.querySelector('#motion-velocity'),
+  motionAmount: document.querySelector('#motion-amount'),
+  motionAmountValue: document.querySelector('#motion-amount-value'),
+  postFxStatus: document.querySelector('#post-fx-status'),
   sequenceMeta: document.querySelector('#sequence-meta'),
 };
 
@@ -233,6 +306,7 @@ controls.update();
 
 const lightingRig = createLightingRig(scene);
 applyLightingPreset(lightingRig, renderer, DEFAULT_LIGHTING_PRESET);
+let postFx;
 
 const state = {
   dictionary: [],
@@ -244,6 +318,7 @@ const state = {
   playbackAnimationFrame: null,
   playbackStartedAt: 0,
   loadedOnce: false,
+  postFx: { ...DEFAULT_POST_FX },
 };
 
 const avatarState = {
@@ -404,6 +479,259 @@ function applyExposure(value = Number(elements.exposure.value)) {
 
 function resetExposure() {
   applyExposure(DEFAULT_EXPOSURE);
+}
+
+function readClampedNumber(input, fallback, min, max) {
+  const value = Number(input.value);
+  return THREE.MathUtils.clamp(Number.isFinite(value) ? value : fallback, min, max);
+}
+
+function createPostProcessing() {
+  const size = new THREE.Vector2();
+  renderer.getSize(size);
+
+  const composer = new EffectComposer(renderer);
+  const renderPass = new RenderPass(scene, camera);
+  const brightnessContrastPass = new ShaderPass(BrightnessContrastShader);
+  const bloomPass = new UnrealBloomPass(size, DEFAULT_POST_FX.bloomStrength, 0.08, 0.88);
+  const velocityPass = new ShaderPass(VelocityMotionBlurShader);
+  const afterimagePass = new AfterimagePass();
+  const outputPass = new OutputPass();
+
+  composer.addPass(renderPass);
+  composer.addPass(brightnessContrastPass);
+  composer.addPass(bloomPass);
+  composer.addPass(velocityPass);
+  composer.addPass(afterimagePass);
+  composer.addPass(outputPass);
+
+  return {
+    afterimagePass,
+    bloomPass,
+    brightnessContrastPass,
+    composer,
+    outputPass,
+    renderPass,
+    velocityPass,
+  };
+}
+
+function clampPostFxState(values) {
+  return {
+    bloomEnabled: Boolean(values.bloomEnabled),
+    bloomStrength: THREE.MathUtils.clamp(Number(values.bloomStrength) || 0, 0, 0.5),
+    brightness: THREE.MathUtils.clamp(Number(values.brightness) || 0, -0.3, 0.3),
+    contrast: THREE.MathUtils.clamp(Number(values.contrast) || 0, -0.3, 0.3),
+    enabled: Boolean(values.enabled),
+    motionAmount: THREE.MathUtils.clamp(Number(values.motionAmount) || 0, 0, 0.2),
+    motionMode: Object.values(MOTION_BLUR_MODES).includes(values.motionMode)
+      ? values.motionMode
+      : DEFAULT_POST_FX.motionMode,
+  };
+}
+
+function setButtonActive(button, active) {
+  button.classList.toggle('is-active', active);
+  button.classList.toggle('secondary-button', !active);
+}
+
+function setPostFxInputs(values) {
+  setInputValue(elements.brightness, values.brightness.toFixed(2));
+  setInputValue(elements.contrast, values.contrast.toFixed(2));
+  setInputValue(elements.bloomStrength, values.bloomStrength.toFixed(2));
+  setInputValue(elements.motionAmount, values.motionAmount.toFixed(2));
+}
+
+function renderPostFxValues(values = state.postFx) {
+  elements.brightnessValue.textContent = values.brightness.toFixed(2);
+  elements.contrastValue.textContent = values.contrast.toFixed(2);
+  elements.bloomStrengthValue.textContent = values.bloomStrength.toFixed(2);
+  elements.motionAmountValue.textContent = values.motionAmount.toFixed(2);
+}
+
+function activePostFxPasses(values = state.postFx) {
+  if (!values.enabled) {
+    return ['Renderer'];
+  }
+
+  const passes = ['Render', 'BrightnessContrast'];
+  if (values.bloomEnabled) {
+    passes.push('Bloom');
+  }
+  if (values.motionMode === MOTION_BLUR_MODES.afterimage) {
+    passes.push('Afterimage');
+  }
+  if (values.motionMode === MOTION_BLUR_MODES.velocity) {
+    passes.push('Velocity');
+  }
+  passes.push('Output');
+  return passes;
+}
+
+function updatePostFxStatus() {
+  const values = state.postFx;
+  const motionLabel = values.motionMode === MOTION_BLUR_MODES.velocity
+    ? 'Velocity experimental'
+    : values.motionMode;
+
+  elements.postFxStatus.textContent =
+    `Post FX ${values.enabled ? 'ON' : 'OFF'} | Motion ${motionLabel} | Passes: ${activePostFxPasses(values).join(' > ')}`;
+}
+
+function updatePostFxButtons(values = state.postFx) {
+  setButtonActive(elements.postFxOn, values.enabled);
+  setButtonActive(elements.postFxOff, !values.enabled);
+  setButtonActive(elements.bloomOn, values.bloomEnabled);
+  setButtonActive(elements.bloomOff, !values.bloomEnabled);
+  setButtonActive(elements.motionOff, values.motionMode === MOTION_BLUR_MODES.off);
+  setButtonActive(elements.motionAfterimage, values.motionMode === MOTION_BLUR_MODES.afterimage);
+  setButtonActive(elements.motionVelocity, values.motionMode === MOTION_BLUR_MODES.velocity);
+}
+
+function applyPostFxState(nextValues) {
+  const values = clampPostFxState({
+    ...state.postFx,
+    ...nextValues,
+  });
+  state.postFx = values;
+
+  setPostFxInputs(values);
+  renderPostFxValues(values);
+  updatePostFxButtons(values);
+
+  if (postFx) {
+    postFx.brightnessContrastPass.uniforms.brightness.value = values.brightness;
+    postFx.brightnessContrastPass.uniforms.contrast.value = values.contrast;
+
+    postFx.bloomPass.enabled = values.bloomEnabled;
+    postFx.bloomPass.strength = values.bloomStrength;
+    postFx.bloomPass.radius = 0.08;
+    postFx.bloomPass.threshold = 0.88;
+
+    postFx.afterimagePass.enabled = values.motionMode === MOTION_BLUR_MODES.afterimage;
+    postFx.afterimagePass.uniforms.damp.value = values.motionAmount === 0
+      ? 0
+      : THREE.MathUtils.clamp(0.82 + values.motionAmount * 0.8, 0, 0.98);
+
+    postFx.velocityPass.enabled = values.motionMode === MOTION_BLUR_MODES.velocity;
+    postFx.velocityPass.uniforms.amount.value = values.motionAmount;
+  }
+
+  updatePostFxStatus();
+}
+
+function applyAvaturnPostFxPreset() {
+  applyPostFxState(DEFAULT_POST_FX);
+}
+
+function applyPostFxFromControls() {
+  applyPostFxState({
+    bloomStrength: readClampedNumber(elements.bloomStrength, DEFAULT_POST_FX.bloomStrength, 0, 0.5),
+    brightness: readClampedNumber(elements.brightness, DEFAULT_POST_FX.brightness, -0.3, 0.3),
+    contrast: readClampedNumber(elements.contrast, DEFAULT_POST_FX.contrast, -0.3, 0.3),
+    motionAmount: readClampedNumber(elements.motionAmount, DEFAULT_POST_FX.motionAmount, 0, 0.2),
+  });
+}
+
+function readKeypoint2D(points, index) {
+  const offset = index * 3;
+  if (!Array.isArray(points) || offset + 1 >= points.length) {
+    return null;
+  }
+
+  const x = Number(points[offset]);
+  const y = Number(points[offset + 1]);
+  const confidence = Number(points[offset + 2] ?? 1);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || confidence <= 0.001) {
+    return null;
+  }
+
+  return { x, y };
+}
+
+function readKeypoint3DAs2D(points, index) {
+  const offset = index * 4;
+  if (!Array.isArray(points) || offset + 1 >= points.length) {
+    return null;
+  }
+
+  const x = Number(points[offset]);
+  const y = Number(points[offset + 1]);
+  const confidence = Number(points[offset + 3] ?? 1);
+  if (!Number.isFinite(x) || !Number.isFinite(y) || confidence <= 0.001) {
+    return null;
+  }
+
+  return { x, y };
+}
+
+function accumulateMotionSample(total, currentPoint, previousPoint) {
+  if (!currentPoint || !previousPoint) {
+    return total;
+  }
+
+  total.x += currentPoint.x - previousPoint.x;
+  total.y += currentPoint.y - previousPoint.y;
+  total.count += 1;
+  return total;
+}
+
+function accumulateFrameMotion(total, currentPoints, previousPoints, indices, reader) {
+  indices.forEach((index) => {
+    accumulateMotionSample(
+      total,
+      reader(currentPoints, index),
+      reader(previousPoints, index),
+    );
+  });
+}
+
+function computeFrameMotionVector() {
+  const frames = sentenceFrames();
+  const frameIndex = state.currentFrameIndex;
+  if (
+    state.postFx.motionMode !== MOTION_BLUR_MODES.velocity
+    || frameIndex <= 0
+    || frameIndex >= frames.length
+  ) {
+    return new THREE.Vector2(0, 0);
+  }
+
+  const current = frames[frameIndex]?.people || {};
+  const previous = frames[frameIndex - 1]?.people || {};
+  const total = { count: 0, x: 0, y: 0 };
+
+  accumulateFrameMotion(total, current.pose_keypoints_2d, previous.pose_keypoints_2d, [2, 3, 4, 5, 6, 7], readKeypoint2D);
+  accumulateFrameMotion(total, current.hand_left_keypoints_2d, previous.hand_left_keypoints_2d, [0, 4, 8, 12, 16, 20], readKeypoint2D);
+  accumulateFrameMotion(total, current.hand_right_keypoints_2d, previous.hand_right_keypoints_2d, [0, 4, 8, 12, 16, 20], readKeypoint2D);
+
+  if (!total.count) {
+    accumulateFrameMotion(total, current.pose_keypoints_3d, previous.pose_keypoints_3d, [2, 3, 4, 5, 6, 7], readKeypoint3DAs2D);
+    accumulateFrameMotion(total, current.hand_left_keypoints_3d, previous.hand_left_keypoints_3d, [0, 4, 8, 12, 16, 20], readKeypoint3DAs2D);
+    accumulateFrameMotion(total, current.hand_right_keypoints_3d, previous.hand_right_keypoints_3d, [0, 4, 8, 12, 16, 20], readKeypoint3DAs2D);
+  }
+
+  if (!total.count) {
+    return new THREE.Vector2(0, 0);
+  }
+
+  const averageX = total.x / total.count;
+  const averageY = total.y / total.count;
+  const pixelLikeScale = Math.max(Math.abs(averageX), Math.abs(averageY)) > 2 ? 1 / 900 : 0.7;
+
+  return new THREE.Vector2(
+    THREE.MathUtils.clamp(averageX * pixelLikeScale, -0.025, 0.025),
+    THREE.MathUtils.clamp(-averageY * pixelLikeScale, -0.025, 0.025),
+  );
+}
+
+function updateVelocityBlurPass() {
+  if (!postFx || state.postFx.motionMode !== MOTION_BLUR_MODES.velocity) {
+    return;
+  }
+
+  postFx.velocityPass.uniforms.direction.value.copy(computeFrameMotionVector());
+  postFx.velocityPass.uniforms.amount.value = state.postFx.motionAmount;
 }
 
 async function fetchJson(url) {
@@ -988,6 +1316,21 @@ function setupEvents() {
     applyLightingPreset(lightingRig, renderer, 'soft'));
   elements.lightingAvaturn.addEventListener('click', () =>
     applyLightingPreset(lightingRig, renderer, 'avaturn'));
+  elements.postFxOn.addEventListener('click', () => applyPostFxState({ enabled: true }));
+  elements.postFxOff.addEventListener('click', () => applyPostFxState({ enabled: false }));
+  elements.postFxAvaturn.addEventListener('click', applyAvaturnPostFxPreset);
+  elements.resetPostFx.addEventListener('click', applyAvaturnPostFxPreset);
+  elements.brightness.addEventListener('input', applyPostFxFromControls);
+  elements.contrast.addEventListener('input', applyPostFxFromControls);
+  elements.bloomOn.addEventListener('click', () => applyPostFxState({ bloomEnabled: true }));
+  elements.bloomOff.addEventListener('click', () => applyPostFxState({ bloomEnabled: false }));
+  elements.bloomStrength.addEventListener('input', applyPostFxFromControls);
+  elements.motionOff.addEventListener('click', () => applyPostFxState({ motionMode: MOTION_BLUR_MODES.off }));
+  elements.motionAfterimage.addEventListener('click', () =>
+    applyPostFxState({ motionMode: MOTION_BLUR_MODES.afterimage }));
+  elements.motionVelocity.addEventListener('click', () =>
+    applyPostFxState({ motionMode: MOTION_BLUR_MODES.velocity }));
+  elements.motionAmount.addEventListener('input', applyPostFxFromControls);
   elements.wordSearch.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       addTypedWord();
@@ -1074,16 +1417,28 @@ function onResize() {
   camera.aspect = width / height;
   camera.updateProjectionMatrix();
   renderer.setSize(width, height);
+  postFx?.composer.setSize(width, height);
+  postFx?.bloomPass.setSize(width, height);
+  postFx?.afterimagePass.setSize(width, height);
 }
 
 window.addEventListener('resize', onResize);
 
 function animate() {
   controls.update();
-  renderer.render(scene, camera);
+  updateVelocityBlurPass();
+
+  if (state.postFx.enabled) {
+    postFx.composer.render();
+  } else {
+    renderer.render(scene, camera);
+  }
+
   window.requestAnimationFrame(animate);
 }
 
+postFx = createPostProcessing();
+applyPostFxState(DEFAULT_POST_FX);
 setupEvents();
 applyCameraView(DEFAULT_CAMERA_VIEW);
 applyExposure(DEFAULT_EXPOSURE);
