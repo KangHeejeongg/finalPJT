@@ -175,7 +175,8 @@ class SpeechToSignService:
 
         with timer.step("keypoint_payload"):
             try:
-                keypoint_payload = glosses_to_keypoint_payload(glosses)
+                keypoint_result = glosses_to_keypoint_payload(glosses)
+                keypoint_payload = keypoint_result["payload"]
             except PipelineStageError:
                 raise
             except Exception as exc:
@@ -201,9 +202,9 @@ class SpeechToSignService:
                     status_code=500,
                 ) from exc
 
-        resolved: list[str] = []
-        missing = glosses
-        coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
+        resolved = keypoint_result["resolved_glosses"]
+        missing = keypoint_result["missing_glosses"]
+        coverage = keypoint_result["coverage"]
 
         return {
             "korean": korean,
