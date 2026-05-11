@@ -3,12 +3,14 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { LUTImageLoader } from 'three/examples/jsm/loaders/LUTImageLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { AfterimagePass } from 'three/examples/jsm/postprocessing/AfterimagePass.js';
+import { LUTPass } from 'three/examples/jsm/postprocessing/LUTPass.js';
 import { BrightnessContrastShader } from 'three/examples/jsm/shaders/BrightnessContrastShader.js';
 import {
   DEFAULT_FACE_MODE,
@@ -97,6 +99,8 @@ const DEFAULT_POST_FX = Object.freeze({
   brightness: 0,
   contrast: 0.14,
   enabled: true,
+  lutEnabled: true,
+  lutIntensity: 1,
   motionAmount: 0.1,
   motionMode: MOTION_BLUR_MODES.afterimage,
 });
@@ -182,6 +186,10 @@ const elements = {
   bloomOff: document.querySelector('#bloom-off'),
   bloomStrength: document.querySelector('#bloom-strength'),
   bloomStrengthValue: document.querySelector('#bloom-strength-value'),
+  lutOn: document.querySelector('#lut-on'),
+  lutOff: document.querySelector('#lut-off'),
+  lutIntensity: document.querySelector('#lut-intensity'),
+  lutIntensityValue: document.querySelector('#lut-intensity-value'),
   motionOff: document.querySelector('#motion-off'),
   motionAfterimage: document.querySelector('#motion-afterimage'),
   motionVelocity: document.querySelector('#motion-velocity'),
@@ -494,6 +502,7 @@ function createPostProcessing() {
   const renderPass = new RenderPass(scene, camera);
   const brightnessContrastPass = new ShaderPass(BrightnessContrastShader);
   const bloomPass = new UnrealBloomPass(size, DEFAULT_POST_FX.bloomStrength, 0.08, 0.88);
+  const lutPass = new LUTPass({ intensity: DEFAULT_POST_FX.lutIntensity });
   const velocityPass = new ShaderPass(VelocityMotionBlurShader);
   const afterimagePass = new AfterimagePass();
   const outputPass = new OutputPass();
@@ -501,6 +510,7 @@ function createPostProcessing() {
   composer.addPass(renderPass);
   composer.addPass(brightnessContrastPass);
   composer.addPass(bloomPass);
+  composer.addPass(lutPass);
   composer.addPass(velocityPass);
   composer.addPass(afterimagePass);
   composer.addPass(outputPass);
@@ -510,6 +520,8 @@ function createPostProcessing() {
     bloomPass,
     brightnessContrastPass,
     composer,
+    lutLoaded: false,
+    lutPass,
     outputPass,
     renderPass,
     velocityPass,
@@ -523,6 +535,8 @@ function clampPostFxState(values) {
     brightness: THREE.MathUtils.clamp(Number(values.brightness) || 0, -0.3, 0.3),
     contrast: THREE.MathUtils.clamp(Number(values.contrast) || 0, -0.3, 0.3),
     enabled: Boolean(values.enabled),
+    lutEnabled: Boolean(values.lutEnabled),
+    lutIntensity: THREE.MathUtils.clamp(Number(values.lutIntensity) || 0, 0, 1),
     motionAmount: THREE.MathUtils.clamp(Number(values.motionAmount) || 0, 0, 0.2),
     motionMode: Object.values(MOTION_BLUR_MODES).includes(values.motionMode)
       ? values.motionMode
@@ -539,6 +553,7 @@ function setPostFxInputs(values) {
   setInputValue(elements.brightness, values.brightness.toFixed(2));
   setInputValue(elements.contrast, values.contrast.toFixed(2));
   setInputValue(elements.bloomStrength, values.bloomStrength.toFixed(2));
+  setInputValue(elements.lutIntensity, values.lutIntensity.toFixed(2));
   setInputValue(elements.motionAmount, values.motionAmount.toFixed(2));
 }
 
@@ -546,6 +561,7 @@ function renderPostFxValues(values = state.postFx) {
   elements.brightnessValue.textContent = values.brightness.toFixed(2);
   elements.contrastValue.textContent = values.contrast.toFixed(2);
   elements.bloomStrengthValue.textContent = values.bloomStrength.toFixed(2);
+  elements.lutIntensityValue.textContent = values.lutIntensity.toFixed(2);
   elements.motionAmountValue.textContent = values.motionAmount.toFixed(2);
 }
 
@@ -557,6 +573,9 @@ function activePostFxPasses(values = state.postFx) {
   const passes = ['Render', 'BrightnessContrast'];
   if (values.bloomEnabled) {
     passes.push('Bloom');
+  }
+  if (values.lutEnabled) {
+    passes.push(postFx?.lutLoaded ? 'LUT fall.png' : 'LUT loading');
   }
   if (values.motionMode === MOTION_BLUR_MODES.afterimage) {
     passes.push('Afterimage');
@@ -583,6 +602,8 @@ function updatePostFxButtons(values = state.postFx) {
   setButtonActive(elements.postFxOff, !values.enabled);
   setButtonActive(elements.bloomOn, values.bloomEnabled);
   setButtonActive(elements.bloomOff, !values.bloomEnabled);
+  setButtonActive(elements.lutOn, values.lutEnabled);
+  setButtonActive(elements.lutOff, !values.lutEnabled);
   setButtonActive(elements.motionOff, values.motionMode === MOTION_BLUR_MODES.off);
   setButtonActive(elements.motionAfterimage, values.motionMode === MOTION_BLUR_MODES.afterimage);
   setButtonActive(elements.motionVelocity, values.motionMode === MOTION_BLUR_MODES.velocity);
@@ -608,6 +629,9 @@ function applyPostFxState(nextValues) {
     postFx.bloomPass.radius = 0.08;
     postFx.bloomPass.threshold = 0.88;
 
+    postFx.lutPass.enabled = values.lutEnabled && postFx.lutLoaded;
+    postFx.lutPass.intensity = values.lutIntensity;
+
     postFx.afterimagePass.enabled = values.motionMode === MOTION_BLUR_MODES.afterimage;
     postFx.afterimagePass.uniforms.damp.value = values.motionAmount === 0
       ? 0
@@ -629,8 +653,28 @@ function applyPostFxFromControls() {
     bloomStrength: readClampedNumber(elements.bloomStrength, DEFAULT_POST_FX.bloomStrength, 0, 0.5),
     brightness: readClampedNumber(elements.brightness, DEFAULT_POST_FX.brightness, -0.3, 0.3),
     contrast: readClampedNumber(elements.contrast, DEFAULT_POST_FX.contrast, -0.3, 0.3),
+    lutIntensity: readClampedNumber(elements.lutIntensity, DEFAULT_POST_FX.lutIntensity, 0, 1),
     motionAmount: readClampedNumber(elements.motionAmount, DEFAULT_POST_FX.motionAmount, 0, 0.2),
   });
+}
+
+function loadLutTexture() {
+  const loader = new LUTImageLoader();
+  loader.load(
+    '/lut/fall.png',
+    (lut) => {
+      postFx.lutPass.lut = lut.texture3D;
+      postFx.lutLoaded = true;
+      applyPostFxState(state.postFx);
+    },
+    undefined,
+    (error) => {
+      console.error(error);
+      postFx.lutLoaded = false;
+      postFx.lutPass.enabled = false;
+      updatePostFxStatus();
+    },
+  );
 }
 
 function readKeypoint2D(points, index) {
@@ -1325,6 +1369,9 @@ function setupEvents() {
   elements.bloomOn.addEventListener('click', () => applyPostFxState({ bloomEnabled: true }));
   elements.bloomOff.addEventListener('click', () => applyPostFxState({ bloomEnabled: false }));
   elements.bloomStrength.addEventListener('input', applyPostFxFromControls);
+  elements.lutOn.addEventListener('click', () => applyPostFxState({ lutEnabled: true }));
+  elements.lutOff.addEventListener('click', () => applyPostFxState({ lutEnabled: false }));
+  elements.lutIntensity.addEventListener('input', applyPostFxFromControls);
   elements.motionOff.addEventListener('click', () => applyPostFxState({ motionMode: MOTION_BLUR_MODES.off }));
   elements.motionAfterimage.addEventListener('click', () =>
     applyPostFxState({ motionMode: MOTION_BLUR_MODES.afterimage }));
@@ -1439,6 +1486,7 @@ function animate() {
 
 postFx = createPostProcessing();
 applyPostFxState(DEFAULT_POST_FX);
+loadLutTexture();
 setupEvents();
 applyCameraView(DEFAULT_CAMERA_VIEW);
 applyExposure(DEFAULT_EXPOSURE);
