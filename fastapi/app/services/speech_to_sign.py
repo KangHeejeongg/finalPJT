@@ -137,7 +137,8 @@ class SpeechToSignService:
 
         with timer.step("keypoint_payload"):
             try:
-                keypoint_payload = glosses_to_keypoint_payload(glosses)
+                keypoint_result = glosses_to_keypoint_payload(glosses)
+                keypoint_payload = keypoint_result["payload"]
             except Exception:
                 logger.exception("keypoint payload 생성 중 오류가 발생했습니다. glosses=%s", glosses)
                 raise
@@ -151,9 +152,16 @@ class SpeechToSignService:
                 logger.exception("keypoint payload 저장 중 오류가 발생했습니다. path=%s", keypoint_path)
                 raise
 
-        resolved: list[str] = []
-        missing = glosses
-        coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
+        resolved = keypoint_result["resolved_glosses"]
+        missing = keypoint_result["missing_glosses"]
+        coverage = keypoint_result["coverage"]
+
+        logger.info(
+            f"[speech_to_sign.keypoints] Resolved {len(resolved)}/{len(glosses)} glosses (coverage: {coverage:.1%})"
+        )
+        if missing:
+            logger.warning(f"[speech_to_sign.keypoints] Missing glosses in Word Dic: {missing}")
+        logger.debug(f"[speech_to_sign.keypoints] Resolved glosses: {resolved}")
 
         return {
             "korean": korean,
