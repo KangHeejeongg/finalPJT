@@ -95,16 +95,17 @@ class SpeechToSignService:
             raise HTTPException(status_code=422, detail="No gloss sequence was generated.")
 
         with timer.step("keypoint_payload"):
-            keypoint_payload = glosses_to_keypoint_payload(glosses)
+            keypoint_result = glosses_to_keypoint_payload(glosses)
+            keypoint_payload = keypoint_result["payload"]
 
         keypoint_path = self.container.new_json_path()
         with timer.step("keypoint_save"):
             with open(keypoint_path, "w", encoding="utf-8") as handle:
                 json.dump(keypoint_payload, handle, ensure_ascii=False, indent=2)
 
-        resolved: list[str] = []
-        missing = glosses
-        coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
+        resolved = keypoint_result["resolved_glosses"]
+        missing = keypoint_result["missing_glosses"]
+        coverage = keypoint_result["coverage"]
 
         return {
             "korean": korean,
