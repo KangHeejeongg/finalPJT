@@ -51,6 +51,7 @@ body.embed-mode #app {
 }
 
 body.embed-mode .left-column,
+body.embed-mode .sentence-left-column,
 body.embed-mode .controls-card {
   display: none;
 }
@@ -207,6 +208,21 @@ h2 {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+.keypoint-correction-panel {
+  margin-top: 10px;
+  min-height: 28px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(2, 6, 23, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .expand-button {
