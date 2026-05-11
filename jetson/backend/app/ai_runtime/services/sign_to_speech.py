@@ -100,11 +100,9 @@ class SignToSpeechService:
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
             try:
-                from app.ai_runtime.core.data_utils.keypoint_loader import normalize_sequence
-                from app.ai_runtime.core.data_utils.mediapipe_converter import mediapipe_frames_to_sequence
+                from app.ai_runtime.runtime.sign_to_speech.mediapipe_converter import frames_to_sequence_v2
 
-                keypoints = mediapipe_frames_to_sequence(frames)
-                keypoints = normalize_sequence(keypoints)
+                keypoints = frames_to_sequence_v2(frames)
             except PipelineStageError:
                 raise
             except Exception as exc:
@@ -132,7 +130,7 @@ class SignToSpeechService:
                 message="No keypoints were extracted.",
                 status_code=422,
             )
-        if keypoints.ndim != 2 or keypoints.shape[1] != 134:
+        if keypoints.ndim != 2 or keypoints.shape[1] != 150:
             raise PipelineStageError(
                 pipeline="sign_to_speech",
                 stage="keypoint_validation",
