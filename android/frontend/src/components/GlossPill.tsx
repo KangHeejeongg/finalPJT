@@ -10,7 +10,7 @@ type Props = {
 };
 
 // jetson SignerResultScreen 글로스 스타일 미러 — 흰 카드 + 역할 색 light border + 진한 역할 색 text.
-// content 카드형으로 보이도록 radius.lg(둥근 사각형). 사이즈는 큰 폰트 (2xl semibold).
+// content 카드형으로 보이도록 radius.lg(둥근 사각형). 사이즈는 RecommendScreen candidate pill 톤과 맞춤.
 const palette = {
   hearing: {
     border: colors.hearing.bg,
@@ -36,13 +36,13 @@ const styles = StyleSheet.create({
   card: {
     alignSelf: 'flex-start',
     backgroundColor: colors.surface.screen,
-    paddingHorizontal: spacing[5],
-    paddingVertical: spacing[3],
+    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[2],
     borderRadius: radius.lg,
     borderWidth: 1,
   },
   label: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['2xl'],
+    fontSize: fontSize.lg,
   },
 });
