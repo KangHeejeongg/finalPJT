@@ -234,7 +234,19 @@ input[type="range"] {
   gap: 12px;
 }
 
+.camera-grid {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
 .controls-grid label {
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.camera-grid label {
   color: #cbd5e1;
   font-size: 13px;
   font-weight: 700;
@@ -243,6 +255,16 @@ input[type="range"] {
 .controls-grid input,
 .controls-grid select {
   margin-top: 8px;
+}
+
+.camera-grid input {
+  margin-top: 8px;
+}
+
+.camera-grid span {
+  float: right;
+  color: #93c5fd;
+  font-variant-numeric: tabular-nums;
 }
 
 .checkbox-label {
