@@ -150,6 +150,16 @@
               <input id="bloom-strength" type="range" min="0" max="0.5" step="0.01" value="0.1" />
             </label>
           </div>
+          <div class="preset-buttons" role="group" aria-label="LUT">
+            <button id="lut-on" type="button" class="is-active">LUT On</button>
+            <button id="lut-off" type="button" class="secondary-button">LUT Off</button>
+          </div>
+          <div class="camera-grid">
+            <label>
+              LUT Intensity <span id="lut-intensity-value">1.00</span>
+              <input id="lut-intensity" type="range" min="0" max="1" step="0.01" value="1" />
+            </label>
+          </div>
           <div class="mode-buttons" role="group" aria-label="Motion blur mode">
             <button id="motion-off" type="button" class="secondary-button">Off</button>
             <button id="motion-afterimage" type="button" class="is-active">Afterimage</button>
