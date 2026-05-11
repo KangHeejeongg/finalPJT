@@ -25,8 +25,12 @@
       "permissions": [
         "android.permission.RECORD_AUDIO",
         "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
         "android.permission.CAMERA"
-      ]
+      ],
+      "package": "com.devchaezerojj.frontend"
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -40,7 +44,8 @@
         {
           "cameraPermission": "농인 모드에서 수어를 인식할 때 카메라를 사용해요."
         }
-      ]
+      ],
+      "./plugins/withMediaPipeAssets"
     ],
     "extra": {
       "eas": {
