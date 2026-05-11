@@ -1,0 +1,10 @@
+torch>=2.1.0
+torchvision
+diffusers>=0.27.0
+transformers>=4.46.0
+accelerate>=0.26.0
+huggingface_hub>=1.0.0
+opencv-python
+Pillow
+numpy
+xformers

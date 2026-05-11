@@ -1,0 +1,12 @@
+# 1. 사진을 poc 폴더로 복사 (파일명 ref.jpg로 통일)
+cp "/c/사진경로/파일명.jpg" "/c/SSAFY/E104/S14P31E104/3D/poc/ref.jpg"
+
+# 2. 환경 활성화 + 폴더 이동
+conda activate poc-sign-gen
+cd /c/SSAFY/E104/S14P31E104/3D/poc
+
+# 3-1. ControlNet만 (파이프라인 테스트, 3프레임)
+python pose_to_video.py --pose-video output/pose_왼쪽.mp4 --no-ip-adapter --max-frames 3 --steps 15
+
+# 3-2. reference 이미지 포함 (IP-Adapter, 본격 테스트)
+python pose_to_video.py --pose-video output/pose_왼쪽.mp4 --reference ref.jpg --max-frames 5 --steps 20

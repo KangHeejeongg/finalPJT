@@ -1,0 +1,8 @@
+output/
+ref.png
+ref.jpg
+*.png
+*.jpg
+MimicMotion/
+__pycache__/
+*.pyc
