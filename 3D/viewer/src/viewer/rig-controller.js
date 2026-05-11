@@ -6,6 +6,17 @@ export function createRigController(avatarState) {
     avatarState.bindRotations.set(bone.name, bone.quaternion.clone());
   }
 
+  function rememberMorphMesh(mesh) {
+    avatarState.morphMeshes.push(mesh);
+
+    Object.entries(mesh.morphTargetDictionary ?? {}).forEach(([name, index]) => {
+      avatarState.supportedMorphNames.add(name);
+      const initialValue = Number(mesh.morphTargetInfluences?.[index]) || 0;
+      avatarState.bindMorphValues[name] = initialValue;
+      avatarState.morphValues[name] = initialValue;
+    });
+  }
+
   function applyBoneQuaternion(name, targetQuaternion, smoothing = 1) {
     const bone = avatarState.bones.get(name);
 
@@ -78,7 +89,7 @@ export function createRigController(avatarState) {
     });
 
     Object.keys(avatarState.morphValues).forEach((name) => {
-      setMorphValue(name, 0);
+      setMorphValue(name, avatarState.bindMorphValues?.[name] ?? 0);
     });
   }
 
@@ -86,6 +97,7 @@ export function createRigController(avatarState) {
     applyBoneQuaternion,
     applyMorphMap,
     rememberBone,
+    rememberMorphMesh,
     resetPose,
     setBoneRotation,
     setMorphValue,
