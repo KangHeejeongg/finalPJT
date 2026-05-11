@@ -87,24 +87,23 @@ class SignToSpeechService:
         return self._keypoints_to_speech(keypoints, timer=timer)
 
     def frames_to_speech(self, frames: list[dict]) -> dict[str, Any]:
-        logger.info("frames_to_speech 처리를 시작합. frame 수=%s", len(frames))
+        logger.info("frames_to_speech 처리를 시작합니다. frame 수=%s", len(frames))
         if not frames:
-            logger.warning("frames_to_speech에서 빈 frame 리스트가 감지.")
+            logger.warning("frames_to_speech에서 빈 frame 리스트가 감지되었습니다.")
             raise FrameInputEmptyError()
         timer = PipelineTimer("sign_to_speech.frames")
         with timer.step("frame_normalize"):
-            from core.data_utils.keypoint_loader import normalize_sequence
-            from core.data_utils.mediapipe_converter import converter_frames_to_sequence
+            from core.data_utils.mediapipe_converter import frames_to_sequence_v2
 
             try:
-                keypoints = converter_frames_to_sequence(frames)
-                keypoints = normalize_sequence(keypoints)
+                # sign-v2: 150차원 전용 변환기 및 어깨 정규화 사용
+                keypoints = frames_to_sequence_v2(frames)
             except Exception:
-                logger.exception("frames_to_speech의 frame 정규화 단계에서 오류가 발생.")
+                logger.exception("frames_to_speech의 frame 정규화 단계에서 오류가 발생했습니다.")
                 raise
         result = self._keypoints_to_speech(keypoints, timer=timer)
         result["frame_count"] = len(frames)
-        logger.info("frames_to_speech 처리가 완료. gloss=%s", result.get("gloss"))
+        logger.info("frames_to_speech 처리가 완료되었습니다. gloss=%s", result.get("gloss"))
         return result
 
     def _keypoints_to_speech(
@@ -115,10 +114,12 @@ class SignToSpeechService:
         timer: PipelineTimer | None = None,
     ) -> dict[str, Any]:
         if keypoints is None or len(keypoints) == 0:
-            logger.warning("keypoints_to_speech에서 빈 keypoint 데이터가 감지")
+            logger.warning("keypoints_to_speech에서 빈 keypoint 데이터가 감지되었습니다.")
             raise KeypointInputEmptyError()
-        if keypoints.ndim != 2 or keypoints.shape[1] != 134:
-            logger.warning("keypoints_to_speech에서 예상하지 못한 keypoint shape가 감지. shape=%s", keypoints.shape)
+        
+        # sign-v2: 150차원 규격 검증
+        if keypoints.ndim != 2 or keypoints.shape[1] != 150:
+            logger.warning("keypoints_to_speech에서 예상하지 못한 keypoint shape가 감지되었습니다. shape=%s", keypoints.shape)
             raise KeypointShapeInvalidError(f"keypoint 데이터 형식이 올바르지 않습니다. shape={keypoints.shape}")
 
         timer = timer or PipelineTimer(pipeline_name or "sign_to_speech.keypoints")
