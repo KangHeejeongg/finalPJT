@@ -26,7 +26,7 @@ import { RootStackParamList } from '@/navigation/RootStack';
 //   "처음으로"          → "처음으로" (행동 명령형은 평문 OK)
 //   "내 차례"           → "내 차례" (행동 명령형은 평문 OK)
 // 평문(korean)은 농인 가독성 톤과 안 맞아 노출하지 않는다 (jetson SignerResultScreen 미러).
-// 글로스 문장 → 다시 보기 인라인 → Avatar 순서. Avatar는 flex 1로 본문 대부분 차지.
+// Avatar(가로폭 기준 1:1) → 글로스 문장 → 다시 보기 순서. 아바타가 화면 최상단을 점유.
 // replayNonce는 Stage 5-4에서 AvatarVideoPlayer로 전달돼 처음부터 재생 트리거.
 type Navigation = NativeStackNavigationProp<RootStackParamList, 'Flow'>;
 
@@ -85,6 +85,14 @@ export const SignerResultScreen = () => {
       }
     >
       <View style={styles.body}>
+        <View style={styles.avatarStage}>
+          <AvatarVideoPlayer
+            keypointSequence={lastSpeechToSign?.keypoint_payload?.frames}
+            replayNonce={replayNonce}
+            fps={30}
+          />
+        </View>
+
         <View style={styles.glossArea}>
           <Text style={styles.label}>{'상대 / 말함'}</Text>
           {(lastSpeechToSign?.glosses ?? []).length > 0 && (
@@ -107,14 +115,6 @@ export const SignerResultScreen = () => {
           </View>
           <Text style={styles.replayLabel}>다시 보기</Text>
         </Pressable>
-
-        <View style={styles.avatarStage}>
-          <AvatarVideoPlayer
-            keypointSequence={lastSpeechToSign?.keypoint_payload?.frames}
-            replayNonce={replayNonce}
-            fps={30}
-          />
-        </View>
       </View>
     </PageLayout>
   );
@@ -123,8 +123,7 @@ export const SignerResultScreen = () => {
 const styles = StyleSheet.create({
   body: {
     flex: 1,
-    gap: spacing[6],
-    paddingTop: spacing[4],
+    gap: spacing[4],
   },
   glossArea: {
     gap: spacing[3],
@@ -173,9 +172,11 @@ const styles = StyleSheet.create({
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },
-  // AvatarVideoPlayer가 자체 placeholder(흰 surface + peach 점선)를 가짐 — wrapper만 flex.
+  // AvatarVideoPlayer가 자체 placeholder(흰 surface + peach 점선)를 가짐.
+  // 화면 가로폭 기준 1:1 정사각으로 고정 (글로스 문장이 잘리지 않도록 본문 상단 고정 영역).
   avatarStage: {
-    flex: 1,
+    alignSelf: 'stretch',
+    aspectRatio: 1,
   },
   footer: {
     gap: spacing[3],
