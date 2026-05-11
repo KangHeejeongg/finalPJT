@@ -16,7 +16,7 @@ const DEFAULT_DATA_ROOT = process.env.THREE_D_DATA_ROOT
 const DEFAULT_OUTPUT_DIR = process.env.THREE_D_WORDS_ROOT
   ? path.resolve(process.env.THREE_D_WORDS_ROOT)
   : path.join(DEFAULT_DATA_ROOT, 'words');
-const SCHEMA_VERSION = 'sign-word-keypoints/v1';
+const SCHEMA_VERSION = 'sign-keypoint-clip/v1';
 const DEFAULT_FPS = 30;
 const IMAGE_WIDTH = 1920;
 const IMAGE_HEIGHT = 1080;
@@ -553,29 +553,24 @@ function buildWordSample(candidate) {
   const cropped = candidate.framesByIndex
     ? cropFramesBySegmentFromMap(candidate.framesByIndex, candidate.segment, candidate.fps, candidate.frameCount)
     : cropFramesBySegment(candidate.frames, candidate.segment, candidate.fps);
-  const image2dFrames = [];
-  const calibrated3dFrames = [];
-  const depthHintFrames = [];
   let hasCalibrated3D = false;
-
-  for (const frame of cropped.frames) {
+  const frames = cropped.frames.map((frame, frameIndex) => {
     const image2d = extractImage2D(frame, candidate.dataset);
     const calibrated3d = extractCalibrated3D(frame, candidate.dataset);
-    image2dFrames.push(image2d);
+    const depthHint = calibrated3d ? null : buildDepthHint(image2d);
+    hasCalibrated3D ||= calibrated3d !== null;
 
-    if (calibrated3d) {
-      hasCalibrated3D = true;
-      calibrated3dFrames.push(calibrated3d);
-    } else {
-      depthHintFrames.push(buildDepthHint(image2d));
-    }
-  }
-
-  const frameCount = image2dFrames.length;
-  const depthSource = hasCalibrated3D ? 'calibrated_3d' : 'depth_hint';
+    return {
+      frame_index: frameIndex,
+      people: buildViewerPeople(image2d, calibrated3d ?? buildFallback3D(image2d, depthHint)),
+    };
+  });
 
   return {
     sample_id: buildSampleId(candidate),
+    schema_version: SCHEMA_VERSION,
+    gloss: candidate.word,
+    fps: candidate.fps,
     source: {
       dataset: candidate.dataset,
       video_id: candidate.sequenceId,
@@ -587,62 +582,28 @@ function buildWordSample(candidate) {
       source_end_sec: cropped.sourceEndSec,
       source_start_frame: cropped.sourceStartFrame,
       source_end_frame_exclusive: cropped.sourceEndFrameExclusive,
-      fps: candidate.fps,
-      frame_count: frameCount,
-    },
-    keypoint_layout: {
-      pose: 25,
-      face: image2dFrames[0]?.face?.length ?? 0,
-      left_hand: 21,
-      right_hand: 21,
-    },
-    spaces: {
-      image_2d: {
-        available: true,
-        format: 'x_y_conf',
-        coordinate: 'pixel',
-        width: candidate.width,
-        height: candidate.height,
-      },
-      calibrated_3d: hasCalibrated3D
-        ? { available: true, format: 'x_y_z_conf', source: 'aihub_calibrated' }
-        : { available: false },
-      estimated_3d: { available: false },
-      depth_hint: hasCalibrated3D
-        ? { available: false }
-        : {
-            available: true,
-            format: 'z_conf',
-            source: 'heuristic_front_view_v1',
-            purpose: 'rendering_occlusion',
-          },
-    },
-    render: { depth_source: depthSource },
-    keypoints: {
-      image_2d: buildPartBlock(image2dFrames, 3),
-      calibrated_3d: hasCalibrated3D ? buildPartBlock(calibrated3dFrames, 4) : null,
-      estimated_3d: null,
-      depth_hint: hasCalibrated3D ? null : buildPartBlock(depthHintFrames, 2),
     },
     processing: {
       cropped_to_segment: true,
       coordinate_normalization: 'none',
+      depth_source: hasCalibrated3D ? 'calibrated_3d' : 'depth_hint',
       depth_hint_method: hasCalibrated3D ? null : 'front_view_occlusion_v1',
       estimated_3d_method: null,
     },
+    frames,
   };
 }
 
 function mergeWordSample(wordFiles, word, sample) {
   if (!wordFiles.has(word)) {
-    wordFiles.set(word, { schema_version: SCHEMA_VERSION, word, sample });
+    wordFiles.set(word, sample);
     return;
   }
 
   const wordJson = wordFiles.get(word);
 
-  if (shouldReplaceRepresentative(wordJson.sample, sample)) {
-    wordJson.sample = sample;
+  if (shouldReplaceRepresentative(wordJson, sample)) {
+    wordFiles.set(word, sample);
   }
 }
 
@@ -665,7 +626,7 @@ async function loadExistingWordPriorities(outputDir) {
     try {
       const wordJson = await readJson(filePath);
       const sample = getRepresentativeSample(wordJson);
-      const word = cleanWord(wordJson?.word ?? path.basename(entry.name, '.json'));
+      const word = cleanWord(wordJson?.gloss ?? wordJson?.word ?? path.basename(entry.name, '.json'));
 
       if (word && sample) {
         priorities.set(word, sourcePriority(sample));
@@ -706,29 +667,15 @@ async function mergeWithExistingWordFile(filePath, nextWordJson) {
   }
 
   if (!nextSample || !shouldReplaceRepresentative(existingSample, nextSample)) {
-    return {
-      schema_version: existing?.schema_version ?? nextWordJson.schema_version,
-      word: existing?.word ?? nextWordJson.word,
-      sample: existingSample,
-    };
+    return existingSample;
   }
 
-  return {
-    schema_version: existing?.schema_version ?? nextWordJson.schema_version,
-    word: existing?.word ?? nextWordJson.word,
-    sample: nextSample,
-  };
+  return nextSample;
 }
 
 function getRepresentativeSample(wordJson) {
-  if (wordJson?.sample) {
-    return wordJson.sample;
-  }
-
-  if (Array.isArray(wordJson?.samples) && wordJson.samples.length) {
-    return wordJson.samples.reduce((best, sample) =>
-      shouldReplaceRepresentative(best, sample) ? sample : best,
-    wordJson.samples[0]);
+  if (wordJson?.schema_version === SCHEMA_VERSION && Array.isArray(wordJson?.frames)) {
+    return wordJson;
   }
 
   return null;
@@ -764,6 +711,39 @@ function sourcePriorityFromDataset(dataset) {
 
 function hasAtLeastPriority(priorities, word, priority) {
   return (priorities.get(word) ?? 0) >= priority;
+}
+
+function buildViewerPeople(image2d, parts3d) {
+  return {
+    pose_keypoints_2d: flattenPart(image2d.pose),
+    pose_keypoints_3d: flattenPart(parts3d.pose),
+    hand_left_keypoints_2d: flattenPart(image2d.left_hand),
+    hand_left_keypoints_3d: flattenPart(parts3d.left_hand),
+    hand_right_keypoints_2d: flattenPart(image2d.right_hand),
+    hand_right_keypoints_3d: flattenPart(parts3d.right_hand),
+    face_keypoints_2d: flattenPart(image2d.face),
+    face_keypoints_3d: flattenPart(parts3d.face),
+  };
+}
+
+function buildFallback3D(image2d, depthHint) {
+  return {
+    pose: mergeImage2DWithDepth(image2d.pose, depthHint.pose),
+    face: mergeImage2DWithDepth(image2d.face, depthHint.face),
+    left_hand: mergeImage2DWithDepth(image2d.left_hand, depthHint.left_hand),
+    right_hand: mergeImage2DWithDepth(image2d.right_hand, depthHint.right_hand),
+  };
+}
+
+function mergeImage2DWithDepth(points2d, depthPoints) {
+  return points2d.map((point, index) => {
+    const depth = depthPoints[index] ?? [0, point[2] ?? 0];
+    return [point[0] ?? 0, point[1] ?? 0, depth[0] ?? 0, point[2] ?? depth[1] ?? 0];
+  });
+}
+
+function flattenPart(points) {
+  return points.flatMap((point) => point.map((value) => Number(value) || 0));
 }
 
 async function writeReport(report, outputDir) {
@@ -893,7 +873,7 @@ function collectCandidates(candidates, wordFiles, report, existingWordPriorities
         continue;
       }
 
-      const currentSample = wordFiles.get(candidate.word)?.sample;
+      const currentSample = wordFiles.get(candidate.word);
 
       if (currentSample && sourcePriority(currentSample) >= candidatePriority) {
         report.skipped_duplicate += 1;
@@ -902,7 +882,7 @@ function collectCandidates(candidates, wordFiles, report, existingWordPriorities
 
       const sample = buildWordSample(candidate);
 
-      if (sample.segment.frame_count <= 0) {
+      if (!sample.frames.length) {
         throw new Error('Empty cropped segment.');
       }
 

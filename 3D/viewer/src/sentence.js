@@ -24,6 +24,7 @@ const keypointCanvas = document.querySelector('#keypoint-canvas');
 const referenceVideoEl = document.querySelector('#reference-video');
 const referenceFaceCanvas = document.querySelector('#reference-face-canvas');
 const keypointFaceCanvas = document.querySelector('#keypoint-face-canvas');
+const keypointCorrectionInfoEl = document.querySelector('#keypoint-correction-info');
 const pathInput = document.querySelector('#sentence-path-input');
 const frameInput = document.querySelector('#sentence-frame-input');
 const loadButton = document.querySelector('#load-sentence');
@@ -190,6 +191,24 @@ function setInterpolationReport(message) {
   interpolationReportEl.textContent = message;
 }
 
+function setKeypointCorrectionInfo(summary, frameData) {
+  if (!keypointCorrectionInfoEl) {
+    return;
+  }
+
+  const word = frameData?.source_word ? ` | ${frameData.source_word}` : '';
+  if (!summary || summary.count <= 0) {
+    keypointCorrectionInfoEl.textContent = `Correction: -${word}`;
+    return;
+  }
+
+  const parts = Object.entries(summary.byPart || {})
+    .map(([part, count]) => `${part}:${count}`)
+    .join(', ');
+  const maxDelta = Number(summary.maxDelta || 0).toFixed(1);
+  keypointCorrectionInfoEl.textContent = `Correction: ${summary.count} point(s), max ${maxDelta}px${parts ? ` | ${parts}` : ''}${word}`;
+}
+
 async function fetchJson(url) {
   const response = await fetch(url);
 
@@ -236,7 +255,7 @@ async function loadSentence(path = pathInput.value) {
 function interpolationTestName() {
   return String(interpolationTestNameInput.value || 'default')
     .trim()
-    .replace(/[^A-Za-z0-9_.-]/g, '-')
+    .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '-')
     || 'default';
 }
 
@@ -306,12 +325,14 @@ function renderInterpolationReport(report) {
     const speed = Number(summary.max_speed_ratio || 0).toFixed(2);
     const terminal = Number(summary.terminal_discontinuity || 0).toFixed(3);
     const overshoot = Number(summary.max_overshoot || 0).toFixed(3);
-    return `${method}: frames ${summary.frame_count}, transition ${summary.transition_frame_count_max}, speed ${speed}, terminal ${terminal}, overshoot ${overshoot}`;
+    const seconds = Number(summary.generation_seconds || 0).toFixed(2);
+    return `${method}: ${seconds}s, frames ${summary.frame_count}, transition ${summary.transition_frame_count_max}, speed ${speed}, terminal ${terminal}, overshoot ${overshoot}`;
   });
+  const source = report.input_source ? `Source: ${report.input_source} | ${report.asset_root || '-'}` : '';
   const warnings = Array.isArray(report.failed_or_warning_methods) && report.failed_or_warning_methods.length
     ? `Warnings: ${report.failed_or_warning_methods.join(', ')}`
     : 'Warnings: -';
-  setInterpolationReport(`${warnings}\n${lines.join('\n')}`);
+  setInterpolationReport(`${source ? `${source}\n` : ''}${warnings}\n${lines.join('\n')}`);
 }
 
 async function loadInterpolationReport() {
@@ -518,7 +539,8 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   applyFingerChainsFromFrame('Right', rightHand, { smoothing: boneSmoothing });
   applyMorphMap(headFaceResult.morphs, morphSmoothing);
 
-  renderKeypointPreview(frameData);
+  const correctionSummary = renderKeypointPreview(frameData);
+  setKeypointCorrectionInfo(correctionSummary, frameData);
   frameInput.value = String(frameIndex);
   setStatus(`Frame ${frameIndex + 1}/${sentenceFrames().length} | ${sentenceFps()}fps`);
 }

@@ -39,7 +39,13 @@ const expandButtons = document.querySelectorAll('.expand-button');
 const urlParams = new URLSearchParams(window.location.search);
 const initialWord = urlParams.get('word') || urlParams.get('src') || '0';
 const autoplayOnReady = urlParams.get('autoplay') === '1';
+const embeddedMode = urlParams.get('embed') === '1';
+const initialPlaybackSpeed = urlParams.get('speed');
+document.body.classList.toggle('embed-mode', embeddedMode);
 wordInput.value = initialWord;
+if (initialPlaybackSpeed && playbackSpeedSelect) {
+  playbackSpeedSelect.value = initialPlaybackSpeed;
+}
 
 let wordIndexEntries = [];
 let qaOnlyWords = false;
@@ -74,6 +80,8 @@ container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.2, 0);
 controls.enableDamping = true;
+let suppressCameraSync = false;
+let pendingCameraSyncFrame = null;
 
 scene.add(new THREE.AmbientLight('#ffffff', 1.8));
 
@@ -190,6 +198,50 @@ function playbackSpeed() {
 
 function setStatus(message) {
   frameLabelEl.textContent = message;
+}
+
+function cameraState() {
+  return {
+    position: camera.position.toArray(),
+    target: controls.target.toArray(),
+    zoom: camera.zoom,
+    fov: camera.fov,
+  };
+}
+
+function applyCameraState(state) {
+  if (!state || !Array.isArray(state.position) || !Array.isArray(state.target)) {
+    return;
+  }
+
+  suppressCameraSync = true;
+  camera.position.fromArray(state.position.map(Number));
+  controls.target.fromArray(state.target.map(Number));
+  if (Number.isFinite(Number(state.zoom))) {
+    camera.zoom = Number(state.zoom);
+  }
+  if (Number.isFinite(Number(state.fov))) {
+    camera.fov = Number(state.fov);
+  }
+  camera.updateProjectionMatrix();
+  controls.update();
+  suppressCameraSync = false;
+}
+
+function emitCameraState() {
+  if (!embeddedMode || suppressCameraSync || window.parent === window) {
+    return;
+  }
+  if (pendingCameraSyncFrame !== null) {
+    return;
+  }
+  pendingCameraSyncFrame = window.requestAnimationFrame(() => {
+    pendingCameraSyncFrame = null;
+    window.parent.postMessage({
+      type: 'word-viewer:camera-change',
+      camera: cameraState(),
+    }, window.location.origin);
+  });
 }
 
 function resolveWordUrl(input) {
@@ -415,6 +467,14 @@ async function loadWord(input = wordInput.value) {
   setStatus(`Loaded ${payload.word || input} | ${frames.length} frames @ ${wordFps()}fps | ${playbackSpeed()}x`);
   configureKeypointCanvas();
   showFrame(0);
+  if (embeddedMode && window.parent !== window) {
+    window.parent.postMessage({
+      type: 'word-viewer:loaded',
+      word: payload.word || input,
+      frameCount: frames.length,
+      fps: wordFps(),
+    }, window.location.origin);
+  }
 
   if (autoplayOnReady) {
     playWord();
@@ -749,6 +809,47 @@ function setupUi() {
     }
   });
 }
+
+window.addEventListener('message', (event) => {
+  const message = event.data;
+  if (!message || typeof message !== 'object') {
+    return;
+  }
+
+  if (message.type === 'word-viewer:set-speed' && playbackSpeedSelect) {
+    const nextSpeed = String(message.speed ?? '');
+    if (Array.from(playbackSpeedSelect.options).some((option) => option.value === nextSpeed)) {
+      playbackSpeedSelect.value = nextSpeed;
+    }
+  }
+
+  if (message.type === 'word-viewer:play') {
+    if (playbackSpeedSelect && message.speed !== undefined) {
+      const nextSpeed = String(message.speed);
+      if (Array.from(playbackSpeedSelect.options).some((option) => option.value === nextSpeed)) {
+        playbackSpeedSelect.value = nextSpeed;
+      }
+    }
+    playWord();
+  }
+
+  if (message.type === 'word-viewer:stop') {
+    stopPlayback();
+  }
+
+  if (message.type === 'word-viewer:show-frame') {
+    stopPlayback();
+    if (avatarState.frames.length) {
+      showFrame(message.frameIndex);
+    }
+  }
+
+  if (message.type === 'word-viewer:set-camera') {
+    applyCameraState(message.camera);
+  }
+});
+
+controls.addEventListener('change', emitCameraState);
 
 new GLTFLoader().load(
   '/models/model.glb',

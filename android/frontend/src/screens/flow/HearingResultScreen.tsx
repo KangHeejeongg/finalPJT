@@ -1,5 +1,6 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAudioPlayer } from 'expo-audio';
 import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +10,7 @@ import { RoleHeader } from '@/components/RoleHeader';
 import { fetchMockSignToSpeech } from '@/dev/mock-data';
 import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
+import { absoluteAudioUrl } from '@/lib/api/translation';
 import {
   colors,
   fontFamily,
@@ -39,9 +41,21 @@ export const HearingResultScreen = () => {
     };
   }, [lastSignToSpeech, setLastSignToSpeech]);
 
-  const handlePlay = () => {
+  const audioPath = lastSignToSpeech?.audio_url ?? null;
+  const audioUri = audioPath ? absoluteAudioUrl(audioPath) : null;
+  const player = useAudioPlayer(audioUri);
+
+  // 진입(또는 audioUri 변경) 시 자동 1회 재생
+  useEffect(() => {
+    if (!audioUri) return;
+    player.play();
+  }, [audioUri, player]);
+
+  const handlePlay = async () => {
+    if (!audioUri) return;
     haptic.medium();
-    // 실제 재생은 Stage 5-3 (expo-audio AudioPlayer)에서 audio_url 연결
+    await player.seekTo(0);
+    player.play();
   };
 
   const handleHome = () => {
@@ -52,6 +66,8 @@ export const HearingResultScreen = () => {
     haptic.medium();
     dispatch({ type: 'NEXT_TURN' });
   };
+
+  const playEnabled = audioUri !== null;
 
   return (
     <PageLayout
@@ -73,14 +89,22 @@ export const HearingResultScreen = () => {
         <Text style={styles.korean}>{lastSignToSpeech?.korean ?? ''}</Text>
         <Pressable
           onPress={handlePlay}
+          disabled={!playEnabled}
           accessibilityRole="button"
           accessibilityLabel="음성 다시 듣기"
-          style={({ pressed }) => [styles.playRow, pressed && styles.playRowPressed]}
+          accessibilityState={{ disabled: !playEnabled }}
+          style={({ pressed }) => [
+            styles.playRow,
+            !playEnabled && styles.playRowDisabled,
+            pressed && playEnabled && styles.playRowPressed,
+          ]}
         >
-          <View style={styles.playIcon}>
-            <Text style={styles.playGlyph}>▶</Text>
+          <View style={[styles.playIcon, !playEnabled && styles.playIconDisabled]}>
+            <Text style={[styles.playGlyph, !playEnabled && styles.playGlyphDisabled]}>▶</Text>
           </View>
-          <Text style={styles.playLabel}>음성 다시 듣기</Text>
+          <Text style={[styles.playLabel, !playEnabled && styles.playLabelDisabled]}>
+            음성 다시 듣기
+          </Text>
         </Pressable>
       </ScrollView>
     </PageLayout>
@@ -120,6 +144,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.hearing.border,
     transform: [{ scale: 0.98 }],
   },
+  playRowDisabled: {
+    backgroundColor: colors.surface.card,
+    borderColor: colors.border.default,
+  },
   playIcon: {
     width: 36,
     height: 36,
@@ -128,16 +156,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  playIconDisabled: {
+    backgroundColor: colors.border.default,
+  },
   playGlyph: {
     fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize.base,
     color: colors.text.primary,
     marginLeft: 2,
   },
+  playGlyphDisabled: {
+    color: colors.text.muted,
+  },
   playLabel: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
+  },
+  playLabelDisabled: {
+    color: colors.text.muted,
   },
   footer: {
     gap: spacing[3],

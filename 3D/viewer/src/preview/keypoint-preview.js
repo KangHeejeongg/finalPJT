@@ -39,6 +39,34 @@ function parse2DKeypoints(flatArray) {
   return points;
 }
 
+function correctionsForFrame(frameData) {
+  const block = frameData?.keypoint_corrections;
+  if (!block || !Array.isArray(block.items)) {
+    return [];
+  }
+
+  return block.items.filter((item) => (
+    item
+    && typeof item.part === 'string'
+    && Number.isInteger(item.joint)
+    && Array.isArray(item.to)
+    && item.to.length >= 2
+  ));
+}
+
+function correctionPartColor(part) {
+  if (part === 'left_hand') {
+    return '#f59e0b';
+  }
+  if (part === 'right_hand') {
+    return '#22d3ee';
+  }
+  if (part === 'pose') {
+    return '#f472b6';
+  }
+  return '#a78bfa';
+}
+
 function getFaceBounds(facePoints, sourceWidth, sourceHeight) {
   const validPoints = facePoints.filter((point) => point && point.confidence > 0);
 
@@ -148,6 +176,58 @@ export function createKeypointPreview({
     );
   }
 
+  function drawCorrections(corrections) {
+    corrections.forEach((item) => {
+      const toX = Number(item.to[0]);
+      const toY = Number(item.to[1]);
+      if (!Number.isFinite(toX) || !Number.isFinite(toY)) {
+        return;
+      }
+      const color = correctionPartColor(item.part);
+
+      if (Array.isArray(item.from) && item.from.length >= 2) {
+        const fromX = Number(item.from[0]);
+        const fromY = Number(item.from[1]);
+        if (Number.isFinite(fromX) && Number.isFinite(fromY)) {
+          keypointContext.save();
+          keypointContext.strokeStyle = 'rgba(248, 250, 252, 0.85)';
+          keypointContext.lineWidth = 2;
+          keypointContext.setLineDash([6, 5]);
+          keypointContext.beginPath();
+          keypointContext.moveTo(fromX, fromY);
+          keypointContext.lineTo(toX, toY);
+          keypointContext.stroke();
+          keypointContext.restore();
+        }
+      }
+
+      keypointContext.save();
+      keypointContext.strokeStyle = color;
+      keypointContext.lineWidth = 5;
+      keypointContext.beginPath();
+      keypointContext.arc(toX, toY, 11, 0, Math.PI * 2);
+      keypointContext.stroke();
+      keypointContext.fillStyle = '#020617';
+      keypointContext.font = 'bold 22px "Segoe UI", sans-serif';
+      keypointContext.fillText(String(item.joint), toX + 12, toY - 10);
+      keypointContext.restore();
+    });
+  }
+
+  function summarizeCorrections(corrections) {
+    const byPart = new Map();
+    let maxDelta = 0;
+    corrections.forEach((item) => {
+      byPart.set(item.part, (byPart.get(item.part) || 0) + 1);
+      maxDelta = Math.max(maxDelta, Number(item.delta_px) || 0);
+    });
+    return {
+      count: corrections.length,
+      byPart: Object.fromEntries(byPart.entries()),
+      maxDelta,
+    };
+  }
+
   function renderKeypointPreview(frameData) {
     configureKeypointCanvas();
     configureFaceCanvas(keypointFaceCanvas);
@@ -165,7 +245,10 @@ export function createKeypointPreview({
     drawPoints(pose2d, '#e2e8f0', 5);
     drawPoints(leftHand2d, '#fdba74', 4);
     drawPoints(rightHand2d, '#86efac', 4);
+    const corrections = correctionsForFrame(frameData);
+    drawCorrections(corrections);
     renderFaceZoomFromFacePoints(face2d, keypointCanvas, keypointFaceCanvas, keypointFaceContext);
+    return summarizeCorrections(corrections);
   }
 
   function renderReferenceFaceZoom(currentFrameData) {

@@ -27,7 +27,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['안녕', '만나다', '반갑다'],
       missing_glosses: [],
@@ -60,7 +67,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['어디', '가다', '싶다'],
       missing_glosses: [],
@@ -93,7 +107,14 @@ export const mockScenarios: readonly MockScenario[] = [
       keypoint_path: null,
       keypoint_payload: {
         version: 'sign-sentence-keypoints/v1',
-        frames: [],
+        // 더미 frames — AvatarVideoPlayer가 frame 모양 안 봄 (길이/타이밍만 사용).
+        // 60 frames @ fps 30 = 2초 분량. placeholder 동작 검증용.
+        frames: Array.from({ length: 60 }, (_, i) => ({
+          frame_index: i,
+          pose: [],
+          left_hand: [],
+          right_hand: [],
+        })),
       },
       resolved_glosses: ['돕다', '드리다'],
       missing_glosses: [],
@@ -132,4 +153,38 @@ export const fetchMockSignToSpeech = async (
 ): Promise<SignToSpeechResult> => {
   await wait(MOCK_RESPONSE_DELAY_MS);
   return pickScenario(scenarioIndex).signerToHearing;
+};
+
+// 추천 화면 mock — 백엔드 endpoint 부재 시 fallback (chunk 3).
+export const recommendCategories: readonly string[] = [
+  '병원',
+  '식당',
+  '관공서',
+  '교통',
+];
+
+const candidatesByCategory: Record<string, readonly string[]> = {
+  병원: ['아프다', '가다', '도움', '부탁', '감사', '질문', '주사', '약'],
+  식당: ['먹다', '주문', '계산', '맛있다', '추천', '메뉴', '물', '감사'],
+  관공서: ['신청', '서류', '확인', '도움', '부탁', '감사', '질문', '주민'],
+  교통: ['가다', '오다', '버스', '지하철', '도착', '출발', '느리다', '빠르다'],
+};
+
+export const fetchMockRecommendations = async (
+  category: string,
+  sequence: string[],
+): Promise<string[]> => {
+  await wait(200);
+  const all = candidatesByCategory[category] ?? [];
+  return all.filter((g) => !sequence.includes(g));
+};
+
+export const fetchMockGlossesToSpeech = async (
+  glosses: string[],
+): Promise<{ korean: string; audio_url: string }> => {
+  await wait(800);
+  return {
+    korean: glosses.join(' ') + '입니다.',
+    audio_url: '/api/assets/audio/mock_recommend.mp3',
+  };
 };

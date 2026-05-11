@@ -86,16 +86,20 @@ SEGMENT_MANIFEST_DIR = DERIVED_DATA_DIR / "segment_manifests"
 # ── 특징 차원 ─────────────────────────────────────────────────────────────
 IMG_W        = 1920
 IMG_H        = 1080
-KEYPOINT_DIM = 134  # pose 25pt×2 + hand_L 21pt×2 + hand_R 21pt×2
+# sign-v2: pose 33pt×2 + lhand 21pt×2 + rhand 21pt×2 (face 제외)
+KEYPOINT_DIM = 150
+MP_LSHOULDER = 11   # MediaPipe pose landmark index
+MP_RSHOULDER = 12
+LOWER_BODY_START = 23   # 23~32번 포인트 = 하체 → 제로 처리
 FPS          = 30
 
-# ── 모델 ──────────────────────────────────────────────────────────────────
-SIGN_MODEL_DIM        = 128
-SIGN_MODEL_LAYERS     = 2
+# ── 모델 (sign-v2 Conformer) ───────────────────────────────────────────────
+SIGN_MODEL_DIM        = 256
+SIGN_MODEL_LAYERS     = 4
 SIGN_MODEL_HEADS      = 4
-SIGN_MODEL_FF_MULT    = 2
-SIGN_CONV_KERNEL      = 9
-DROPOUT               = 0.2
+SIGN_MODEL_FF_MULT    = 4
+SIGN_CONV_KERNEL      = 15
+DROPOUT               = 0.1
 TOKEN_AUX_LOSS_WEIGHT = 0.2
 MAX_SEGMENT_FRAMES    = 96
 
