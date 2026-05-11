@@ -78,7 +78,7 @@ def _mirror_x(normalized_x: float) -> float:
 
 # ── 진입점 1: MediaPipe 원본 → (134,) ─────────────────────────────────────────
 
-def mediapipe_to_frame(mp_data: dict) -> np.ndarray:
+def mediapipe_to_frame(mp_data: dict, mirror_x: bool = True) -> np.ndarray:
     """
     MediaPipe Holistic 원본 JSON 1프레임 → (134,) float32.
 
@@ -94,6 +94,8 @@ def mediapipe_to_frame(mp_data: dict) -> np.ndarray:
             "videoWidth":  int   (이 함수에서는 미사용)
             "videoHeight": int   (이 함수에서는 미사용)
         }
+        mirror_x: True면 X 좌우 반전 적용 (Java converter 경유 시),
+                  False면 미적용 (AIHub 학습 데이터와 동일 좌표계 유지).
 
     Returns:
         (134,) float32  — normalize_sequence() 적용 전 원본 좌표
@@ -102,26 +104,29 @@ def mediapipe_to_frame(mp_data: dict) -> np.ndarray:
     lhand_lms = mp_data.get("leftHandLandmarks")  or []
     rhand_lms = mp_data.get("rightHandLandmarks") or []
 
-    # ── Pose 25pt (33→25 매핑 + X 반전) ────────────────────────────────────
+    def _mx(x: float) -> float:
+        return _mirror_x(x) if mirror_x else x
+
+    # ── Pose 25pt (33→25 매핑) ──────────────────────────────────────────────
     pose_xy = np.zeros((25, 2), dtype=np.float32)
     if pose_lms:
         for op_idx, (is_calc, mp_idx, calc_a, calc_b) in enumerate(_POSE_MAP):
             if is_calc:
                 a = pose_lms[calc_a]
                 b = pose_lms[calc_b]
-                x = _mirror_x((a["x"] + b["x"]) / 2.0)
+                x = _mx((a["x"] + b["x"]) / 2.0)
                 y = (a["y"] + b["y"]) / 2.0
             else:
                 lm = pose_lms[mp_idx]
-                x  = _mirror_x(lm["x"])
+                x  = _mx(lm["x"])
                 y  = lm["y"]
             pose_xy[op_idx] = [x, y]
 
-    # ── Hand 21pt (X 반전만 적용) ───────────────────────────────────────────
+    # ── Hand 21pt ───────────────────────────────────────────────────────────
     def _hand_xy(lms: list) -> np.ndarray:
         arr = np.zeros((21, 2), dtype=np.float32)
         for i, lm in enumerate(lms[:21]):
-            arr[i] = [_mirror_x(lm["x"]), lm["y"]]
+            arr[i] = [_mx(lm["x"]), lm["y"]]
         return arr
 
     lhand_xy = _hand_xy(lhand_lms)
@@ -216,3 +221,62 @@ def converter_frames_to_sequence(frames: list[dict]) -> np.ndarray:
     """
     arr = [parse_frame_converter(f) for f in frames]
     return np.stack(arr, axis=0)
+
+
+# ── sign-v2: MediaPipe → (150,) 직접 변환 ────────────────────────────────────
+
+def mediapipe_to_frame_v2(mp_data: dict) -> np.ndarray:
+    """
+    MediaPipe Holistic 1프레임 → (150,) float32 (sign-v2 포맷).
+
+    OpenPose 25pt 변환 없이 MediaPipe 33pt pose를 그대로 사용.
+    포맷: pose 33pt×2 (66) + lhand 21pt×2 (42) + rhand 21pt×2 (42) = 150
+
+    Args:
+        mp_data: {"poseLandmarks": [...33개], "leftHandLandmarks": [...21개], "rightHandLandmarks": [...21개]}
+
+    Returns:
+        (150,) float32 — shoulder normalization 적용 전
+    """
+    def _lm_xy(lms, n: int) -> np.ndarray:
+        arr = np.zeros((n, 2), dtype=np.float32)
+        if lms:
+            for i, lm in enumerate(lms[:n]):
+                arr[i] = [lm.get("x", 0.0), lm.get("y", 0.0)]
+        return arr
+
+    pose  = _lm_xy(mp_data.get("poseLandmarks"),     33)
+    lhand = _lm_xy(mp_data.get("leftHandLandmarks"),  21)
+    rhand = _lm_xy(mp_data.get("rightHandLandmarks"), 21)
+    return np.concatenate([pose, lhand, rhand]).flatten().astype(np.float32)
+
+
+def frames_to_sequence_v2(frames: list[dict]) -> np.ndarray:
+    """
+    signer_keypoints 프레임 리스트 → (T, 150) shoulder-normalized float32 (sign-v2).
+
+    Args:
+        frames: [{"poseLandmarks": [...], "leftHandLandmarks": [...], ...}, ...]
+
+    Returns:
+        (T, 150) float32
+    """
+    from core.config import MP_LSHOULDER, MP_RSHOULDER, LOWER_BODY_START
+
+    rows = [mediapipe_to_frame_v2(f) for f in frames]
+    seq  = np.stack(rows, axis=0)   # (T, 150)
+
+    T       = len(seq)
+    pose_xy = seq[:, :66].reshape(T, 33, 2)
+    ls      = pose_xy[:, MP_LSHOULDER]
+    rs      = pose_xy[:, MP_RSHOULDER]
+    center  = (ls + rs) / 2
+    width   = np.linalg.norm(rs - ls, axis=1, keepdims=True).clip(min=1e-6)
+    all_pts = seq.reshape(T, 75, 2)
+    all_pts[:, :, 0] = (all_pts[:, :, 0] - center[:, 0:1]) / width
+    all_pts[:, :, 1] = (all_pts[:, :, 1] - center[:, 1:2]) / width
+    seq = all_pts.reshape(T, 150)
+
+    # 하체 포인트 제로 (pose point 23~32 = dim 46~65)
+    seq[:, LOWER_BODY_START * 2:66] = 0.0
+    return seq
