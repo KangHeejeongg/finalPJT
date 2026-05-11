@@ -37,10 +37,38 @@ export type SignToSpeechResult = {
     audio: AudioPayload;
 };
 
+export type ViewerFramePeople = {
+    pose_keypoints_2d: number[];
+    pose_keypoints_3d: number[];
+    hand_left_keypoints_2d: number[];
+    hand_left_keypoints_3d: number[];
+    hand_right_keypoints_2d: number[];
+    hand_right_keypoints_3d: number[];
+    face_keypoints_2d: number[];
+    face_keypoints_3d: number[];
+};
+
+export type ViewerFrame = {
+    frame_index: number;
+    people: ViewerFramePeople;
+};
+
+export type SignSentenceKeypointPayload = {
+    schema_version: 'sign-sentence-keypoints/v1';
+    fps: number;
+    glosses: string[];
+    segments: {
+        gloss: string;
+        start_frame: number;
+        end_frame: number;
+        source?: string;
+    }[];
+    frames: ViewerFrame[];
+};
+
 // speech_to_sign_result.keypoint_payload
-// 현재는 백엔드 더미가 signer_keypoints 형식(frames: SignerFrame[])을 그대로 재사용 중이며,
-// 향후 실제 keypoint 사전 연결 시 형식이 바뀔 수 있어 일단 느슨하게 받는다.
-export type KeypointPayload = Record<string, unknown>;
+// 서버가 최종적으로 sign-sentence-keypoints/v1을 내려주지만, 전환 중 호환을 위해 느슨하게 받는다.
+export type KeypointPayload = SignSentenceKeypointPayload | Record<string, unknown>;
 
 // speech_to_sign_result.timings — 단계별 소요 시간 (초)
 export type SpeechToSignTimings = Record<string, number>;

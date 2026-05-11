@@ -67,6 +67,7 @@ def gloss_to_speech(
 @router.post("/video", response_model=SignToSpeechResponse)
 def video_to_speech(
     file: UploadFile = File(...),
+    visualize: bool = Query(default=False, description="키포인트 시각화 영상 생성 여부"),
     container: RuntimeContainer = Depends(get_container),
 ) -> SignToSpeechResponse:
     suffix = Path(file.filename or "input.mp4").suffix or ".mp4"
@@ -75,7 +76,8 @@ def video_to_speech(
         tmp_path = Path(handle.name)
     try:
         service = SignToSpeechService(container)
-        return SignToSpeechResponse(**service.video_to_speech(tmp_path))
+        result = service.video_to_speech(tmp_path, visualize=visualize)
     finally:
         tmp_path.unlink(missing_ok=True)
+    return SignToSpeechResponse(**result)
 

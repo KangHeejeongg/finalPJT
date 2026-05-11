@@ -34,6 +34,24 @@ const RECOGNITION_FAILURE_MESSAGES: ReadonlySet<string> = new Set([
 // 송신 후 응답 대기 타임아웃 — 백엔드가 처리 중 멈추거나 메시지 유실 시 사용자 보호
 const RESPONSE_TIMEOUT_MS = 30_000;
 
+// TODO: 3d mock test, 나중에 삭제 필요
+const loadMockSpeechToSignResult = async () => {
+  const mockResultPath = '/src/mocks/mockSpeechToSignResult.json';
+
+  try {
+    const response = await fetch(mockResultPath);
+
+    if (!response.ok) {
+      return null;
+    }
+
+    return (await response.json()) as SpeechToSignResult;
+  } catch {
+    console.warn('[SignerSession] mockSpeechToSignResult.json not found.');
+    return null;
+  }
+};
+
 export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) => {
   const { state, dispatch: rawDispatch } = useSignerFlow();
   const [lastResult, setLastResult] = useState<SpeechToSignResult | null>(null);
@@ -55,6 +73,20 @@ export const SignerSessionProvider = ({ children }: SignerSessionProviderProps) 
         setErrorMessage(null);
         clearResponseTimeout();
       }
+
+      // TODO: 3d mock test, 나중에 삭제 필요
+      if (import.meta.env.DEV && action.type === 'JUMP_TO') {
+        if (action.target === 'result') {
+          void loadMockSpeechToSignResult().then((mockResult) => {
+            if (mockResult) {
+              setLastResult(mockResult);
+            }
+          });
+        } else {
+          setLastResult(null);
+        }
+      }
+
       rawDispatch(action);
     },
     [rawDispatch, clearResponseTimeout],
