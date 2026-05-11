@@ -9,6 +9,7 @@ from typing import List, Optional
 
 import torch
 
+# 백엔드 경로에 맞게 수정: core -> app.ai_runtime.core
 from app.ai_runtime.core.config import SEQ2SEQ_MODEL_DIR
 
 GLOSS_TO_KO_PREFIX = "글로스를 한국어로 번역: "
@@ -31,7 +32,10 @@ class GlossTranslator:
         print(f"[GlossTranslator] model load: {model_dir}")
         self.tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
         self.model = T5ForConditionalGeneration.from_pretrained(str(model_dir))
-        self.device = "cuda" if torch.cuda.is_available() else "cpu"
+        
+        # 최신 AI 엔진의 '자원 절약' 모드 반영: GPU 대신 CPU 고정 사용
+        self.device = "cpu"
+        
         self.model.to(self.device).eval()
         print(f"[GlossTranslator] ready ({self.device})")
 
