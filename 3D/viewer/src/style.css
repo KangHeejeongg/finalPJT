@@ -168,8 +168,20 @@ input[type="range"] {
   margin-top: 14px;
 }
 
+.mode-buttons {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
 .button-row button {
   flex: 1;
+}
+
+.wide-button {
+  width: 100%;
+  margin-top: 8px;
 }
 
 .secondary-button,
@@ -178,7 +190,8 @@ input[type="range"] {
   background: #1e293b;
 }
 
-.preset-buttons .is-active {
+.preset-buttons .is-active,
+.mode-buttons .is-active {
   color: #07111f;
   background: #93c5fd;
 }
