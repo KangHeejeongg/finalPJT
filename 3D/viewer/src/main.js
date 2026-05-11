@@ -21,6 +21,29 @@ import {
 
 const WORD_RENDER_LIMIT = 160;
 const DEFAULT_TRANSITION_FRAMES = 12;
+const AVATURN_LIGHTING_PRESET = Object.freeze({
+  toneMappingExposure: 1.08,
+  hemisphere: {
+    groundColor: '#64748b',
+    intensity: 2.4,
+    skyColor: '#ffffff',
+  },
+  key: {
+    color: '#fff7ed',
+    intensity: 4.2,
+    position: [3.4, 6.25, 6.35],
+  },
+  fill: {
+    color: '#e0f2fe',
+    intensity: 1.4,
+    position: [-3.5, 2.4, 3],
+  },
+  rim: {
+    color: '#bfdbfe',
+    intensity: 2.2,
+    position: [-2.8, 2, -3],
+  },
+});
 const urlParams = new URLSearchParams(window.location.search);
 
 const elements = {
@@ -71,6 +94,26 @@ if (Array.from(elements.faceMode.options).some((option) => option.value === init
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#08080c');
 
+function createDirectionalLight(config) {
+  const light = new THREE.DirectionalLight(config.color, config.intensity);
+  light.position.set(...config.position);
+  return light;
+}
+
+function applyLightingPreset(targetScene, targetRenderer, preset) {
+  targetRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  targetRenderer.toneMappingExposure = preset.toneMappingExposure;
+
+  targetScene.add(new THREE.HemisphereLight(
+    preset.hemisphere.skyColor,
+    preset.hemisphere.groundColor,
+    preset.hemisphere.intensity,
+  ));
+  targetScene.add(createDirectionalLight(preset.key));
+  targetScene.add(createDirectionalLight(preset.fill));
+  targetScene.add(createDirectionalLight(preset.rim));
+}
+
 const camera = new THREE.PerspectiveCamera(
   28,
   elements.canvas.clientWidth / elements.canvas.clientHeight,
@@ -83,8 +126,6 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(elements.canvas.clientWidth, elements.canvas.clientHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.08;
 elements.canvas.appendChild(renderer.domElement);
 
 const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -97,19 +138,7 @@ controls.target.set(0, 1.42, 0);
 controls.enableDamping = true;
 controls.update();
 
-scene.add(new THREE.HemisphereLight('#ffffff', '#64748b', 2.4));
-
-const keyLight = new THREE.DirectionalLight('#fff7ed', 4.2);
-keyLight.position.set(3.4, 6.25, 6.35);
-scene.add(keyLight);
-
-const fillLight = new THREE.DirectionalLight('#e0f2fe', 1.4);
-fillLight.position.set(-3.5, 2.4, 3);
-scene.add(fillLight);
-
-const rimLight = new THREE.DirectionalLight('#bfdbfe', 2.2);
-rimLight.position.set(-2.8, 2, -3);
-scene.add(rimLight);
+applyLightingPreset(scene, renderer, AVATURN_LIGHTING_PRESET);
 
 const state = {
   dictionary: [],
