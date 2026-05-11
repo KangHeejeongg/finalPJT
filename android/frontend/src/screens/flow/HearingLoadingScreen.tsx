@@ -8,8 +8,9 @@ import { useHaptic } from '@/hooks/useHaptic';
 import { speechToSign } from '@/lib/api/translation';
 
 // 응답 정상이지만 인식 실패로 간주할 케이스.
-const isRecognitionFailure = (result: { coverage: number; glosses: string[] }): boolean =>
-  result.coverage === 0 || result.glosses.length === 0;
+// 백엔드 keypoint pipeline이 coverage를 계산하지 않고 항상 0.0을 반환해 glosses 길이만 검사.
+const isRecognitionFailure = (result: { glosses: string[] }): boolean =>
+  result.glosses.length === 0;
 
 // catch한 에러를 종류별 사용자 안내 메시지로 변환.
 const messageFromError = (e: unknown): string => {
