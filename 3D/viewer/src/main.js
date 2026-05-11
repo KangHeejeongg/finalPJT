@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   DEFAULT_FACE_MODE,
   computeHeadFaceStrategy,
@@ -85,6 +86,11 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
 elements.canvas.appendChild(renderer.domElement);
+
+const pmremGenerator = new THREE.PMREMGenerator(renderer);
+const environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environment = environment;
+pmremGenerator.dispose();
 
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.42, 0);
@@ -794,6 +800,39 @@ function setupEvents() {
   });
 }
 
+function envMapIntensityForMaterial(material) {
+  const name = String(material?.name || '').toLowerCase();
+
+  if (name.includes('hair')) {
+    return 1.2;
+  }
+
+  if (name.includes('look') || name.includes('cloth') || name.includes('shoes')) {
+    return 0.85;
+  }
+
+  if (name.includes('body') || name.includes('head')) {
+    return 0.65;
+  }
+
+  if (name.includes('eye') || name.includes('teeth')) {
+    return 0.45;
+  }
+
+  return 0.8;
+}
+
+function applyMaterialEnvironment(mesh) {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+
+  materials.filter(Boolean).forEach((material) => {
+    if ('envMapIntensity' in material) {
+      material.envMapIntensity = envMapIntensityForMaterial(material);
+    }
+    material.needsUpdate = true;
+  });
+}
+
 new GLTFLoader().load(
   '/models/model.glb',
   (gltf) => {
@@ -811,13 +850,7 @@ new GLTFLoader().load(
         if (child.morphTargetDictionary && rememberMorphMesh) {
           rememberMorphMesh(child);
         }
-        const materials = Array.isArray(child.material) ? child.material : [child.material];
-        materials.filter(Boolean).forEach((material) => {
-          if ('envMapIntensity' in material) {
-            material.envMapIntensity = 1;
-          }
-          material.needsUpdate = true;
-        });
+        applyMaterialEnvironment(child);
       }
     });
 
