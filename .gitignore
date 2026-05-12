@@ -75,3 +75,4 @@ CLAUDE.local.md
 .venv/
 __pycache__/
 *.pyc
+backend/env
