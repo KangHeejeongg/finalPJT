@@ -173,8 +173,9 @@ def load_word_frames(word_json_path: Path) -> tuple[list[dict], int, int, int]:
 
 
 
-# MimicMotion 원본과 동일한 rescaling 기준 keypoint IDs (COCO-18 인덱스)
-RESCALE_KP_IDS = [0, 1, 2, 5, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+# 상반신 전용 rescaling (하체 없는 reference 이미지 대응)
+# nose, neck, r_shoulder, l_shoulder, r_eye, l_eye, r_ear, l_ear
+RESCALE_KP_IDS = [0, 1, 2, 5, 14, 15, 16, 17]
 
 
 def get_ref_dwpose(image_pixels_np: np.ndarray, mimic_dir: Path, h: int, w: int):
@@ -191,41 +192,47 @@ def get_ref_dwpose(image_pixels_np: np.ndarray, mimic_dir: Path, h: int, w: int)
     return ref_pose, img
 
 
-def compute_rescale(driving_coco18_list: list[np.ndarray], ref_body_kps: np.ndarray):
-    """driving poses → reference body 선형 변환 파라미터 (MimicMotion 원본 알고리즘)"""
-    detected = np.stack([pts[RESCALE_KP_IDS] for pts in driving_coco18_list])  # (N,14,2)
-    ref_pts = ref_body_kps[RESCALE_KP_IDS]  # (14, 2)
+def compute_rescale(driving_pts_list: list[np.ndarray], ref_pts: np.ndarray, ids: list[int] | None = None):
+    """driving poses → reference 선형 변환 파라미터 (body 또는 face에 재사용)"""
+    if ids is not None:
+        detected = np.stack([pts[ids] for pts in driving_pts_list])
+        ref = ref_pts[ids]
+    else:
+        detected = np.stack(driving_pts_list)
+        ref = ref_pts
 
     ay, by = np.polyfit(
         detected[:, :, 1].flatten(),
-        np.tile(ref_pts[:, 1], len(detected)),
+        np.tile(ref[:, 1], len(detected)),
         1,
     )
-    ax = ay  # 픽셀 정방형 가정
-    bx = float(np.mean(np.tile(ref_pts[:, 0], len(detected)) - detected[:, :, 0].flatten() * ax))
+    ax = ay
+    bx = float(np.mean(np.tile(ref[:, 0], len(detected)) - detected[:, :, 0].flatten() * ax))
     return np.array([ax, ay], dtype=np.float32), np.array([bx, by], dtype=np.float32)
 
 
-def rescale_pose(pose_dict: dict, a: np.ndarray, b: np.ndarray) -> dict:
-    """pose dict 전체(body/face/hands) 에 선형 변환 적용"""
-    def _t(pts):
+def rescale_pose(pose_dict: dict, body_ab: tuple, face_ab: tuple) -> dict:
+    """body/hands는 body transform, face는 face 전용 transform 적용"""
+    def _t(pts, a, b):
         r = pts.copy()
         r[:, 0] = r[:, 0] * a[0] + b[0]
         r[:, 1] = r[:, 1] * a[1] + b[1]
         return np.clip(r, 0.0, 1.0)
 
-    out = {
+    a_body, b_body = body_ab
+    a_face, b_face = face_ab
+
+    return {
         "bodies": {
-            "candidate": _t(pose_dict["bodies"]["candidate"]),
+            "candidate": _t(pose_dict["bodies"]["candidate"], a_body, b_body),
             "subset": pose_dict["bodies"]["subset"],
             "score": pose_dict["bodies"]["score"],
         },
-        "faces": np.stack([_t(f) for f in pose_dict["faces"]]),
-        "hands": [_t(h) for h in pose_dict["hands"]],
+        "faces": np.stack([_t(f, a_face, b_face) for f in pose_dict["faces"]]),
+        "hands": [_t(h, a_body, b_body) for h in pose_dict["hands"]],
         "faces_score": pose_dict["faces_score"],
         "hands_score": pose_dict["hands_score"],
     }
-    return out
 
 
 def preprocess_from_keypoints(
@@ -269,13 +276,24 @@ def preprocess_from_keypoints(
         keypoints_to_dwpose(f, crop, h_target, w_target) for f in word_frames
     ]
 
-    # ── pose rescaling (reference 체형에 정렬) ────────────────────────────
+    # ── pose rescaling (body/face 각각 독립 계산) ────────────────────────
     if ref_pose_dict is not None and len(ref_pose_dict["bodies"]["subset"]) > 0:
-        ref_body_kps = ref_pose_dict["bodies"]["candidate"]  # (18, 2) normalized
+        ref_body_kps = ref_pose_dict["bodies"]["candidate"]  # (18, 2)
         driving_coco18 = [p["bodies"]["candidate"] for p in driving_poses]
-        a, b = compute_rescale(driving_coco18, ref_body_kps)
-        logger.info(f"rescale a={a}, b={b}")
-        driving_poses = [rescale_pose(p, a, b) for p in driving_poses]
+        body_ab = compute_rescale(driving_coco18, ref_body_kps, ids=RESCALE_KP_IDS)
+        logger.info(f"body rescale a={body_ab[0]}, b={body_ab[1]}")
+
+        # face 전용 rescale: reference 얼굴 비율을 driving 얼굴에 적용
+        ref_face_kps = ref_pose_dict["faces"][0] if len(ref_pose_dict["faces"]) > 0 else None
+        driving_faces = [p["faces"][0] for p in driving_poses]  # (68, 2) per frame
+        if ref_face_kps is not None and ref_face_kps.shape[0] >= 5:
+            face_ab = compute_rescale(driving_faces, ref_face_kps)
+            logger.info(f"face rescale a={face_ab[0]}, b={face_ab[1]}")
+        else:
+            logger.warning("reference face 검출 실패 — face에 body rescale 적용")
+            face_ab = body_ab
+
+        driving_poses = [rescale_pose(p, body_ab, face_ab) for p in driving_poses]
     else:
         logger.warning("reference body 검출 실패 — rescaling 스킵")
 
