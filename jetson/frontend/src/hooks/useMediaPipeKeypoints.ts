@@ -13,6 +13,18 @@ const TASKS_BASE_PATH = '/mediapipe-tasks';
 const TARGET_FPS = 30;
 const FRAME_INTERVAL_MS = 1000 / TARGET_FPS;
 
+// Jetson L4T Chromium 등 WebGL이 blocklist에 걸려 비활성된 환경에서는 GPU delegate 초기화 실패
+// → WebGL 가용 여부를 feature-detect해 GPU/CPU 자동 선택
+const MEDIAPIPE_DELEGATE: 'GPU' | 'CPU' = (() => {
+  try {
+    const canvas = document.createElement('canvas');
+    const gl = canvas.getContext('webgl2') ?? canvas.getContext('webgl');
+    return gl ? 'GPU' : 'CPU';
+  } catch {
+    return 'CPU';
+  }
+})();
+
 type UseMediaPipeResult = {
   isReady: boolean;
   isDetecting: boolean;
@@ -62,7 +74,7 @@ export const useMediaPipeKeypoints = (
           PoseLandmarker.createFromOptions(fileset, {
             baseOptions: {
               modelAssetPath: `${TASKS_BASE_PATH}/models/pose_landmarker_lite.task`,
-              delegate: 'GPU',
+              delegate: MEDIAPIPE_DELEGATE,
             },
             runningMode: 'VIDEO',
             numPoses: 1,
@@ -70,7 +82,7 @@ export const useMediaPipeKeypoints = (
           HandLandmarker.createFromOptions(fileset, {
             baseOptions: {
               modelAssetPath: `${TASKS_BASE_PATH}/models/hand_landmarker.task`,
-              delegate: 'GPU',
+              delegate: MEDIAPIPE_DELEGATE,
             },
             runningMode: 'VIDEO',
             numHands: 2,
@@ -80,7 +92,7 @@ export const useMediaPipeKeypoints = (
           FaceLandmarker.createFromOptions(fileset, {
             baseOptions: {
               modelAssetPath: `${TASKS_BASE_PATH}/models/face_landmarker.task`,
-              delegate: 'GPU',
+              delegate: MEDIAPIPE_DELEGATE,
             },
             runningMode: 'VIDEO',
             numFaces: 1,

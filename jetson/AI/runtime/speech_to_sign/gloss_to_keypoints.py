@@ -4,67 +4,247 @@ import json
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 
-DEFAULT_DUMMY_FILENAME = "sentence-example.json"
-
-# 현재는 /speech-to-sign/text/keypoints 요청마다 무조건
-# 3D/sen/sentence-example.json 파일 내용을 그대로 반환한다.
-#
-# TODO: 나중에 실제 keypoint 사전을 붙일 때는 gloss_to_video.py가
-# 영상 clip을 찾는 방식과 동일하게 처리한다.
-#
-# 사용할 사전 파일:
-#   data/derived/word_keypoint_db_generated.json
-#
-# 사전 형식:
-# {
-#   "hello": "D:/.../word_keypoint_clips_generated/hello.json",
-#   "school": "D:/.../word_keypoint_clips_generated/school.json"
-# }
-# 각 대상 JSON은 sign-sentence-keypoints/v1 payload 형식을 따른다.
-#
-# 경로 해석은 gloss_to_video._resolve_clip_path()와 같은 방식으로 구현한다:
-# 1. DB에 저장된 원본 경로의 Windows 백슬래시를 슬래시로 정규화한다.
-# 2. 원본 경로 그대로 파일이 존재하는지 먼저 확인한다.
-# 3. 없으면 파일명만 뽑아서 로컬 keypoint clip 디렉터리 아래에서 다시 찾는다.
-#    예: GENERATED_WORD_KEYPOINT_CLIPS_DIR / candidate.name
-# 4. 원본 경로에 "word_keypoint_clips_generated" 같은 알려진 디렉터리 segment가
-#    포함되어 있으면, 그 뒤쪽 상대 경로를 현재 로컬 base dir 아래로 다시 붙인다.
-# 5. 후보 경로를 대소문자 무시 기준으로 중복 제거하고, 실제 존재하는 첫 경로를 사용한다.
-#
-# 경로를 찾은 뒤 payload 처리 흐름:
-# 1. 영상 DB와 동일하게 get_active_word_keypoint_db_path()로 사전 파일을 읽는다.
-# 2. 각 gloss에 매핑된 JSON 경로를 keypoint용 _resolve_clip_path()로 찾는다.
-# 3. 찾은 sign-sentence-keypoints/v1 JSON의 frames를 글로스 순서대로 이어붙인다.
-# 4. 각 gloss마다 start_frame/end_frame을 가진 segment를 만든다.
-# 5. keypoint 조회 결과를 기반으로 실제 resolved_glosses, missing_glosses,
-#    coverage를 반환한다.
+from runtime.speech_to_sign.keypoint_interpolator.composer import compose_json_clips
+from runtime.speech_to_sign.keypoint_interpolator.schemas import ClipAsset, SegmentTrace
 
 
-def _find_default_dummy_path() -> Path | None:
-    current = Path(__file__).resolve()
-    for parent in current.parents:
-        candidate = parent / "3D" / "sen" / DEFAULT_DUMMY_FILENAME
-        if candidate.exists():
-            return candidate
-    return None
+TARGET_FPS = 30
+TRANSITION_FRAME_COUNT = 12
+WORD_KEYPOINT_DICTIONARY_ROOT = Path(__file__).resolve().parents[2] / "data" / "word_dic"
+
+PEOPLE_TO_ARRAY_SPECS = {
+    "pose_keypoints_2d": ("pose_2d", 3),
+    "pose_keypoints_3d": ("pose_3d", 4),
+    "hand_left_keypoints_2d": ("left_hand_2d", 3),
+    "hand_left_keypoints_3d": ("left_hand_3d", 4),
+    "hand_right_keypoints_2d": ("right_hand_2d", 3),
+    "hand_right_keypoints_3d": ("right_hand_3d", 4),
+    "face_keypoints_2d": ("face_2d", 3),
+    "face_keypoints_3d": ("face_3d", 4),
+}
+ARRAY_TO_PEOPLE_FIELDS = {
+    internal_name: field_name
+    for field_name, (internal_name, _dims) in PEOPLE_TO_ARRAY_SPECS.items()
+}
 
 
-def _load_payload(path: Path) -> dict[str, Any]:
-    with open(path, encoding="utf-8") as handle:
+class ClipLoadError(ValueError):
+    pass
+
+
+def _load_json_object(path: Path) -> dict[str, Any]:
+    with path.open("r", encoding="utf-8") as handle:
         payload = json.load(handle)
     if not isinstance(payload, dict):
-        raise ValueError(f"Keypoint payload must be an object: {path}")
+        raise ClipLoadError(f"Clip JSON must be an object: {path}")
     return payload
 
 
-def load_dummy_keypoint_payload(path: Path | None = None) -> dict[str, Any]:
-    dummy_path = path or _find_default_dummy_path()
-    if dummy_path is None:
-        raise FileNotFoundError(f"{DEFAULT_DUMMY_FILENAME} was not found under 3D/sen")
-    return _load_payload(dummy_path)
+def _as_frame_array(value: Any, field_name: str, dims: int, path: Path, frame_index: int) -> np.ndarray:
+    if not isinstance(value, list):
+        raise ClipLoadError(f"Frame {frame_index} missing {field_name}: {path}")
+    if not value:
+        raise ClipLoadError(f"Frame {frame_index} has empty {field_name}: {path}")
+    if len(value) % dims != 0:
+        raise ClipLoadError(f"Frame {frame_index} has invalid {field_name} length: {path}")
+    if not all(isinstance(item, (int, float)) and not isinstance(item, bool) for item in value):
+        raise ClipLoadError(f"Frame {frame_index} has non-numeric {field_name}: {path}")
+
+    array = np.asarray(value, dtype=np.float32).reshape(-1, dims)
+    if not np.isfinite(array).all():
+        raise ClipLoadError(f"Frame {frame_index} has non-finite {field_name}: {path}")
+    return array
+
+
+def _source_path_from_payload(payload: dict[str, Any], path: Path) -> str:
+    source = payload.get("source")
+    if isinstance(source, dict):
+        source_path = source.get("source_path")
+        if isinstance(source_path, str) and source_path:
+            return source_path
+    return str(path)
+
+
+def _load_clip(gloss: str, dictionary_root: Path | None = None) -> ClipAsset:
+    dictionary_root = dictionary_root or WORD_KEYPOINT_DICTIONARY_ROOT
+    path = dictionary_root / f"{gloss}.json"
+    if not path.exists():
+        raise ClipLoadError(f"Missing keypoint clip: {path}")
+
+    payload = _load_json_object(path)
+    if payload.get("schema_version") != "sign-keypoint-clip/v1":
+        raise ClipLoadError(f"Unsupported clip schema: {path}")
+
+    raw_frames = payload.get("frames")
+    if not isinstance(raw_frames, list) or not raw_frames:
+        raise ClipLoadError(f"Clip has no frames: {path}")
+
+    try:
+        fps = int(payload.get("fps") or TARGET_FPS)
+    except (TypeError, ValueError) as exc:
+        raise ClipLoadError(f"Invalid fps: {path}") from exc
+    if fps <= 0:
+        raise ClipLoadError(f"Invalid fps: {path}")
+
+    collected: dict[str, list[np.ndarray]] = {
+        internal_name: []
+        for internal_name in ARRAY_TO_PEOPLE_FIELDS
+    }
+    for frame_index, frame in enumerate(raw_frames):
+        if not isinstance(frame, dict):
+            raise ClipLoadError(f"Frame {frame_index} is not an object: {path}")
+        people = frame.get("people")
+        if not isinstance(people, dict):
+            raise ClipLoadError(f"Frame {frame_index} missing people: {path}")
+
+        for field_name, (internal_name, dims) in PEOPLE_TO_ARRAY_SPECS.items():
+            collected[internal_name].append(
+                _as_frame_array(people.get(field_name), field_name, dims, path, frame_index)
+            )
+
+    arrays: dict[str, np.ndarray] = {}
+    for internal_name, frames in collected.items():
+        try:
+            arrays[internal_name] = np.stack(frames).astype(np.float32, copy=False)
+        except ValueError as exc:
+            raise ClipLoadError(f"Inconsistent {ARRAY_TO_PEOPLE_FIELDS[internal_name]} length: {path}") from exc
+
+    frame_count = int(next(iter(arrays.values())).shape[0])
+    loaded_gloss = str(payload.get("gloss") or gloss)
+    return ClipAsset(
+        id=loaded_gloss,
+        label=loaded_gloss,
+        fps=fps,
+        source="word",
+        path=path,
+        arrays=arrays,
+        meta={
+            "source": "sign-keypoint-clip",
+            "source_path": _source_path_from_payload(payload, path),
+            "trim_start_frame": 0,
+            "trim_end_frame": frame_count - 1,
+        },
+    )
+
+
+def _array_shapes(clip: ClipAsset) -> dict[str, tuple[int, ...]]:
+    return {
+        key: tuple(value.shape[1:])
+        for key, value in clip.arrays.items()
+    }
+
+
+def _empty_payload(glosses: list[str]) -> dict[str, Any]:
+    return {
+        "schema_version": "sign-sentence-keypoints/v1",
+        "fps": TARGET_FPS,
+        "glosses": glosses,
+        "segments": [],
+        "frames": [],
+    }
+
+
+def _segment_source(segment: SegmentTrace, clip_by_label: dict[str, ClipAsset]) -> str:
+    if segment.is_transition:
+        return "generated:smoothstep"
+    clip = clip_by_label.get(segment.label)
+    if clip is None:
+        return segment.kind
+    meta = clip.meta or {}
+    source_path = meta.get("source_path")
+    return str(source_path or clip.path or segment.kind)
+
+
+def _segments_to_payload_segments(
+    segments: list[SegmentTrace],
+    clip_by_label: dict[str, ClipAsset],
+) -> list[dict[str, Any]]:
+    payload_segments: list[dict[str, Any]] = []
+    for segment in segments:
+        payload_segment: dict[str, Any] = {
+            "gloss": segment.label,
+            "start_frame": segment.start_frame,
+            "end_frame": segment.end_frame,
+            "source": _segment_source(segment, clip_by_label),
+        }
+        if segment.is_transition:
+            payload_segment["is_transition"] = True
+        payload_segments.append(payload_segment)
+    return payload_segments
+
+
+def _frames_from_arrays(arrays: dict[str, np.ndarray]) -> list[dict[str, Any]]:
+    frame_count = int(next(iter(arrays.values())).shape[0])
+    frames: list[dict[str, Any]] = []
+    for frame_index in range(frame_count):
+        people: dict[str, list[float]] = {}
+        for internal_name, field_name in ARRAY_TO_PEOPLE_FIELDS.items():
+            array = arrays[internal_name][frame_index]
+            if not np.isfinite(array).all():
+                raise ValueError(f"Composed frame {frame_index} has non-finite {field_name}")
+            people[field_name] = array.astype(float, copy=False).reshape(-1).tolist()
+        frames.append({"frame_index": frame_index, "people": people})
+    return frames
+
+
+def _compose_payload(glosses: list[str], clips: list[ClipAsset]) -> dict[str, Any]:
+    if not clips:
+        return _empty_payload(glosses)
+
+    arrays, segments, _stats = compose_json_clips(
+        clips,
+        target_fps=TARGET_FPS,
+        transition_frames=TRANSITION_FRAME_COUNT,
+        transition_method="smoothstep",
+    )
+    clip_by_label = {clip.label: clip for clip in clips}
+    payload = _empty_payload(glosses)
+    payload["segments"] = _segments_to_payload_segments(segments, clip_by_label)
+    payload["frames"] = _frames_from_arrays(arrays)
+    return payload
 
 
 def glosses_to_keypoint_payload(glosses: list[str]) -> dict[str, Any]:
-    _ = glosses
-    return load_dummy_keypoint_payload()
+    clips: list[ClipAsset] = []
+    resolved: list[str] = []
+    missing: list[str] = []
+    expected_shapes: dict[str, tuple[int, ...]] | None = None
+
+    for gloss in glosses:
+        if not isinstance(gloss, str) or not gloss.strip():
+            missing.append(str(gloss))
+            continue
+
+        normalized_gloss = gloss.strip()
+        try:
+            clip = _load_clip(normalized_gloss)
+        except (OSError, json.JSONDecodeError, ClipLoadError):
+            missing.append(normalized_gloss)
+            continue
+
+        shapes = _array_shapes(clip)
+        if expected_shapes is None:
+            expected_shapes = shapes
+        elif shapes != expected_shapes:
+            missing.append(normalized_gloss)
+            continue
+
+        clips.append(clip)
+        resolved.append(normalized_gloss)
+
+    try:
+        payload = _compose_payload(glosses, clips)
+    except (KeyError, ValueError, FloatingPointError):
+        missing = [*missing, *resolved]
+        resolved = []
+        payload = _empty_payload(glosses)
+
+    coverage = round(len(resolved) / len(glosses), 3) if glosses else 0.0
+    return {
+        "payload": payload,
+        "resolved_glosses": resolved,
+        "missing_glosses": missing,
+        "coverage": coverage,
+    }

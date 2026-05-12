@@ -80,7 +80,7 @@ export const HearingResultScreen = () => {
             size="lg"
             onPress={handleHome}
           />
-          <PrimaryButton label="다음" variant="hearing" size="lg" onPress={handleNext} />
+          <PrimaryButton label="음성 입력하기" variant="hearing" size="lg" onPress={handleNext} />
         </View>
       }
     >
