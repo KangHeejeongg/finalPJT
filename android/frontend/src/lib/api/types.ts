@@ -76,3 +76,13 @@ export type RNFileInput = {
   name: string;
   type: string;
 };
+
+// 한손 수어 데이터 수집
+export type OneHandSignCreateRequest = {
+  gloss: string;
+  frames: SignerFrame[];
+};
+
+export type OneHandSignCreateResponse = {
+  id: string;
+};

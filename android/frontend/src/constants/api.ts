@@ -7,4 +7,6 @@ export const ENDPOINTS = {
   glossesToSpeech: '/api/translation/glosses-to-speech',
   glossRecommend: '/api/glosses/recommend',
   audioAsset: (fileName: string) => `/api/assets/audio/${fileName}`,
+  // 한손 수어 데이터 수집 — 사용자가 직접 모집한 좌표 시퀀스 저장 (MongoDB one_hand_signs)
+  oneHandSigns: '/api/one-hand-signs',
 } as const;
