@@ -113,11 +113,25 @@
 
         <section class="panel-section">
           <h2>Lighting</h2>
-          <div class="preset-buttons" role="group" aria-label="Lighting preset">
-            <button id="lighting-soft" type="button" class="is-active">Soft</button>
+          <div class="mode-buttons" role="group" aria-label="Lighting preset">
+            <button id="lighting-soft" type="button" class="secondary-button">Soft</button>
             <button id="lighting-avaturn" type="button" class="secondary-button">Avaturn Ref</button>
+            <button id="lighting-match" type="button" class="is-active">Avaturn Match</button>
           </div>
-          <p id="lighting-status" class="muted">Soft preset</p>
+          <p id="lighting-status" class="muted">Avaturn Match | RoomEnvironment fallback</p>
+        </section>
+
+        <section class="panel-section">
+          <h2>Material</h2>
+          <div class="preset-buttons" role="group" aria-label="Material FX">
+            <button id="material-fx-on" type="button" class="is-active">FX On</button>
+            <button id="material-fx-off" type="button" class="secondary-button">FX Off</button>
+          </div>
+          <div class="preset-buttons" role="group" aria-label="Material preset">
+            <button id="material-avaturn" type="button" class="is-active">Avaturn Material</button>
+            <button id="material-original" type="button" class="secondary-button">Original</button>
+          </div>
+          <p id="material-status" class="muted">Avaturn Material FX ON</p>
         </section>
 
         <section class="panel-section">
@@ -129,6 +143,7 @@
             <button id="post-fx-on" type="button" class="is-active">On</button>
             <button id="post-fx-off" type="button" class="secondary-button">Off</button>
           </div>
+          <button id="avaturn-match" type="button" class="wide-button">Avaturn Match</button>
           <button id="post-fx-avaturn" type="button" class="wide-button">Avaturn FX</button>
           <div class="camera-grid">
             <label>

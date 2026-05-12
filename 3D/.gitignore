@@ -23,3 +23,5 @@ viewer/tmp_frame_checks/
 # Local tool state
 .claude/
 .omx/
+
+/backups/
