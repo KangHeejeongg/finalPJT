@@ -91,14 +91,7 @@ export const HearingInputScreen = () => {
               <PrimaryButton label="녹음 종료" variant="hearing" size="lg" onPress={handleStop} />
             </View>
           </View>
-        ) : (
-          <PrimaryButton
-            label="음성 입력 시작"
-            variant="hearing"
-            size="lg"
-            onPress={handleStart}
-          />
-        )
+        ) : undefined
       }
     >
       {isSpeaking ? (
@@ -120,7 +113,7 @@ export const HearingInputScreen = () => {
             <Text style={styles.micIcon}>🎙</Text>
           </Pressable>
           <Text style={styles.guide}>
-            {'마이크를 눌러\n말씀해주세요.'}
+            {'마이크를 누르면\n음성 입력을 시작해요.'}
           </Text>
         </View>
       )}
