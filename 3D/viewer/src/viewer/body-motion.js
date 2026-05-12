@@ -34,6 +34,7 @@ export const HAND_FINGER_CHAINS = Object.freeze([
 
 export function computeSharedTorsoMotion(pose3d, options = {}) {
   const buildTorsoBasis = options.buildTorsoBasisFromPose3D ?? buildTorsoBasisFromPose3D;
+  const forwardTiltScale = options.forwardTiltScale ?? 0.18;
   const torsoBasis = buildTorsoBasis(pose3d);
   const neck = getKeypoint3D(pose3d, 1);
   const leftShoulder = getKeypoint3D(pose3d, 5);
@@ -46,7 +47,7 @@ export function computeSharedTorsoMotion(pose3d, options = {}) {
   const controlledHorizontalTilt = torsoBasis.side
     .clone()
     .multiplyScalar(sideTiltComponent * 1.05)
-    .add(torsoBasis.forward.clone().multiplyScalar(forwardTiltComponent * 0.18));
+    .add(torsoBasis.forward.clone().multiplyScalar(forwardTiltComponent * forwardTiltScale));
   const spineDirection = worldUp
     .clone()
     .add(controlledHorizontalTilt)
@@ -192,6 +193,22 @@ export function createHandRigAppliers({
   setBoneTowardDirection,
   setBoneTowardDirectionFromParentSpace,
 }) {
+  function getBindPointInParentSpace(parentBoneName, childBoneName) {
+    const parentBone = avatarState.bones.get(parentBoneName);
+    const bindParentPosition = avatarState.bindWorldPositions?.get(parentBoneName);
+    const bindChildPosition = avatarState.bindWorldPositions?.get(childBoneName);
+    const bindParentQuaternion = avatarState.bindWorldQuaternions?.get(parentBoneName);
+
+    if (!parentBone || !bindParentPosition || !bindChildPosition || !bindParentQuaternion) {
+      return null;
+    }
+
+    return bindChildPosition
+      .clone()
+      .sub(bindParentPosition)
+      .applyQuaternion(bindParentQuaternion.clone().invert());
+  }
+
   function getLocalChildDirection(parentBoneName, childBoneName) {
     const parentBone = avatarState.bones.get(parentBoneName);
     const childBone = avatarState.bones.get(childBoneName);
@@ -200,11 +217,18 @@ export function createHandRigAppliers({
       return null;
     }
 
+    const bindPoint = getBindPointInParentSpace(parentBoneName, childBoneName);
+
+    if (bindPoint && bindPoint.lengthSq() > 1e-8) {
+      return bindPoint.normalize();
+    }
+
     return childBone.position.clone().normalize();
   }
 
   function setHandOrientationFromFrame(sidePrefix, wristPoint, indexBasePoint, middleBasePoint, ringBasePoint, options = {}) {
     const smoothing = options.smoothing ?? 1;
+    const orientationWeight = options.orientationWeight ?? 0.48;
     const boneName = `${sidePrefix}Hand`;
     const bindRotation = avatarState.bindRotations.get(boneName);
     const bone = avatarState.bones.get(boneName);
@@ -214,8 +238,10 @@ export function createHandRigAppliers({
     }
 
     const bindForward = getLocalChildDirection(boneName, `${sidePrefix}HandMiddle1`);
-    const bindIndex = avatarState.bones.get(`${sidePrefix}HandIndex1`)?.position.clone();
-    const bindRing = avatarState.bones.get(`${sidePrefix}HandRing1`)?.position.clone();
+    const bindIndex = getBindPointInParentSpace(boneName, `${sidePrefix}HandIndex1`)
+      ?? avatarState.bones.get(`${sidePrefix}HandIndex1`)?.position.clone();
+    const bindRing = getBindPointInParentSpace(boneName, `${sidePrefix}HandRing1`)
+      ?? avatarState.bones.get(`${sidePrefix}HandRing1`)?.position.clone();
 
     if (!bindForward || !bindIndex || !bindRing) {
       return;
@@ -233,7 +259,7 @@ export function createHandRigAppliers({
     const offset = targetParentFrame.multiply(bindFrame.invert());
 
     const targetQuaternion = offset.multiply(bindRotation.clone());
-    applyBoneQuaternion(boneName, targetQuaternion, smoothing);
+    applyBoneQuaternion(boneName, targetQuaternion, Math.min(smoothing, orientationWeight));
   }
 
   function applyFingerChainFromFrame(sidePrefix, fingerName, handPoints, indices, options = {}) {
