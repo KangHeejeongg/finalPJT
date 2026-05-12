@@ -9,6 +9,10 @@ const SCHEMA_VERSION = 'sign-keypoint-clip/v1';
 const DEFAULT_FPS = 30;
 const DEFAULT_CONCURRENCY = 32;
 const FACE_POINT_COUNT = 68;
+const COORDINATE_NORMALIZATION = 'shoulder-root-relative/v1';
+const POSE_RIGHT_SHOULDER_INDEX = 2;
+const POSE_LEFT_SHOULDER_INDEX = 5;
+const REAL_WORD_Z_POLARITY = 1;
 const DEFAULT_KEYPOINT_ROOT = 'D:/ssafy/3_자율/수어 영상/1.Training';
 const DEFAULT_MORPHEME_ROOT = 'D:/ssafy/3_자율/수어 영상/1.Training/[라벨]01_real_word_morpheme/morpheme';
 const DEFAULT_OUTPUT_DIR = path.resolve(__dirname, '../data/words-aihub-staging');
@@ -314,7 +318,10 @@ function buildClip({ ref, morpheme, fps, segment, segmentIndex, wordIndex, gloss
     processing: {
       trim_policy: 'morpheme',
       cropped_to_segment: true,
-      coordinate_normalization: 'none',
+      coordinate_normalization: COORDINATE_NORMALIZATION,
+      coordinate_root: 'shoulder_center_3d',
+      coordinate_scale: 'shoulder_width_3d',
+      z_polarity: REAL_WORD_Z_POLARITY,
       depth_source: 'calibrated_3d',
     },
     frames: frames.map((frame, frameIndex) => ({
@@ -326,17 +333,59 @@ function buildClip({ ref, morpheme, fps, segment, segmentIndex, wordIndex, gloss
 
 function buildViewerPeople(people) {
   validateRequiredParts(people);
+  const parts3d = normalizeViewerPeople3D(people, REAL_WORD_Z_POLARITY);
 
   return {
     pose_keypoints_2d: flattenPart(flatToPoints(people.pose_keypoints_2d, 3)),
-    pose_keypoints_3d: flattenPart(flatToPoints(people.pose_keypoints_3d, 4)),
+    pose_keypoints_3d: flattenPart(parts3d.pose),
     hand_left_keypoints_2d: flattenPart(flatToPoints(people.hand_left_keypoints_2d, 3)),
-    hand_left_keypoints_3d: flattenPart(flatToPoints(people.hand_left_keypoints_3d, 4)),
+    hand_left_keypoints_3d: flattenPart(parts3d.leftHand),
     hand_right_keypoints_2d: flattenPart(flatToPoints(people.hand_right_keypoints_2d, 3)),
-    hand_right_keypoints_3d: flattenPart(flatToPoints(people.hand_right_keypoints_3d, 4)),
+    hand_right_keypoints_3d: flattenPart(parts3d.rightHand),
     face_keypoints_2d: flattenPart(flatToPoints(people.face_keypoints_2d, 3).slice(0, FACE_POINT_COUNT)),
-    face_keypoints_3d: flattenPart(flatToPoints(people.face_keypoints_3d, 4).slice(0, FACE_POINT_COUNT)),
+    face_keypoints_3d: flattenPart(parts3d.face.slice(0, FACE_POINT_COUNT)),
   };
+}
+
+function normalizeViewerPeople3D(people, zPolarity) {
+  const pose = flatToPoints(people.pose_keypoints_3d, 4);
+  const normalization = shoulderNormalizationFromPose(pose);
+
+  return {
+    pose: normalize3DPoints(pose, normalization, zPolarity),
+    leftHand: normalize3DPoints(flatToPoints(people.hand_left_keypoints_3d, 4), normalization, zPolarity),
+    rightHand: normalize3DPoints(flatToPoints(people.hand_right_keypoints_3d, 4), normalization, zPolarity),
+    face: normalize3DPoints(flatToPoints(people.face_keypoints_3d, 4), normalization, zPolarity),
+  };
+}
+
+function shoulderNormalizationFromPose(posePoints) {
+  const rightShoulder = posePoints[POSE_RIGHT_SHOULDER_INDEX] ?? [0, 0, 0, 0];
+  const leftShoulder = posePoints[POSE_LEFT_SHOULDER_INDEX] ?? [0, 0, 0, 0];
+  const center = [
+    (rightShoulder[0] + leftShoulder[0]) * 0.5,
+    (rightShoulder[1] + leftShoulder[1]) * 0.5,
+    (rightShoulder[2] + leftShoulder[2]) * 0.5,
+  ];
+  const width = Math.hypot(
+    leftShoulder[0] - rightShoulder[0],
+    leftShoulder[1] - rightShoulder[1],
+    leftShoulder[2] - rightShoulder[2],
+  );
+
+  return {
+    center,
+    width: Math.max(width, 1e-6),
+  };
+}
+
+function normalize3DPoints(points, normalization, zPolarity) {
+  return points.map((point) => [
+    ((point[0] ?? 0) - normalization.center[0]) / normalization.width,
+    ((point[1] ?? 0) - normalization.center[1]) / normalization.width,
+    (((point[2] ?? 0) - normalization.center[2]) / normalization.width) * zPolarity,
+    point[3] ?? 0,
+  ]);
 }
 
 function validateRequiredParts(people) {
