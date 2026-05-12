@@ -1,27 +1,52 @@
 """
-POC: word keypoint JSON + reference image -> MimicMotion 실사 영상
+수어 영상 생성 파이프라인: word keypoint JSON + reference image -> 실사 영상
 
-DWPose 검출 단계를 우회하고 기존 keypoint 데이터를 직접 DWPose 포맷으로 변환합니다.
-- 드라이빙 포즈: word JSON keypoints -> draw_pose() 직접 호출
-- reference 이미지: DWPose 검출 (비율 맞춤용)
+단계:
+  1. MimicMotion 추론  : keypoint + reference → 생성 영상
+  2. Real-ESRGAN (선택): 저해상도 업스케일 + 디테일 복원
+
+DWPose 검출 단계를 우회하고 기존 keypoint 데이터를 직접 DWPose 포맷으로 변환.
+- 드라이빙 포즈: word JSON keypoints → draw_pose() 직접 호출
+- reference 이미지: DWPose 검출 (상반신 rescaling용)
+- confidence: AIHub binary → 관절별 현실적 값으로 조정
 
 Usage:
-    cd /c/SSAFY/E104/S14P31E104/3D/poc/MimicMotion
-    python ../run_sign_mimicmotion.py \\
+    # 기본 (생성만)
+    python run_sign_mimicmotion.py --word 왼쪽 --reference ref_1.png
+
+    # 후처리까지 한 번에
+    python run_sign_mimicmotion.py --word 왼쪽 --reference ref_1.png --postprocess
+
+    # 전체 옵션
+    python run_sign_mimicmotion.py \\
         --word 왼쪽 \\
-        --reference ../ref.png \\
-        --output ../output/mimic_왼쪽.mp4
+        --reference ref_1.png \\
+        --steps 25 \\
+        --noise-aug 0.02 \\
+        --postprocess --esrgan-scale 2 \\
+        --output output/왼쪽_final.mp4
 """
 
 import sys
+import types
 import argparse
 import json
 import logging
 import math
 from pathlib import Path
 
+import cv2
 import numpy as np
 import torch
+
+# torchvision 신버전 호환 패치 (basicsr/realesrgan이 functional_tensor 참조)
+try:
+    import torchvision.transforms.functional_tensor  # noqa
+except ModuleNotFoundError:
+    import torchvision.transforms.functional as _F
+    _mod = types.ModuleType("torchvision.transforms.functional_tensor")
+    _mod.__dict__.update({k: getattr(_F, k) for k in dir(_F) if not k.startswith("__")})
+    sys.modules["torchvision.transforms.functional_tensor"] = _mod
 from omegaconf import OmegaConf
 from torchvision.datasets.folder import pil_loader
 from torchvision.transforms.functional import pil_to_tensor, resize, center_crop, to_pil_image
@@ -104,23 +129,61 @@ def compute_person_crop(all_frames: list[dict], src_w: int, src_h: int, aspect_w
     return x1, y1, x2, y2
 
 
+# COCO-18 관절별 현실적 confidence (AIHub는 binary 1/0 → DWPose 분포에 맞게 조정)
+# MimicMotion은 confidence × color 로 밝기 결정 → 학습 분포와 일치시켜야 함
+COCO18_CONF = np.array([
+    0.95,  # 0: nose
+    0.95,  # 1: neck
+    0.90,  # 2: r_shoulder
+    0.75,  # 3: r_elbow
+    0.60,  # 4: r_wrist
+    0.90,  # 5: l_shoulder
+    0.75,  # 6: l_elbow
+    0.60,  # 7: l_wrist
+    0.80,  # 8: r_hip
+    0.70,  # 9: r_knee
+    0.55,  # 10: r_ankle
+    0.80,  # 11: l_hip
+    0.70,  # 12: l_knee
+    0.55,  # 13: l_ankle
+    0.95,  # 14: r_eye
+    0.95,  # 15: l_eye
+    0.90,  # 16: r_ear
+    0.90,  # 17: l_ear
+], dtype=np.float32)
+
+# 손가락 관절별 confidence (wrist 0.75, palm 0.70, mid 0.60, tip 0.50)
+HAND_CONF = np.array([
+    0.75,  # 0: wrist
+    0.65, 0.60, 0.55, 0.50,  # 1-4: thumb
+    0.70, 0.65, 0.60, 0.50,  # 5-8: index
+    0.70, 0.65, 0.60, 0.50,  # 9-12: middle
+    0.70, 0.65, 0.60, 0.50,  # 13-16: ring
+    0.70, 0.65, 0.60, 0.50,  # 17-20: pinky
+], dtype=np.float32)
+
+FACE_CONF_BASE = 0.85  # 얼굴 landmark 기본 confidence
+
+
 def keypoints_to_dwpose(frame_data: dict, crop: tuple, out_h: int, out_w: int) -> dict:
-    """Body-25 + hand + face keypoints → DWPose draw_pose 포맷 (crop 기준 정규화)"""
+    """Body-25 + hand + face keypoints → DWPose draw_pose 포맷 (crop 기준 정규화)
+    AIHub binary confidence를 관절별 현실적 값으로 대체해 MimicMotion 학습 분포에 맞춤."""
     x1, y1, x2, y2 = crop
     crop_w = x2 - x1
     crop_h = y2 - y1
 
     def norm(pts_xy):
-        """(N,2) pixel → crop 기준 [0,1] 정규화"""
         n = pts_xy.copy()
         n[:, 0] = (n[:, 0] - x1) / crop_w
         n[:, 1] = (n[:, 1] - y1) / crop_h
         return np.clip(n, 0.0, 1.0)
 
     # ── Body ──────────────────────────────────────────────────────────────
-    pose25 = np.array(frame_data["pose"], dtype=np.float32)  # (25, 3)
+    pose25 = np.array(frame_data["pose"], dtype=np.float32)
     coco18_pts = norm(pose25[BODY25_TO_COCO18, :2])
-    coco18_conf = pose25[BODY25_TO_COCO18, 2]
+    # binary conf(0/1) → 관절별 현실적 값으로 대체 (미검출이면 0 유지)
+    raw_conf = pose25[BODY25_TO_COCO18, 2]
+    coco18_conf = np.where(raw_conf > 0.1, COCO18_CONF, 0.0)
 
     bodies = {
         "candidate": coco18_pts,
@@ -131,7 +194,9 @@ def keypoints_to_dwpose(frame_data: dict, crop: tuple, out_h: int, out_w: int) -
     # ── Hands ─────────────────────────────────────────────────────────────
     def _hand(kp_list):
         kp = np.array(kp_list, dtype=np.float32)
-        return norm(kp[:, :2]), kp[:, 2]
+        raw = kp[:, 2]
+        conf = np.where(raw > 0.1, HAND_CONF, 0.0)
+        return norm(kp[:, :2]), conf
 
     lh_pts, lh_conf = _hand(frame_data["left_hand"])
     rh_pts, rh_conf = _hand(frame_data["right_hand"])
@@ -139,7 +204,8 @@ def keypoints_to_dwpose(frame_data: dict, crop: tuple, out_h: int, out_w: int) -
     # ── Face ──────────────────────────────────────────────────────────────
     face70 = np.array(frame_data["face"], dtype=np.float32)
     face68_pts = norm(face70[:68, :2])
-    face68_conf = face70[:68, 2]
+    raw_face = face70[:68, 2]
+    face68_conf = np.where(raw_face > 0.1, FACE_CONF_BASE, 0.0)
 
     return {
         "bodies": bodies,
@@ -192,44 +258,37 @@ def get_ref_dwpose(image_pixels_np: np.ndarray, mimic_dir: Path, h: int, w: int)
     return ref_pose, img
 
 
-def compute_rescale(driving_pts_list: list[np.ndarray], ref_pts: np.ndarray, ids: list[int] | None = None):
-    """driving poses → reference 선형 변환 파라미터 (body 또는 face에 재사용)"""
-    if ids is not None:
-        detected = np.stack([pts[ids] for pts in driving_pts_list])
-        ref = ref_pts[ids]
-    else:
-        detected = np.stack(driving_pts_list)
-        ref = ref_pts
+def compute_rescale(driving_coco18_list: list[np.ndarray], ref_body_kps: np.ndarray):
+    """driving poses → reference body 선형 변환 파라미터"""
+    detected = np.stack([pts[RESCALE_KP_IDS] for pts in driving_coco18_list])
+    ref_pts = ref_body_kps[RESCALE_KP_IDS]
 
     ay, by = np.polyfit(
         detected[:, :, 1].flatten(),
-        np.tile(ref[:, 1], len(detected)),
+        np.tile(ref_pts[:, 1], len(detected)),
         1,
     )
     ax = ay
-    bx = float(np.mean(np.tile(ref[:, 0], len(detected)) - detected[:, :, 0].flatten() * ax))
+    bx = float(np.mean(np.tile(ref_pts[:, 0], len(detected)) - detected[:, :, 0].flatten() * ax))
     return np.array([ax, ay], dtype=np.float32), np.array([bx, by], dtype=np.float32)
 
 
-def rescale_pose(pose_dict: dict, body_ab: tuple, face_ab: tuple) -> dict:
-    """body/hands는 body transform, face는 face 전용 transform 적용"""
-    def _t(pts, a, b):
+def rescale_pose(pose_dict: dict, a: np.ndarray, b: np.ndarray) -> dict:
+    """pose dict 전체(body/face/hands)에 동일한 선형 변환 적용"""
+    def _t(pts):
         r = pts.copy()
         r[:, 0] = r[:, 0] * a[0] + b[0]
         r[:, 1] = r[:, 1] * a[1] + b[1]
         return np.clip(r, 0.0, 1.0)
 
-    a_body, b_body = body_ab
-    a_face, b_face = face_ab
-
     return {
         "bodies": {
-            "candidate": _t(pose_dict["bodies"]["candidate"], a_body, b_body),
+            "candidate": _t(pose_dict["bodies"]["candidate"]),
             "subset": pose_dict["bodies"]["subset"],
             "score": pose_dict["bodies"]["score"],
         },
-        "faces": np.stack([_t(f, a_face, b_face) for f in pose_dict["faces"]]),
-        "hands": [_t(h, a_body, b_body) for h in pose_dict["hands"]],
+        "faces": np.stack([_t(f) for f in pose_dict["faces"]]),
+        "hands": [_t(h) for h in pose_dict["hands"]],
         "faces_score": pose_dict["faces_score"],
         "hands_score": pose_dict["hands_score"],
     }
@@ -276,24 +335,13 @@ def preprocess_from_keypoints(
         keypoints_to_dwpose(f, crop, h_target, w_target) for f in word_frames
     ]
 
-    # ── pose rescaling (body/face 각각 독립 계산) ────────────────────────
+    # ── pose rescaling (reference 상반신 체형에 정렬) ────────────────────
     if ref_pose_dict is not None and len(ref_pose_dict["bodies"]["subset"]) > 0:
-        ref_body_kps = ref_pose_dict["bodies"]["candidate"]  # (18, 2)
+        ref_body_kps = ref_pose_dict["bodies"]["candidate"]
         driving_coco18 = [p["bodies"]["candidate"] for p in driving_poses]
-        body_ab = compute_rescale(driving_coco18, ref_body_kps, ids=RESCALE_KP_IDS)
-        logger.info(f"body rescale a={body_ab[0]}, b={body_ab[1]}")
-
-        # face 전용 rescale: reference 얼굴 비율을 driving 얼굴에 적용
-        ref_face_kps = ref_pose_dict["faces"][0] if len(ref_pose_dict["faces"]) > 0 else None
-        driving_faces = [p["faces"][0] for p in driving_poses]  # (68, 2) per frame
-        if ref_face_kps is not None and ref_face_kps.shape[0] >= 5:
-            face_ab = compute_rescale(driving_faces, ref_face_kps)
-            logger.info(f"face rescale a={face_ab[0]}, b={face_ab[1]}")
-        else:
-            logger.warning("reference face 검출 실패 — face에 body rescale 적용")
-            face_ab = body_ab
-
-        driving_poses = [rescale_pose(p, body_ab, face_ab) for p in driving_poses]
+        a, b = compute_rescale(driving_coco18, ref_body_kps)
+        logger.info(f"rescale a={a}, b={b}")
+        driving_poses = [rescale_pose(p, a, b) for p in driving_poses]
     else:
         logger.warning("reference body 검출 실패 — rescaling 스킵")
 
@@ -350,6 +398,9 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--fps", type=int, default=15)
     parser.add_argument("--max-frames", type=int, default=None, help="테스트용 최대 프레임 수")
+    parser.add_argument("--noise-aug", type=float, default=0.02, help="temporal smoothness (0~0.1)")
+    parser.add_argument("--postprocess", action="store_true", help="생성 후 Real-ESRGAN 후처리 실행")
+    parser.add_argument("--esrgan-scale", type=int, default=2, choices=[2, 4], help="ESRGAN 업스케일 배수")
     args = parser.parse_args()
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -372,6 +423,7 @@ def main():
     task_cfg.seed = args.seed
     task_cfg.fps = args.fps
     task_cfg.num_frames = min(16, len(word_frames) + 1)
+    task_cfg.noise_aug_strength = args.noise_aug
 
     # ── 파이프라인 로드 ───────────────────────────────────────────────────
     logger.info("Loading MimicMotion pipeline...")
@@ -395,6 +447,58 @@ def main():
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     save_to_mp4(video_frames, out_path, fps=args.fps)
     logger.info(f"Saved -> {out_path}")
+
+    # ── 후처리: Real-ESRGAN ───────────────────────────────────────────────
+    if args.postprocess:
+        post_path = str(Path(out_path).with_stem(Path(out_path).stem + "_post"))
+        logger.info(f"Post-processing: Real-ESRGAN x{args.esrgan_scale}...")
+        _apply_esrgan(out_path, post_path, scale=args.esrgan_scale, fps=args.fps)
+        logger.info(f"Post-processed -> {post_path}")
+
+
+def _apply_esrgan(input_path: str, output_path: str, scale: int, fps: float):
+    """Real-ESRGAN 업스케일링"""
+    try:
+        from realesrgan import RealESRGANer
+        from basicsr.archs.rrdbnet_arch import RRDBNet
+    except Exception as e:
+        logger.error(f"realesrgan 로드 실패: {e}")
+        return
+
+    local = Path(__file__).parent / f"models/RealESRGAN_x{scale}plus.pth"
+    model_path = str(local) if local.exists() else \
+        f"https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x{scale}plus.pth"
+
+    model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64,
+                    num_block=23, num_grow_ch=32, scale=scale)
+    upsampler = RealESRGANer(
+        scale=scale, model_path=model_path, model=model,
+        tile=256, tile_pad=10, pre_pad=0,
+        half=torch.cuda.is_available(),
+    )
+
+    cap = cv2.VideoCapture(input_path)
+    frames = []
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        frames.append(frame)
+    cap.release()
+
+    results = []
+    for i, frame in enumerate(frames):
+        print(f"  ESRGAN {i+1}/{len(frames)}", end="\r", flush=True)
+        out, _ = upsampler.enhance(frame, outscale=scale)
+        results.append(out)
+    print()
+
+    h, w = results[0].shape[:2]
+    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
+    writer = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    for f in results:
+        writer.write(f)
+    writer.release()
 
 
 if __name__ == "__main__":
