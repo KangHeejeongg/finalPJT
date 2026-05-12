@@ -3,6 +3,8 @@ package com.ssafy.backend;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ssafy.backend.domain.gloss.controller.GlossController;
 import com.ssafy.backend.domain.gloss.service.GlossService;
+import com.ssafy.backend.domain.onehandsign.controller.OneHandSignController;
+import com.ssafy.backend.domain.onehandsign.service.OneHandSignService;
 import com.ssafy.backend.domain.translation.controller.TranslationAssetController;
 import com.ssafy.backend.domain.translation.controller.TranslationController;
 import com.ssafy.backend.domain.translation.service.TranslationAssetService;
@@ -14,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(controllers = {
         GlossController.class,
+        OneHandSignController.class,
         TranslationAssetController.class,
         TranslationController.class
 })
@@ -33,5 +36,8 @@ public abstract class RestControllerTestSupport {
 
     @MockitoBean
     protected GlossService glossService;
+
+    @MockitoBean
+    protected OneHandSignService oneHandSignService;
 
 }
