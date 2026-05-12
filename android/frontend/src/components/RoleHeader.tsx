@@ -4,25 +4,32 @@ import { colors, fontFamily, fontSize, radius, spacing } from '@/lib/theme';
 
 type Role = 'hearing' | 'signer';
 
+// 토스·파파고 톤 미러: 헤더 좌측은 보조 액션(다시 재생)만 두고, 모드/페이지 라벨은
+// 본문 색·액션 버튼 색으로 자연 표시. 앱 로고도 헤더에 두지 않음(메이저 모바일 룰).
+// role prop은 다음 chunk에서 색 분기가 다시 필요할 때 살릴 수 있게 남겨둠.
 type Props = {
   role: Role;
+  label?: string;
   onClose?: () => void;
+  onReplay?: () => void;
 };
 
-const labelByRole: Record<Role, string> = {
-  hearing: '청인',
-  signer: '농인',
-};
-
-const bgByRole: Record<Role, string> = {
-  hearing: colors.hearing.bg,
-  signer: colors.signer.bg,
-};
-
-export const RoleHeader = ({ role, onClose }: Props) => (
+export const RoleHeader = ({ label, onClose, onReplay }: Props) => (
   <View style={styles.root}>
-    <View style={[styles.badge, { backgroundColor: bgByRole[role] }]}>
-      <Text style={styles.badgeLabel}>{labelByRole[role]}</Text>
+    <View style={styles.leadingCluster}>
+      {label && <Text style={styles.pageLabel}>{label}</Text>}
+      {onReplay && (
+        <Pressable
+          onPress={onReplay}
+          hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="다시 재생"
+          style={({ pressed }) => [styles.replayBtn, pressed && styles.replayBtnPressed]}
+        >
+          <Text style={styles.replayGlyph}>▶</Text>
+          <Text style={styles.replayLabel}>다시 재생</Text>
+        </Pressable>
+      )}
     </View>
     {onClose && (
       <Pressable
@@ -45,14 +52,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  badge: {
-    paddingHorizontal: spacing[5],
+  leadingCluster: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[2],
+  },
+  pageLabel: {
+    fontFamily: fontFamily.pretendardMedium,
+    fontSize: fontSize.sm,
+    color: colors.text.secondary,
+  },
+  replayBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[1],
+    paddingHorizontal: spacing[3],
     paddingVertical: spacing[2],
     borderRadius: radius.full,
+    backgroundColor: colors.border.light,
   },
-  badgeLabel: {
+  replayBtnPressed: {
+    opacity: 0.7,
+  },
+  replayGlyph: {
     fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize.lg,
+    fontSize: fontSize.sm,
+    color: colors.text.primary,
+  },
+  replayLabel: {
+    fontFamily: fontFamily.pretendardBold,
+    fontSize: fontSize.xs,
     color: colors.text.primary,
   },
   closeBtn: {
