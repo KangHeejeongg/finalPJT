@@ -1,30 +1,41 @@
 """
-후처리 파이프라인: MimicMotion 생성 영상 품질 향상
+MimicMotion 공식 후처리 파이프라인
 
-단계:
-  1. Real-ESRGAN  : 저해상도 → 고해상도 upscaling + 디테일 복원
-  2. CodeFormer   : 얼굴 선명화 / 복원
+공식 프로젝트 페이지 방식:
+  1. Face Swap        : InsightFace inswapper로 reference 얼굴 교체
+  2. Frame Interpolation: ffmpeg minterpolate로 프레임 보간 (15fps → 30fps)
+  3. Real-ESRGAN      : 업스케일 + 디테일 복원
 
 설치:
-    pip install basicsr facexlib gfpgan
-    pip install realesrgan
+    pip install insightface onnxruntime-gpu
+    pip install realesrgan basicsr
 
 Usage:
-    python postprocess_video.py --input output/mimic_왼쪽.mp4 --output output/mimic_왼쪽_post.mp4
-    python postprocess_video.py --input output/mimic_왼쪽.mp4 --output output/mimic_왼쪽_post.mp4 --no-face
+    # 전체 파이프라인
+    python postprocess_video.py \\
+        --input output/mimic_왼쪽.mp4 \\
+        --reference ref.png \\
+        --output output/mimic_왼쪽_post.mp4
+
+    # face swap만
+    python postprocess_video.py --input ... --reference ... --no-interp --no-esrgan
+
+    # ESRGAN만 (reference 불필요)
+    python postprocess_video.py --input ... --no-faceswap --no-interp
 """
 
 import argparse
+import subprocess
 import sys
-import types
 import tempfile
+import types
 from pathlib import Path
 
 import cv2
 import numpy as np
 import torch
 
-# torchvision 신버전에서 functional_tensor 제거됨 → basicsr/realesrgan/gfpgan 호환 패치
+# torchvision 신버전 호환 패치
 try:
     import torchvision.transforms.functional_tensor  # noqa
 except ModuleNotFoundError:
@@ -34,117 +45,210 @@ except ModuleNotFoundError:
     sys.modules["torchvision.transforms.functional_tensor"] = _mod
 
 
-def load_frames(video_path: str) -> tuple[list[np.ndarray], float]:
-    cap = cv2.VideoCapture(video_path)
+# ── 유틸 ─────────────────────────────────────────────────────────────────────
+
+def load_frames(path: str) -> tuple[list[np.ndarray], float]:
+    cap = cv2.VideoCapture(path)
     fps = cap.get(cv2.CAP_PROP_FPS) or 15.0
     frames = []
     while True:
-        ok, frame = cap.read()
+        ok, f = cap.read()
         if not ok:
             break
-        frames.append(frame)  # BGR
+        frames.append(f)
     cap.release()
     return frames, fps
 
 
 def save_frames(frames: list[np.ndarray], path: str, fps: float):
-    if not frames:
-        return
     h, w = frames[0].shape[:2]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
     for f in frames:
         writer.write(f)
     writer.release()
 
 
-def apply_realesrgan(frames: list[np.ndarray], scale: int = 2, model_path: str | None = None) -> list[np.ndarray]:
-    """Real-ESRGAN으로 upscaling"""
+# ── Step 1: Face Swap ─────────────────────────────────────────────────────────
+
+def get_reference_face(ref_image_path: str, app):
+    """reference 이미지에서 얼굴 추출"""
+    img = cv2.imread(ref_image_path)
+    faces = app.get(img)
+    if not faces:
+        raise ValueError(f"reference 이미지에서 얼굴 검출 실패: {ref_image_path}")
+    # 가장 큰 얼굴 선택
+    ref_face = sorted(faces, key=lambda f: f.bbox[2] - f.bbox[0], reverse=True)[0]
+    print(f"  Reference face 검출 완료 (신뢰도: {ref_face.det_score:.2f})")
+    return ref_face
+
+
+def apply_faceswap(frames: list[np.ndarray], ref_image_path: str, model_dir: Path) -> list[np.ndarray]:
+    """InsightFace inswapper로 각 프레임 얼굴을 reference 얼굴로 교체"""
+    try:
+        from insightface.app import FaceAnalysis
+        import insightface
+    except ImportError:
+        print("  insightface 미설치 — pip install insightface onnxruntime-gpu")
+        return frames
+
+    # inswapper 모델 다운로드
+    swapper_path = model_dir / "inswapper_128.onnx"
+    if not swapper_path.exists():
+        print("  inswapper_128.onnx 다운로드 중...")
+        from huggingface_hub import hf_hub_download
+        hf_hub_download(
+            repo_id="deepinsight/insightface",
+            filename="models/inswapper_128.onnx",
+            local_dir=str(model_dir),
+        )
+        # 다운로드 경로 재설정
+        swapper_path = model_dir / "models" / "inswapper_128.onnx"
+
+    app = FaceAnalysis(
+        name="buffalo_l",
+        providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+    )
+    app.prepare(ctx_id=0, det_size=(640, 640))
+
+    swapper = insightface.model_zoo.get_model(
+        str(swapper_path),
+        providers=["CUDAExecutionProvider", "CPUExecutionProvider"],
+    )
+
+    ref_face = get_reference_face(ref_image_path, app)
+
+    result = []
+    swapped_count = 0
+    for i, frame in enumerate(frames):
+        print(f"  Face swap {i+1}/{len(frames)}", end="\r", flush=True)
+        faces = app.get(frame)
+        out = frame.copy()
+        if faces:
+            # 가장 큰 얼굴에만 swap 적용
+            target_face = sorted(faces, key=lambda f: f.bbox[2] - f.bbox[0], reverse=True)[0]
+            out = swapper.get(out, target_face, ref_face, paste_back=True)
+            swapped_count += 1
+        result.append(out)
+
+    print(f"\n  {swapped_count}/{len(frames)} 프레임 face swap 완료")
+    return result
+
+
+# ── Step 2: Frame Interpolation ───────────────────────────────────────────────
+
+def apply_frame_interpolation(input_path: str, output_path: str, target_fps: float):
+    """ffmpeg minterpolate로 프레임 보간"""
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", input_path,
+        "-filter:v", f"minterpolate='mi_mode=mci:mc_mode=aobmc:me_mode=bidir:fps={target_fps}'",
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "18",
+        output_path,
+    ]
+    print(f"  ffmpeg frame interpolation: {input_path} → {output_path}")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"  ffmpeg 오류: {result.stderr[-500:]}")
+        return False
+    return True
+
+
+# ── Step 3: Real-ESRGAN ───────────────────────────────────────────────────────
+
+def apply_realesrgan(frames: list[np.ndarray], scale: int, model_dir: Path) -> list[np.ndarray]:
+    """Real-ESRGAN 업스케일링"""
     try:
         from realesrgan import RealESRGANer
         from basicsr.archs.rrdbnet_arch import RRDBNet
     except Exception as e:
-        print(f"realesrgan 로드 실패: {e}")
+        print(f"  realesrgan 로드 실패: {e}")
         return frames
 
-    # 로컬 모델 우선, 없으면 다운로드
-    if model_path is None:
-        local = Path(__file__).parent / f"models/RealESRGAN_x{scale}plus.pth"
-        model_path = str(local) if local.exists() else \
-            f"https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x{scale}plus.pth"
+    local = model_dir / f"RealESRGAN_x{scale}plus.pth"
+    model_path = str(local) if local.exists() else \
+        f"https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x{scale}plus.pth"
 
     model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64,
                     num_block=23, num_grow_ch=32, scale=scale)
     upsampler = RealESRGANer(
-        scale=scale,
-        model_path=model_path,
-        model=model,
-        tile=256,
-        tile_pad=10,
-        pre_pad=0,
+        scale=scale, model_path=model_path, model=model,
+        tile=256, tile_pad=10, pre_pad=0,
         half=torch.cuda.is_available(),
     )
 
     result = []
     for i, frame in enumerate(frames):
-        print(f"  ESRGAN {i+1}/{len(frames)}", end="\r")
+        print(f"  ESRGAN {i+1}/{len(frames)}", end="\r", flush=True)
         out, _ = upsampler.enhance(frame, outscale=scale)
         result.append(out)
     print()
     return result
 
 
-def apply_gfpgan(frames: list[np.ndarray]) -> list[np.ndarray]:
-    """GFPGAN으로 얼굴 선명화"""
-    try:
-        from gfpgan import GFPGANer
-    except Exception as e:
-        print(f"gfpgan 로드 실패: {e}")
-        return frames
-
-    local = Path(__file__).parent / "models/GFPGANv1.3.pth"
-    gfpgan_path = str(local) if local.exists() else \
-        "https://github.com/TencentARC/GFPGAN/releases/download/v1.3.0/GFPGANv1.3.pth"
-    restorer = GFPGANer(
-        model_path=gfpgan_path,
-        upscale=1,
-        arch="clean",
-        channel_multiplier=2,
-    )
-
-    result = []
-    for i, frame in enumerate(frames):
-        print(f"  GFPGAN {i+1}/{len(frames)}", end="\r")
-        _, _, out = restorer.enhance(frame, has_aligned=False, only_center_face=False, paste_back=True)
-        result.append(out)
-    print()
-    return result
-
+# ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--input", required=True)
-    parser.add_argument("--output", required=True)
-    parser.add_argument("--scale", type=int, default=2, help="ESRGAN upscale 배수 (2 or 4)")
-    parser.add_argument("--no-esrgan", action="store_true", help="ESRGAN 스킵")
-    parser.add_argument("--no-face", action="store_true", help="얼굴 복원 스킵")
+    parser.add_argument("--input", required=True, help="MimicMotion 생성 영상")
+    parser.add_argument("--reference", default=None, help="reference 인물 이미지 (face swap용)")
+    parser.add_argument("--output", required=True, help="최종 출력 경로")
+    parser.add_argument("--target-fps", type=float, default=30.0, help="frame interpolation 목표 fps")
+    parser.add_argument("--esrgan-scale", type=int, default=2, choices=[2, 4])
+    parser.add_argument("--no-faceswap", action="store_true")
+    parser.add_argument("--no-interp", action="store_true")
+    parser.add_argument("--no-esrgan", action="store_true")
     args = parser.parse_args()
 
-    print(f"Loading: {args.input}")
-    frames, fps = load_frames(args.input)
-    print(f"  {len(frames)} frames @ {fps:.1f}fps")
+    model_dir = Path(__file__).parent / "models"
+    model_dir.mkdir(exist_ok=True)
 
+    print(f"Input : {args.input}")
+    frames, src_fps = load_frames(args.input)
+    print(f"  {len(frames)} frames @ {src_fps:.1f}fps")
+
+    # Step 1: Face Swap
+    if not args.no_faceswap:
+        if not args.reference:
+            print("Face swap 스킵 (--reference 없음)")
+        else:
+            print("Step 1: Face Swap (InsightFace inswapper)...")
+            frames = apply_faceswap(frames, args.reference, model_dir)
+    else:
+        print("Step 1: Face Swap 스킵")
+
+    # face swap 결과 임시 저장 (frame interpolation에 파일 경로 필요)
+    tmp_after_swap = str(Path(args.output).with_stem(Path(args.output).stem + "_tmp_swap"))
+    save_frames(frames, tmp_after_swap, src_fps)
+
+    # Step 2: Frame Interpolation
+    if not args.no_interp:
+        print(f"Step 2: Frame Interpolation ({src_fps:.0f}fps → {args.target_fps:.0f}fps)...")
+        tmp_interp = str(Path(args.output).with_stem(Path(args.output).stem + "_tmp_interp"))
+        ok = apply_frame_interpolation(tmp_after_swap, tmp_interp, args.target_fps)
+        if ok:
+            frames, _ = load_frames(tmp_interp)
+            print(f"  보간 후 프레임 수: {len(frames)}")
+            Path(tmp_interp).unlink(missing_ok=True)
+        else:
+            print("  frame interpolation 실패 — 스킵")
+    else:
+        print("Step 2: Frame Interpolation 스킵")
+
+    Path(tmp_after_swap).unlink(missing_ok=True)
+
+    # Step 3: Real-ESRGAN
     if not args.no_esrgan:
-        print(f"Step 1: Real-ESRGAN x{args.scale}...")
-        frames = apply_realesrgan(frames, scale=args.scale)
+        print(f"Step 3: Real-ESRGAN x{args.esrgan_scale}...")
+        frames = apply_realesrgan(frames, args.esrgan_scale, model_dir)
+    else:
+        print("Step 3: Real-ESRGAN 스킵")
 
-    if not args.no_face:
-        print("Step 2: GFPGAN face restoration...")
-        frames = apply_gfpgan(frames)
-
-    Path(args.output).parent.mkdir(parents=True, exist_ok=True)
-    save_frames(frames, args.output, fps)
+    save_frames(frames, args.output, args.target_fps if not args.no_interp else src_fps)
     h, w = frames[0].shape[:2]
-    print(f"Saved -> {args.output} ({w}x{h})")
+    print(f"\nSaved -> {args.output} ({w}x{h}, {len(frames)} frames)")
 
 
 if __name__ == "__main__":

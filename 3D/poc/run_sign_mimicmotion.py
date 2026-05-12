@@ -448,57 +448,21 @@ def main():
     save_to_mp4(video_frames, out_path, fps=args.fps)
     logger.info(f"Saved -> {out_path}")
 
-    # ── 후처리: Real-ESRGAN ───────────────────────────────────────────────
+    # ── 후처리: face swap + frame interpolation + ESRGAN ────────────────────
     if args.postprocess:
         post_path = str(Path(out_path).with_stem(Path(out_path).stem + "_post"))
-        logger.info(f"Post-processing: Real-ESRGAN x{args.esrgan_scale}...")
-        _apply_esrgan(out_path, post_path, scale=args.esrgan_scale, fps=args.fps)
+        logger.info("Post-processing: face swap → frame interpolation → ESRGAN")
+        import subprocess as _sp
+        _sp.run([
+            sys.executable,
+            str(Path(__file__).parent / "postprocess_video.py"),
+            "--input", out_path,
+            "--reference", args.reference,
+            "--output", post_path,
+            "--target-fps", "30",
+            "--esrgan-scale", str(args.esrgan_scale),
+        ], check=False)
         logger.info(f"Post-processed -> {post_path}")
-
-
-def _apply_esrgan(input_path: str, output_path: str, scale: int, fps: float):
-    """Real-ESRGAN 업스케일링"""
-    try:
-        from realesrgan import RealESRGANer
-        from basicsr.archs.rrdbnet_arch import RRDBNet
-    except Exception as e:
-        logger.error(f"realesrgan 로드 실패: {e}")
-        return
-
-    local = Path(__file__).parent / f"models/RealESRGAN_x{scale}plus.pth"
-    model_path = str(local) if local.exists() else \
-        f"https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x{scale}plus.pth"
-
-    model = RRDBNet(num_in_ch=3, num_out_ch=3, num_feat=64,
-                    num_block=23, num_grow_ch=32, scale=scale)
-    upsampler = RealESRGANer(
-        scale=scale, model_path=model_path, model=model,
-        tile=256, tile_pad=10, pre_pad=0,
-        half=torch.cuda.is_available(),
-    )
-
-    cap = cv2.VideoCapture(input_path)
-    frames = []
-    while True:
-        ok, frame = cap.read()
-        if not ok:
-            break
-        frames.append(frame)
-    cap.release()
-
-    results = []
-    for i, frame in enumerate(frames):
-        print(f"  ESRGAN {i+1}/{len(frames)}", end="\r", flush=True)
-        out, _ = upsampler.enhance(frame, outscale=scale)
-        results.append(out)
-    print()
-
-    h, w = results[0].shape[:2]
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    writer = cv2.VideoWriter(output_path, cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
-    for f in results:
-        writer.write(f)
-    writer.release()
 
 
 if __name__ == "__main__":
