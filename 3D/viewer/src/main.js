@@ -19,6 +19,7 @@ import {
 } from './lib/head-face-strategies.js';
 import { createRigController } from './viewer/rig-controller.js';
 import {
+  blendDirections,
   getKeypoint3D,
   getKeypoint3DConfidence,
   pointDirection,
@@ -28,9 +29,30 @@ import {
   computeSharedTorsoMotion,
   createHandRigAppliers,
 } from './viewer/body-motion.js';
+import {
+  composeSentenceFromClips,
+} from './interpolator/sequence-composer.js';
 
 const WORD_RENDER_LIMIT = 160;
 const DEFAULT_TRANSITION_FRAMES = 12;
+const ENABLE_TORSO_POSE = false;
+const ENABLE_HEAD_POSE = false;
+const FIXED_SHOULDER_ARM_TARGET_WEIGHT = 0.88;
+const TORSO_FORWARD_TILT_SCALE = 0;
+const SAFE_TORSO_TARGET_WEIGHT = 0.1;
+const SAFE_TORSO_LIMITS = Object.freeze({
+  Spine1: THREE.MathUtils.degToRad(5),
+  Spine2: THREE.MathUtils.degToRad(4),
+});
+const SAFE_HEAD_POSE_WEIGHT = 0.18;
+const SAFE_HEAD_LIMITS = Object.freeze({
+  neckPitch: THREE.MathUtils.degToRad(2.2),
+  neckYaw: THREE.MathUtils.degToRad(3.2),
+  neckRoll: THREE.MathUtils.degToRad(2.2),
+  headPitch: THREE.MathUtils.degToRad(2.8),
+  headYaw: THREE.MathUtils.degToRad(4.2),
+  headRoll: THREE.MathUtils.degToRad(2.8),
+});
 const DEFAULT_CAMERA_VIEW = Object.freeze({
   distance: 2.28,
   fov: 28,
@@ -123,6 +145,90 @@ const MOTION_BLUR_MODES = Object.freeze({
 const MATERIAL_MODES = Object.freeze({
   avaturn: 'avaturn',
   original: 'original',
+});
+// GLTFLoader strips reserved dots from node names at runtime.
+const MAN03_BONE_ALIASES = Object.freeze({
+  Spine1: 'DEF-spine002',
+  Spine2: 'DEF-spine004',
+  Neck: 'DEF-spine005',
+  Head: 'DEF-spine006',
+
+  LeftShoulder: 'ORG-shoulderL',
+  LeftArm: 'DEF-upper_armL',
+  LeftForeArm: 'DEF-forearmL',
+  LeftHand: 'DEF-handL',
+  LeftHandThumb1: 'DEF-thumb01L',
+  LeftHandThumb2: 'DEF-thumb02L',
+  LeftHandThumb3: 'DEF-thumb03L',
+  LeftHandIndex1: 'DEF-f_index01L',
+  LeftHandIndex2: 'DEF-f_index02L',
+  LeftHandIndex3: 'DEF-f_index03L',
+  LeftHandMiddle1: 'DEF-f_middle01L',
+  LeftHandMiddle2: 'DEF-f_middle02L',
+  LeftHandMiddle3: 'DEF-f_middle03L',
+  LeftHandRing1: 'DEF-f_ring01L',
+  LeftHandRing2: 'DEF-f_ring02L',
+  LeftHandRing3: 'DEF-f_ring03L',
+  LeftHandPinky1: 'DEF-f_pinky01L',
+  LeftHandPinky2: 'DEF-f_pinky02L',
+  LeftHandPinky3: 'DEF-f_pinky03L',
+
+  RightShoulder: 'ORG-shoulderR',
+  RightArm: 'DEF-upper_armR',
+  RightForeArm: 'DEF-forearmR',
+  RightHand: 'DEF-handR',
+  RightHandThumb1: 'DEF-thumb01R',
+  RightHandThumb2: 'DEF-thumb02R',
+  RightHandThumb3: 'DEF-thumb03R',
+  RightHandIndex1: 'DEF-f_index01R',
+  RightHandIndex2: 'DEF-f_index02R',
+  RightHandIndex3: 'DEF-f_index03R',
+  RightHandMiddle1: 'DEF-f_middle01R',
+  RightHandMiddle2: 'DEF-f_middle02R',
+  RightHandMiddle3: 'DEF-f_middle03R',
+  RightHandRing1: 'DEF-f_ring01R',
+  RightHandRing2: 'DEF-f_ring02R',
+  RightHandRing3: 'DEF-f_ring03R',
+  RightHandPinky1: 'DEF-f_pinky01R',
+  RightHandPinky2: 'DEF-f_pinky02R',
+  RightHandPinky3: 'DEF-f_pinky03R',
+});
+const MAN03_MORPH_ALIASES = Object.freeze({
+  browInnerUp: 'A01_Brow_Inner_Up',
+  browDownLeft: 'A02_Brow_Down_Left',
+  browDownRight: 'A03_Brow_Down_Right',
+  browOuterUpLeft: 'A04_Brow_Outer_Up_Left',
+  browOuterUpRight: 'A05_Brow_Outer_Up_Right',
+  eyeBlinkLeft: 'A14_Eye_Blink_Left',
+  eyeBlinkRight: 'A15_Eye_Blink_Right',
+  eyeSquintLeft: 'A16_Eye_Squint_Left',
+  eyeSquintRight: 'A17_Eye_Squint_Right',
+  eyeWideLeft: 'A18_Eye_Wide_Left',
+  eyeWideRight: 'A19_Eye_Wide_Right',
+  jawOpen: 'A25_Jaw_Open',
+  jawForward: 'A26_Jaw_Forward',
+  jawLeft: 'A27_Jaw_Left',
+  jawRight: 'A28_Jaw_Right',
+  mouthFunnel: 'A29_Mouth_Funnel',
+  mouthPucker: 'A30_Mouth_Pucker',
+  mouthLeft: 'A31_Mouth_Left',
+  mouthRight: 'A32_Mouth_Right',
+  mouthRollUpper: 'A33_Mouth_Roll_Upper',
+  mouthRollLower: 'A34_Mouth_Roll_Lower',
+  mouthClose: 'A37_Mouth_Close',
+  mouthSmileLeft: 'A38_Mouth_Smile_Left',
+  mouthSmileRight: 'A39_Mouth_Smile_Right',
+  mouthFrownLeft: 'A40_Mouth_Frown_Left',
+  mouthFrownRight: 'A41_Mouth_Frown_Right',
+  mouthUpperUpLeft: 'A44_Mouth_Upper_Up_Left',
+  mouthUpperUpRight: 'A45_Mouth_Upper_Up_Right',
+  mouthLowerDownLeft: 'A46_Mouth_Lower_Down_Left',
+  mouthLowerDownRight: 'A47_Mouth_Lower_Down_Right',
+  mouthPressLeft: 'A48_Mouth_Press_Left',
+  mouthPressRight: 'A49_Mouth_Press_Right',
+  mouthStretchLeft: 'A50_Mouth_Stretch_Left',
+  mouthStretchRight: 'A51_Mouth_Stretch_Right',
+  mouthOpen: 'Mouth_Open',
 });
 const AVATURN_ALBEDO_BRIGHTNESS = -0.15;
 const AVATURN_ALBEDO_CONTRAST = -0.19;
@@ -297,6 +403,7 @@ const elements = {
   clearSentence: document.querySelector('#clear-sentence'),
   play: document.querySelector('#play-sentence'),
   stop: document.querySelector('#stop-sentence'),
+  resetPose: document.querySelector('#reset-pose'),
   speed: document.querySelector('#playback-speed'),
   transitionFrames: document.querySelector('#transition-frames'),
   useInterpolation: document.querySelector('#use-interpolation'),
@@ -355,13 +462,16 @@ const initialWords = String(urlParams.get('words') || '')
   .map((word) => word.trim())
   .filter(Boolean);
 const autoplayOnReady = urlParams.get('autoplay') === '1';
-const initialTransition = Number(urlParams.get('transition'));
+const initialTransitionParam = urlParams.get('transition');
+const initialTransition = Number(initialTransitionParam);
 const initialSpeed = urlParams.get('speed');
 const initialFaceMode = urlParams.get('avatarFace') === 'default'
   ? 'default'
   : urlParams.get('faceMode') || DEFAULT_FACE_MODE;
 
-if (Number.isFinite(initialTransition)) {
+elements.transitionFrames.value = String(DEFAULT_TRANSITION_FRAMES);
+
+if (initialTransitionParam !== null && Number.isFinite(initialTransition)) {
   elements.transitionFrames.value = String(Math.max(0, Math.floor(initialTransition)));
 }
 
@@ -518,7 +628,11 @@ const avatarState = {
   currentFrameData: null,
   pendingFrameIndex: 0,
   bones: new Map(),
+  boneAliases: MAN03_BONE_ALIASES,
   bindRotations: new Map(),
+  bindWorldPositions: new Map(),
+  bindWorldQuaternions: new Map(),
+  morphAliases: MAN03_MORPH_ALIASES,
   morphMeshes: [],
   supportedMorphNames: new Set(),
   bindMorphValues: {},
@@ -564,8 +678,10 @@ const avatarState = {
 const {
   applyBoneQuaternion,
   applyMorphMap,
+  captureBindPose,
   rememberBone,
   rememberMorphMesh,
+  reportMissingAliases,
   resetPose,
   setBoneRotation,
 } = createRigController(avatarState);
@@ -1135,36 +1251,6 @@ function cloneFrame(frame, frameIndex) {
   };
 }
 
-function smoothstep(t) {
-  return t * t * (3 - 2 * t);
-}
-
-function blendArray(from = [], to = [], t) {
-  const count = Math.min(from.length, to.length);
-  return Array.from({ length: count }, (_, index) =>
-    THREE.MathUtils.lerp(Number(from[index]) || 0, Number(to[index]) || 0, t),
-  );
-}
-
-function blendFrame(fromFrame, toFrame, frameIndex, t) {
-  const from = fromFrame.people || {};
-  const to = toFrame.people || {};
-
-  return {
-    frame_index: frameIndex,
-    people: {
-      pose_keypoints_2d: blendArray(from.pose_keypoints_2d, to.pose_keypoints_2d, t),
-      pose_keypoints_3d: blendArray(from.pose_keypoints_3d, to.pose_keypoints_3d, t),
-      hand_left_keypoints_2d: blendArray(from.hand_left_keypoints_2d, to.hand_left_keypoints_2d, t),
-      hand_left_keypoints_3d: blendArray(from.hand_left_keypoints_3d, to.hand_left_keypoints_3d, t),
-      hand_right_keypoints_2d: blendArray(from.hand_right_keypoints_2d, to.hand_right_keypoints_2d, t),
-      hand_right_keypoints_3d: blendArray(from.hand_right_keypoints_3d, to.hand_right_keypoints_3d, t),
-      face_keypoints_2d: blendArray(from.face_keypoints_2d, to.face_keypoints_2d, t),
-      face_keypoints_3d: blendArray(from.face_keypoints_3d, to.face_keypoints_3d, t),
-    },
-  };
-}
-
 async function loadClip(entry) {
   if (state.clipCache.has(entry.gloss)) {
     return state.clipCache.get(entry.gloss);
@@ -1187,46 +1273,15 @@ async function buildSentencePayload(glosses) {
     clips.push(await loadClip(entry));
   }
 
-  const frames = [];
-  const segments = [];
   const transitionCount = shouldUseInterpolation() ? transitionFrameCount() : 0;
   const fps = Number(clips[0]?.fps) || 30;
 
-  clips.forEach((clip, clipIndex) => {
-    if (clipIndex > 0 && transitionCount > 0) {
-      const previousFrame = frames[frames.length - 1];
-      const nextFrame = clip.frames[0];
-
-      for (let index = 1; index <= transitionCount; index += 1) {
-        frames.push(blendFrame(
-          previousFrame,
-          nextFrame,
-          frames.length,
-          smoothstep(index / (transitionCount + 1)),
-        ));
-      }
-    }
-
-    const startFrame = frames.length;
-    clip.frames.forEach((frame) => {
-      frames.push(cloneFrame(frame, frames.length));
-    });
-
-    segments.push({
-      gloss: clip.gloss,
-      start_frame: startFrame,
-      end_frame: frames.length - 1,
-      source: clip.source?.source_path || clip.source?.video_id || state.dictionaryByGloss.get(clip.gloss)?.file,
-    });
+  return composeSentenceFromClips(clips, {
+    targetFps: fps,
+    transitionFrames: transitionCount,
+    transitionMethod: 'smoothstep',
+    allowTransitionFallback: true,
   });
-
-  return {
-    schema_version: 'sign-sentence-keypoints/v1',
-    fps,
-    glosses: clips.map((clip) => clip.gloss),
-    segments,
-    frames,
-  };
 }
 
 function renderDictionaryList() {
@@ -1376,6 +1431,10 @@ function hasReliableHandBasis(handPoints, minConfidence = 0.05) {
   );
 }
 
+function clampWeightedAngle(value, limit, weight = 1) {
+  return THREE.MathUtils.clamp((value ?? 0) * weight, -limit, limit);
+}
+
 function applyHeadPose(headPose, smoothing = 1) {
   if (!headPose) {
     return;
@@ -1383,14 +1442,95 @@ function applyHeadPose(headPose, smoothing = 1) {
 
   setBoneRotation(
     'Neck',
-    new THREE.Euler(headPose.neckPitch ?? 0, headPose.neckYaw ?? 0, headPose.neckRoll ?? 0),
+    new THREE.Euler(
+      clampWeightedAngle(headPose.neckPitch, SAFE_HEAD_LIMITS.neckPitch, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.neckYaw, SAFE_HEAD_LIMITS.neckYaw, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.neckRoll, SAFE_HEAD_LIMITS.neckRoll, SAFE_HEAD_POSE_WEIGHT),
+    ),
     smoothing,
   );
   setBoneRotation(
     'Head',
-    new THREE.Euler(headPose.headPitch ?? 0, headPose.headYaw ?? 0, headPose.headRoll ?? 0),
+    new THREE.Euler(
+      clampWeightedAngle(headPose.headPitch, SAFE_HEAD_LIMITS.headPitch, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.headYaw, SAFE_HEAD_LIMITS.headYaw, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.headRoll, SAFE_HEAD_LIMITS.headRoll, SAFE_HEAD_POSE_WEIGHT),
+    ),
     smoothing,
   );
+}
+
+function getBindParentDirection(boneName, childName) {
+  const bone = avatarState.bones.get(boneName);
+  const bindBonePosition = avatarState.bindWorldPositions?.get(boneName);
+  const bindChildPosition = avatarState.bindWorldPositions?.get(childName);
+
+  if (!bone || !bindBonePosition || !bindChildPosition) {
+    return null;
+  }
+
+  const bindWorldDirection = bindChildPosition.clone().sub(bindBonePosition);
+
+  if (bindWorldDirection.lengthSq() < 1e-8) {
+    return null;
+  }
+
+  const parentBindQuaternion = bone.parent
+    ? avatarState.bindWorldQuaternions?.get(bone.parent.name)
+    : null;
+
+  if (parentBindQuaternion) {
+    bindWorldDirection.applyQuaternion(parentBindQuaternion.clone().invert());
+  }
+
+  return bindWorldDirection.normalize();
+}
+
+function getBindWorldDirection(boneName, childName) {
+  const bindBonePosition = avatarState.bindWorldPositions?.get(boneName);
+  const bindChildPosition = avatarState.bindWorldPositions?.get(childName);
+
+  if (!bindBonePosition || !bindChildPosition) {
+    return null;
+  }
+
+  const bindWorldDirection = bindChildPosition.clone().sub(bindBonePosition);
+
+  return bindWorldDirection.lengthSq() > 1e-8
+    ? bindWorldDirection.normalize()
+    : null;
+}
+
+function fixedShoulderArmDirection(armBoneName, forearmBoneName, shoulderPoint, elbowPoint) {
+  const keypointDirection = pointDirection(shoulderPoint, elbowPoint);
+  const bindDirection = getBindWorldDirection(armBoneName, forearmBoneName);
+
+  if (!bindDirection) {
+    return keypointDirection;
+  }
+
+  return blendDirections(
+    bindDirection,
+    keypointDirection,
+    FIXED_SHOULDER_ARM_TARGET_WEIGHT,
+  );
+}
+
+function limitedBindRelativeDirection(boneName, childName, targetDirectionWorld, targetWeight, maxAngle) {
+  const bindDirection = getBindWorldDirection(boneName, childName);
+
+  if (!bindDirection) {
+    return targetDirectionWorld;
+  }
+
+  const weightedDirection = blendDirections(bindDirection, targetDirectionWorld, targetWeight);
+  const angle = bindDirection.angleTo(weightedDirection);
+
+  if (!Number.isFinite(angle) || angle <= maxAngle) {
+    return weightedDirection;
+  }
+
+  return blendDirections(bindDirection, weightedDirection, maxAngle / angle);
 }
 
 function setBoneTowardDirection(boneName, childName, targetDirectionWorld, options = {}) {
@@ -1404,8 +1544,8 @@ function setBoneTowardDirection(boneName, childName, targetDirectionWorld, optio
     return;
   }
 
-  const bindLocalDirection = child.position.clone().normalize();
-  const bindParentDirection = bindLocalDirection.clone().applyQuaternion(bindRotation);
+  const bindParentDirection = getBindParentDirection(boneName, childName)
+    ?? child.position.clone().normalize().applyQuaternion(bindRotation);
   const parentWorldQuaternion = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   const targetParentDirection = targetDirectionWorld
     .clone()
@@ -1491,43 +1631,63 @@ function applyFrameData(frameData, frameIndex, options = {}) {
     getKeypoint3D(pose, 4),
     { sequence: null, correctionProfile: false, correctionMode: null },
   );
-  const torsoMotion = computeSharedTorsoMotion(pose);
+  const torsoMotion = computeSharedTorsoMotion(pose, {
+    forwardTiltScale: TORSO_FORWARD_TILT_SCALE,
+  });
   const headFaceResult = computeHeadFaceStrategy(frameData, {
     mode: avatarState.faceMode,
     faceCalibration: null,
   });
   const torsoSmoothing = preserveCurrentPose ? Math.min(boneSmoothing, 0.08) : boneSmoothing;
-  const shoulderSmoothing = preserveCurrentPose ? Math.min(boneSmoothing, 0.16) : boneSmoothing;
 
-  setBoneTowardDirection('Spine1', 'Spine2', torsoMotion.spine1Direction, {
-    smoothing: torsoSmoothing,
-    bindBlend: torsoMotion.spine1BindBlend,
-  });
+  if (ENABLE_TORSO_POSE) {
+    const spine1Direction = limitedBindRelativeDirection(
+      'Spine1',
+      'Spine2',
+      torsoMotion.spine1Direction,
+      SAFE_TORSO_TARGET_WEIGHT,
+      SAFE_TORSO_LIMITS.Spine1,
+    );
+    const spine2Direction = limitedBindRelativeDirection(
+      'Spine2',
+      'Neck',
+      torsoMotion.spine2Direction,
+      SAFE_TORSO_TARGET_WEIGHT,
+      SAFE_TORSO_LIMITS.Spine2,
+    );
+
+    setBoneTowardDirection('Spine1', 'Spine2', spine1Direction, {
+      smoothing: torsoSmoothing,
+      bindBlend: 0,
+    });
+    scene.updateMatrixWorld(true);
+
+    setBoneTowardDirection('Spine2', 'Neck', spine2Direction, {
+      smoothing: torsoSmoothing,
+      bindBlend: 0,
+    });
+    scene.updateMatrixWorld(true);
+  }
+
+  if (ENABLE_HEAD_POSE) {
+    applyHeadPose(headFaceResult.headPose, torsoSmoothing);
+  }
   scene.updateMatrixWorld(true);
 
-  setBoneTowardDirection('Spine2', 'Neck', torsoMotion.spine2Direction, {
-    smoothing: torsoSmoothing,
-    bindBlend: torsoMotion.spine2BindBlend,
-  });
-  scene.updateMatrixWorld(true);
-
-  applyHeadPose(headFaceResult.headPose, torsoSmoothing);
-  scene.updateMatrixWorld(true);
-
-  setBoneTowardDirection('LeftShoulder', 'LeftArm', torsoMotion.leftShoulderDirection, {
-    smoothing: shoulderSmoothing,
-    bindBlend: torsoMotion.shoulderBindBlend,
-  });
-  setBoneTowardDirection('RightShoulder', 'RightArm', torsoMotion.rightShoulderDirection, {
-    smoothing: shoulderSmoothing,
-    bindBlend: torsoMotion.shoulderBindBlend,
-  });
-  scene.updateMatrixWorld(true);
-
-  setBoneTowardDirection('LeftArm', 'LeftForeArm', pointDirection(leftShoulder, correctedLeftArm.elbow), {
+  setBoneTowardDirection('LeftArm', 'LeftForeArm', fixedShoulderArmDirection(
+    'LeftArm',
+    'LeftForeArm',
+    leftShoulder,
+    correctedLeftArm.elbow,
+  ), {
     smoothing: boneSmoothing,
   });
-  setBoneTowardDirection('RightArm', 'RightForeArm', pointDirection(rightShoulder, correctedRightArm.elbow), {
+  setBoneTowardDirection('RightArm', 'RightForeArm', fixedShoulderArmDirection(
+    'RightArm',
+    'RightForeArm',
+    rightShoulder,
+    correctedRightArm.elbow,
+  ), {
     smoothing: boneSmoothing,
   });
   scene.updateMatrixWorld(true);
@@ -1591,6 +1751,16 @@ function stopPlayback() {
   }
 }
 
+function showBindPose() {
+  stopPlayback();
+  resetPose();
+  scene.updateMatrixWorld(true);
+  state.currentFrameIndex = 0;
+  elements.frameRange.value = '0';
+  elements.frameNumber.value = '0';
+  setStatus('T pose');
+}
+
 function playSentence() {
   const frames = sentenceFrames();
   if (!frames.length) {
@@ -1640,6 +1810,7 @@ function setupEvents() {
   elements.clearSentence.addEventListener('click', clearSentence);
   elements.play.addEventListener('click', playSentence);
   elements.stop.addEventListener('click', stopPlayback);
+  elements.resetPose.addEventListener('click', showBindPose);
   elements.transitionFrames.addEventListener('change', () => rebuildSentence().catch((error) => setStatus(error.message)));
   elements.useInterpolation.addEventListener('change', () => rebuildSentence().catch((error) => setStatus(error.message)));
   elements.faceMode.addEventListener('change', () => showFrame(state.currentFrameIndex));
@@ -1724,8 +1895,11 @@ function materialKind(material) {
     || name.includes('look')
     || name.includes('shirt')
     || name.includes('pants')
+    || name.includes('pant')
     || name.includes('jeans')
     || name.includes('shoes')
+    || name.includes('sneaker')
+    || name.includes('coverall')
   ) {
     return 'cloth';
   }
@@ -1740,6 +1914,8 @@ function rememberOriginalMaterial(material) {
 
   materialSnapshots.set(material, {
     customProgramCacheKey: material.customProgramCacheKey,
+    emissive: material.emissive?.clone?.(),
+    emissiveIntensity: material.emissiveIntensity,
     envMapIntensity: material.envMapIntensity,
     flatShading: material.flatShading,
     metalness: material.metalness,
@@ -1766,10 +1942,33 @@ function restoreOriginalMaterial(material) {
   if ('metalness' in material) {
     material.metalness = snapshot.metalness;
   }
+  if (material.emissive && snapshot.emissive) {
+    material.emissive.copy(snapshot.emissive);
+  }
+  if ('emissiveIntensity' in material) {
+    material.emissiveIntensity = snapshot.emissiveIntensity;
+  }
 
   material.onBeforeCompile = snapshot.onBeforeCompile;
   material.customProgramCacheKey = snapshot.customProgramCacheKey;
   material.needsUpdate = true;
+}
+
+function suppressUnmappedEmissive(material) {
+  if (!material.emissive || material.emissiveMap) {
+    return;
+  }
+
+  const emissiveStrength = Math.max(material.emissive.r, material.emissive.g, material.emissive.b);
+
+  if (emissiveStrength < 0.5) {
+    return;
+  }
+
+  material.emissive.setRGB(0, 0, 0);
+  if ('emissiveIntensity' in material) {
+    material.emissiveIntensity = 0;
+  }
 }
 
 function applyAvaturnAlbedoPatch(material) {
@@ -1818,6 +2017,7 @@ function applyAvaturnMaterial(material) {
     material.metalness = kind === 'hair' ? 0.15 : 0;
   }
 
+  suppressUnmappedEmissive(material);
   applyAvaturnAlbedoPatch(material);
   material.needsUpdate = true;
 }
@@ -1830,6 +2030,7 @@ function applyMaterialSettings(mesh) {
 
     if (!state.materialFx.enabled || state.materialFx.mode === MATERIAL_MODES.original) {
       restoreOriginalMaterial(material);
+      suppressUnmappedEmissive(material);
     } else {
       applyAvaturnMaterial(material);
     }
@@ -1909,6 +2110,8 @@ new GLTFLoader().load(
     const center = avatarBox.getCenter(new THREE.Vector3());
     avatar.position.sub(center);
     avatar.position.y = 0;
+    captureBindPose(scene);
+    reportMissingAliases();
     avatarState.loaded = true;
     setModelStatus('Model ready');
 
@@ -1969,6 +2172,7 @@ function animate() {
 
 postFx = createPostProcessing();
 applyAvaturnMatchPreset();
+applyPostFxState({ enabled: false });
 loadLutTexture();
 loadBlueNoiseTexture();
 loadAvaturnEnvironment();
