@@ -96,14 +96,16 @@ def apply_faceswap(frames: list[np.ndarray], ref_image_path: str, model_dir: Pat
     swapper_path = model_dir / "inswapper_128.onnx"
     if not swapper_path.exists():
         print("  inswapper_128.onnx 다운로드 중...")
-        from huggingface_hub import hf_hub_download
-        hf_hub_download(
-            repo_id="deepinsight/insightface",
-            filename="models/inswapper_128.onnx",
-            local_dir=str(model_dir),
-        )
-        # 다운로드 경로 재설정
-        swapper_path = model_dir / "models" / "inswapper_128.onnx"
+        import urllib.request
+        url = "https://github.com/facefusion/facefusion-assets/releases/download/models/inswapper_128.onnx"
+        try:
+            urllib.request.urlretrieve(url, str(swapper_path))
+            print("  다운로드 완료")
+        except Exception as e:
+            print(f"  자동 다운로드 실패: {e}")
+            print(f"  수동 다운로드 후 models/inswapper_128.onnx 로 저장하세요:")
+            print(f"  curl -L -o models/inswapper_128.onnx \"{url}\"")
+            return frames
 
     app = FaceAnalysis(
         name="buffalo_l",

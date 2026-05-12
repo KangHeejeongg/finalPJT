@@ -1,30 +1,25 @@
 """
 수어 영상 생성 파이프라인: word keypoint JSON + reference image -> 실사 영상
 
-단계:
-  1. MimicMotion 추론  : keypoint + reference → 생성 영상
-  2. Real-ESRGAN (선택): 저해상도 업스케일 + 디테일 복원
+전체 파이프라인:
+  1. MimicMotion 추론   : keypoint → DWPose 변환 → SVD 기반 영상 생성
+  2. Face Swap          : InsightFace inswapper로 reference 얼굴 교체 (--postprocess)
+  3. Frame Interpolation: ffmpeg minterpolate 15fps → 30fps (--postprocess)
+  4. Real-ESRGAN        : 업스케일 + 디테일 복원 (--postprocess)
 
-DWPose 검출 단계를 우회하고 기존 keypoint 데이터를 직접 DWPose 포맷으로 변환.
-- 드라이빙 포즈: word JSON keypoints → draw_pose() 직접 호출
-- reference 이미지: DWPose 검출 (상반신 rescaling용)
-- confidence: AIHub binary → 관절별 현실적 값으로 조정
+주요 구현:
+- DWPose 검출 우회: AIHub keypoint → draw_pose() 직접 호출
+- 상반신 reference 대응: RESCALE_KP_IDS 상반신 관절만 사용
+- Confidence 현실화: AIHub binary → 관절별 float 값 (MimicMotion 학습 분포 맞춤)
+- noise_aug_strength: temporal smoothness 조정
 
 Usage:
-    # 기본 (생성만)
-    python run_sign_mimicmotion.py --word 왼쪽 --reference ref_1.png
+    # 생성만
+    python run_sign_mimicmotion.py --word 왼쪽 --reference ref.png
 
-    # 후처리까지 한 번에
-    python run_sign_mimicmotion.py --word 왼쪽 --reference ref_1.png --postprocess
-
-    # 전체 옵션
-    python run_sign_mimicmotion.py \\
-        --word 왼쪽 \\
-        --reference ref_1.png \\
-        --steps 25 \\
-        --noise-aug 0.02 \\
-        --postprocess --esrgan-scale 2 \\
-        --output output/왼쪽_final.mp4
+    # 전체 파이프라인 (권장)
+    python run_sign_mimicmotion.py --word 왼쪽 --reference ref.png \\
+        --steps 25 --noise-aug 0.02 --postprocess
 """
 
 import sys
@@ -35,7 +30,6 @@ import logging
 import math
 from pathlib import Path
 
-import cv2
 import numpy as np
 import torch
 
@@ -62,10 +56,11 @@ patch_geglu_inplace()
 from constants import ASPECT_RATIO
 from mimicmotion.pipelines.pipeline_mimicmotion import MimicMotionPipeline
 from mimicmotion.utils.loader import create_pipeline
-import cv2
+
 
 def save_to_mp4(frames, save_path, fps=7):
     """torchvision.io.write_video 대체 (OpenCV 사용)"""
+    import cv2
     frames_np = frames.permute(0, 2, 3, 1).numpy()  # (F, H, W, C) RGB
     H, W = frames_np.shape[1:3]
     Path(save_path).parent.mkdir(parents=True, exist_ok=True)
