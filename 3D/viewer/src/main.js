@@ -2,6 +2,7 @@ import './style.css';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { LUTImageLoader } from 'three/examples/jsm/loaders/LUTImageLoader.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -37,6 +38,7 @@ const DEFAULT_CAMERA_VIEW = Object.freeze({
   targetHeight: 1.42,
 });
 const DEFAULT_EXPOSURE = 1.08;
+let environmentSource = 'RoomEnvironment fallback';
 const LIGHTING_PRESETS = Object.freeze({
   soft: Object.freeze({
     label: 'Soft preset',
@@ -86,13 +88,44 @@ const LIGHTING_PRESETS = Object.freeze({
       position: [-2.8, 2, -3],
     },
   }),
+  avaturnMatch: Object.freeze({
+    label: 'Avaturn Match',
+    toneMappingExposure: 0.15,
+    hemisphere: {
+      groundColor: '#64748b',
+      intensity: 2,
+      skyColor: '#ffffff',
+    },
+    key: {
+      color: '#fff7ed',
+      intensity: 12.5,
+      position: [3.4, 6.25, 6.35],
+    },
+    fill: {
+      color: '#e0f2fe',
+      intensity: 0,
+      position: [-3.5, 2.4, 3],
+    },
+    spot: {
+      color: '#bfdbfe',
+      intensity: 12.2,
+      position: [-2.8, 2, -3],
+    },
+  }),
 });
-const DEFAULT_LIGHTING_PRESET = 'soft';
+const DEFAULT_LIGHTING_PRESET = 'avaturnMatch';
+let currentLightingPreset = DEFAULT_LIGHTING_PRESET;
 const MOTION_BLUR_MODES = Object.freeze({
   afterimage: 'afterimage',
   off: 'off',
   velocity: 'velocity',
 });
+const MATERIAL_MODES = Object.freeze({
+  avaturn: 'avaturn',
+  original: 'original',
+});
+const AVATURN_ALBEDO_BRIGHTNESS = -0.15;
+const AVATURN_ALBEDO_CONTRAST = -0.19;
 const DEFAULT_POST_FX = Object.freeze({
   bloomEnabled: true,
   bloomStrength: 0.1,
@@ -104,12 +137,104 @@ const DEFAULT_POST_FX = Object.freeze({
   motionAmount: 0.1,
   motionMode: MOTION_BLUR_MODES.afterimage,
 });
-const VelocityMotionBlurShader = {
-  name: 'VelocityMotionBlurShader',
+const DEFAULT_MATERIAL_FX = Object.freeze({
+  enabled: true,
+  mode: MATERIAL_MODES.avaturn,
+});
+const VelocityBufferShader = {
+  name: 'VelocityBufferShader',
+  uniforms: {
+    currentProjectionViewMatrix: { value: new THREE.Matrix4() },
+    previousBoneTexture: { value: null },
+    previousModelMatrix: { value: new THREE.Matrix4() },
+    previousProjectionViewMatrix: { value: new THREE.Matrix4() },
+  },
+  vertexShader: `
+    #include <common>
+    #include <uv_pars_vertex>
+    #include <morphtarget_pars_vertex>
+    #include <skinning_pars_vertex>
+
+    uniform mat4 currentProjectionViewMatrix;
+    uniform sampler2D previousBoneTexture;
+    uniform mat4 previousModelMatrix;
+    uniform mat4 previousProjectionViewMatrix;
+
+    varying vec4 vClipPositionCurrent;
+    varying vec4 vClipPositionPrevious;
+
+    mat4 getPreviousBoneMatrix(const in float i) {
+      int size = textureSize(previousBoneTexture, 0).x;
+      int j = int(i) * 4;
+      int x = j % size;
+      int y = j / size;
+      vec4 v1 = texelFetch(previousBoneTexture, ivec2(x, y), 0);
+      vec4 v2 = texelFetch(previousBoneTexture, ivec2(x + 1, y), 0);
+      vec4 v3 = texelFetch(previousBoneTexture, ivec2(x + 2, y), 0);
+      vec4 v4 = texelFetch(previousBoneTexture, ivec2(x + 3, y), 0);
+      return mat4(v1, v2, v3, v4);
+    }
+
+    vec4 applyPreviousSkinning(vec3 basePosition) {
+      #ifdef USE_SKINNING
+        vec4 skinVertexPrevious = bindMatrix * vec4(basePosition, 1.0);
+        mat4 previousBoneMatX = getPreviousBoneMatrix(skinIndex.x);
+        mat4 previousBoneMatY = getPreviousBoneMatrix(skinIndex.y);
+        mat4 previousBoneMatZ = getPreviousBoneMatrix(skinIndex.z);
+        mat4 previousBoneMatW = getPreviousBoneMatrix(skinIndex.w);
+        vec4 previousSkinned = vec4(0.0);
+        previousSkinned += previousBoneMatX * skinVertexPrevious * skinWeight.x;
+        previousSkinned += previousBoneMatY * skinVertexPrevious * skinWeight.y;
+        previousSkinned += previousBoneMatZ * skinVertexPrevious * skinWeight.z;
+        previousSkinned += previousBoneMatW * skinVertexPrevious * skinWeight.w;
+        return bindMatrixInverse * previousSkinned;
+      #else
+        return vec4(basePosition, 1.0);
+      #endif
+    }
+
+    void main() {
+      #include <uv_vertex>
+      #include <begin_vertex>
+      #include <morphtarget_vertex>
+      vec3 previousTransformed = position;
+      #include <skinbase_vertex>
+      #include <skinning_vertex>
+
+      vec4 currentLocal = vec4(transformed, 1.0);
+      vec4 previousLocal = applyPreviousSkinning(previousTransformed.xyz);
+
+      vClipPositionCurrent = currentProjectionViewMatrix * modelMatrix * currentLocal;
+      vClipPositionPrevious = previousProjectionViewMatrix * previousModelMatrix * previousLocal;
+      gl_Position = projectionMatrix * modelViewMatrix * currentLocal;
+    }
+  `,
+  fragmentShader: `
+    varying vec4 vClipPositionCurrent;
+    varying vec4 vClipPositionPrevious;
+
+    void main() {
+      vec2 currentNdc = vClipPositionCurrent.xy / vClipPositionCurrent.w;
+      vec2 previousNdc = vClipPositionPrevious.xy / vClipPositionPrevious.w;
+      vec2 velocity = (currentNdc - previousNdc) * 0.5;
+      gl_FragColor = vec4(velocity, 0.0, 1.0);
+    }
+  `,
+};
+
+const VelocityCompositeShader = {
+  name: 'VelocityCompositeShader',
   uniforms: {
     amount: { value: 0 },
-    direction: { value: new THREE.Vector2(0, 0) },
+    blueNoiseSize: { value: new THREE.Vector2(1, 1) },
+    blueNoiseTexture: { value: null },
+    deltaTime: { value: 1 / 60 },
+    frame: { value: 0 },
+    jitter: { value: 0.1 },
+    samples: { value: 8 },
     tDiffuse: { value: null },
+    texSize: { value: new THREE.Vector2(1, 1) },
+    tVelocity: { value: null },
   },
   vertexShader: `
     varying vec2 vUv;
@@ -121,20 +246,39 @@ const VelocityMotionBlurShader = {
   `,
   fragmentShader: `
     uniform float amount;
-    uniform vec2 direction;
+    uniform float deltaTime;
+    uniform float frame;
+    uniform float jitter;
+    uniform int samples;
+    uniform sampler2D blueNoiseTexture;
     uniform sampler2D tDiffuse;
+    uniform sampler2D tVelocity;
+    uniform vec2 blueNoiseSize;
+    uniform vec2 texSize;
     varying vec2 vUv;
 
     void main() {
-      vec2 blur = direction * amount;
-      vec4 color = texture2D(tDiffuse, vUv) * 0.28;
-      color += texture2D(tDiffuse, vUv - blur * 0.25) * 0.18;
-      color += texture2D(tDiffuse, vUv + blur * 0.25) * 0.18;
-      color += texture2D(tDiffuse, vUv - blur * 0.55) * 0.13;
-      color += texture2D(tDiffuse, vUv + blur * 0.55) * 0.13;
-      color += texture2D(tDiffuse, vUv - blur) * 0.05;
-      color += texture2D(tDiffuse, vUv + blur) * 0.05;
-      gl_FragColor = color;
+      vec2 velocity = texture2D(tVelocity, vUv).xy;
+      float frameScale = clamp(deltaTime * 60.0, 0.25, 2.0);
+      vec2 blur = clamp(velocity * amount * 8.0 * frameScale, vec2(-0.08), vec2(0.08));
+      vec2 noiseUv = fract(gl_FragCoord.xy / max(blueNoiseSize, vec2(1.0)) + vec2(frame * 0.017, frame * 0.011));
+      float noise = texture2D(blueNoiseTexture, noiseUv).r - 0.5;
+      float sampleCount = float(max(samples, 1));
+      vec4 color = vec4(0.0);
+      float weight = 0.0;
+
+      for (int i = 0; i < 16; i += 1) {
+        if (i >= samples) {
+          break;
+        }
+
+        float t = sampleCount <= 1.0 ? 0.0 : (float(i) / (sampleCount - 1.0)) - 0.5;
+        float jitterOffset = noise * jitter / sampleCount;
+        color += texture2D(tDiffuse, vUv + blur * (t + jitterOffset));
+        weight += 1.0;
+      }
+
+      gl_FragColor = color / max(weight, 1.0);
     }
   `,
 };
@@ -173,7 +317,14 @@ const elements = {
   resetExposure: document.querySelector('#reset-exposure'),
   lightingSoft: document.querySelector('#lighting-soft'),
   lightingAvaturn: document.querySelector('#lighting-avaturn'),
+  lightingMatch: document.querySelector('#lighting-match'),
   lightingStatus: document.querySelector('#lighting-status'),
+  materialFxOn: document.querySelector('#material-fx-on'),
+  materialFxOff: document.querySelector('#material-fx-off'),
+  materialAvaturn: document.querySelector('#material-avaturn'),
+  materialOriginal: document.querySelector('#material-original'),
+  materialStatus: document.querySelector('#material-status'),
+  avaturnMatch: document.querySelector('#avaturn-match'),
   postFxOn: document.querySelector('#post-fx-on'),
   postFxOff: document.querySelector('#post-fx-off'),
   postFxAvaturn: document.querySelector('#post-fx-avaturn'),
@@ -276,6 +427,7 @@ function applyLightingPreset(lightingRig, targetRenderer, presetName) {
   targetRenderer.toneMappingExposure = preset.toneMappingExposure;
   setInputValue(elements.exposure, preset.toneMappingExposure);
   renderExposureValue(preset.toneMappingExposure);
+  currentLightingPreset = presetName;
 
   lightingRig.hemisphere.color.set(preset.hemisphere.skyColor);
   lightingRig.hemisphere.groundColor.set(preset.hemisphere.groundColor);
@@ -284,8 +436,13 @@ function applyLightingPreset(lightingRig, targetRenderer, presetName) {
   applyDirectionalConfig(lightingRig.fill, preset.fill);
   applySpotConfig(lightingRig.spot, preset.spot);
   elements.lightingSoft.classList.toggle('is-active', presetName === 'soft');
+  elements.lightingSoft.classList.toggle('secondary-button', presetName !== 'soft');
   elements.lightingAvaturn.classList.toggle('is-active', presetName === 'avaturn');
-  elements.lightingStatus.textContent = preset.label;
+  elements.lightingAvaturn.classList.toggle('secondary-button', presetName !== 'avaturn');
+  elements.lightingMatch.classList.toggle('is-active', presetName === 'avaturnMatch');
+  elements.lightingMatch.classList.toggle('secondary-button', presetName !== 'avaturnMatch');
+  elements.lightingStatus.textContent =
+    presetName === 'avaturnMatch' ? `${preset.label} | ${environmentSource}` : preset.label;
 }
 
 const camera = new THREE.PerspectiveCamera(
@@ -307,6 +464,26 @@ const environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).textur
 scene.environment = environment;
 pmremGenerator.dispose();
 
+function loadAvaturnEnvironment() {
+  new RGBELoader().load(
+    '/textures/brown_photostudio_01_256.hdr',
+    (texture) => {
+      texture.mapping = THREE.EquirectangularReflectionMapping;
+      scene.environment = texture;
+      environmentSource = 'Avaturn HDR brown_photostudio_01_256';
+      applyLightingPreset(lightingRig, renderer, currentLightingPreset);
+      updatePostFxStatus();
+    },
+    undefined,
+    (error) => {
+      console.error(error);
+      environmentSource = 'RoomEnvironment fallback';
+      applyLightingPreset(lightingRig, renderer, currentLightingPreset);
+      updatePostFxStatus();
+    },
+  );
+}
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, DEFAULT_CAMERA_VIEW.targetHeight, 0);
 controls.enableDamping = true;
@@ -315,6 +492,7 @@ controls.update();
 const lightingRig = createLightingRig(scene);
 applyLightingPreset(lightingRig, renderer, DEFAULT_LIGHTING_PRESET);
 let postFx;
+let previousFrameTime = performance.now();
 
 const state = {
   dictionary: [],
@@ -326,8 +504,13 @@ const state = {
   playbackAnimationFrame: null,
   playbackStartedAt: 0,
   loadedOnce: false,
-  postFx: { ...DEFAULT_POST_FX },
+  materialFx: { ...DEFAULT_MATERIAL_FX },
+  postFx: createAvaturnPostFxDefaults(),
+  velocityErrorMessage: '',
 };
+
+const avatarMeshes = new Set();
+const materialSnapshots = new WeakMap();
 
 const avatarState = {
   loaded: false,
@@ -489,6 +672,19 @@ function resetExposure() {
   applyExposure(DEFAULT_EXPOSURE);
 }
 
+function defaultMotionMode() {
+  return renderer.capabilities.isWebGL2
+    ? MOTION_BLUR_MODES.velocity
+    : MOTION_BLUR_MODES.afterimage;
+}
+
+function createAvaturnPostFxDefaults() {
+  return {
+    ...DEFAULT_POST_FX,
+    motionMode: defaultMotionMode(),
+  };
+}
+
 function readClampedNumber(input, fallback, min, max) {
   const value = Number(input.value);
   return THREE.MathUtils.clamp(Number.isFinite(value) ? value : fallback, min, max);
@@ -499,11 +695,36 @@ function createPostProcessing() {
   renderer.getSize(size);
 
   const composer = new EffectComposer(renderer);
+  const velocityTarget = new THREE.WebGLRenderTarget(size.x, size.y, {
+    depthBuffer: true,
+    format: THREE.RGBAFormat,
+    magFilter: THREE.NearestFilter,
+    minFilter: THREE.NearestFilter,
+    stencilBuffer: false,
+    type: THREE.HalfFloatType,
+  });
+  velocityTarget.depthTexture = new THREE.DepthTexture(size.x, size.y);
+  velocityTarget.depthTexture.type = THREE.UnsignedIntType;
+  const fallbackPreviousBoneTexture = new THREE.DataTexture(
+    new Float32Array(4 * 4 * 4),
+    4,
+    4,
+    THREE.RGBAFormat,
+    THREE.FloatType,
+  );
+  fallbackPreviousBoneTexture.needsUpdate = true;
+  const fallbackBlueNoiseTexture = new THREE.DataTexture(
+    new Uint8Array([128, 128, 128, 255]),
+    1,
+    1,
+    THREE.RGBAFormat,
+  );
+  fallbackBlueNoiseTexture.needsUpdate = true;
   const renderPass = new RenderPass(scene, camera);
   const brightnessContrastPass = new ShaderPass(BrightnessContrastShader);
   const bloomPass = new UnrealBloomPass(size, DEFAULT_POST_FX.bloomStrength, 0.08, 0.88);
   const lutPass = new LUTPass({ intensity: DEFAULT_POST_FX.lutIntensity });
-  const velocityPass = new ShaderPass(VelocityMotionBlurShader);
+  const velocityPass = new ShaderPass(VelocityCompositeShader);
   const afterimagePass = new AfterimagePass();
   const outputPass = new OutputPass();
 
@@ -520,11 +741,16 @@ function createPostProcessing() {
     bloomPass,
     brightnessContrastPass,
     composer,
+    fallbackBlueNoiseTexture,
+    fallbackPreviousBoneTexture,
     lutLoaded: false,
     lutPass,
     outputPass,
     renderPass,
+    velocityMaterials: [],
     velocityPass,
+    velocityPreviousProjectionViewMatrix: new THREE.Matrix4(),
+    velocityTarget,
   };
 }
 
@@ -590,11 +816,14 @@ function activePostFxPasses(values = state.postFx) {
 function updatePostFxStatus() {
   const values = state.postFx;
   const motionLabel = values.motionMode === MOTION_BLUR_MODES.velocity
-    ? 'Velocity experimental'
+    ? 'Velocity buffer'
     : values.motionMode;
+  const materialLabel = state.materialFx.enabled && state.materialFx.mode === MATERIAL_MODES.avaturn
+    ? 'Avaturn Material'
+    : 'Original Material';
 
   elements.postFxStatus.textContent =
-    `Post FX ${values.enabled ? 'ON' : 'OFF'} | Motion ${motionLabel} | Passes: ${activePostFxPasses(values).join(' > ')}`;
+    `Lighting ${currentLightingPreset} | ${materialLabel} | ${environmentSource} | Post FX ${values.enabled ? 'ON' : 'OFF'} | Motion ${motionLabel} | Passes: ${activePostFxPasses(values).join(' > ')}`;
 }
 
 function updatePostFxButtons(values = state.postFx) {
@@ -639,13 +868,26 @@ function applyPostFxState(nextValues) {
 
     postFx.velocityPass.enabled = values.motionMode === MOTION_BLUR_MODES.velocity;
     postFx.velocityPass.uniforms.amount.value = values.motionAmount;
+    postFx.velocityPass.uniforms.blueNoiseTexture.value ??= postFx.fallbackBlueNoiseTexture;
+    postFx.velocityPass.uniforms.jitter.value = 0.1;
+    postFx.velocityPass.uniforms.samples.value = 8;
+    postFx.velocityPass.uniforms.tVelocity.value = postFx.velocityTarget.texture;
   }
 
   updatePostFxStatus();
 }
 
 function applyAvaturnPostFxPreset() {
-  applyPostFxState(DEFAULT_POST_FX);
+  applyPostFxState(createAvaturnPostFxDefaults());
+}
+
+function applyAvaturnMatchPreset() {
+  applyLightingPreset(lightingRig, renderer, 'avaturnMatch');
+  applyPostFxState(createAvaturnPostFxDefaults());
+  applyMaterialFx({
+    enabled: true,
+    mode: MATERIAL_MODES.avaturn,
+  });
 }
 
 function applyPostFxFromControls() {
@@ -677,104 +919,168 @@ function loadLutTexture() {
   );
 }
 
-function readKeypoint2D(points, index) {
-  const offset = index * 3;
-  if (!Array.isArray(points) || offset + 1 >= points.length) {
-    return null;
-  }
-
-  const x = Number(points[offset]);
-  const y = Number(points[offset + 1]);
-  const confidence = Number(points[offset + 2] ?? 1);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || confidence <= 0.001) {
-    return null;
-  }
-
-  return { x, y };
-}
-
-function readKeypoint3DAs2D(points, index) {
-  const offset = index * 4;
-  if (!Array.isArray(points) || offset + 1 >= points.length) {
-    return null;
-  }
-
-  const x = Number(points[offset]);
-  const y = Number(points[offset + 1]);
-  const confidence = Number(points[offset + 3] ?? 1);
-  if (!Number.isFinite(x) || !Number.isFinite(y) || confidence <= 0.001) {
-    return null;
-  }
-
-  return { x, y };
-}
-
-function accumulateMotionSample(total, currentPoint, previousPoint) {
-  if (!currentPoint || !previousPoint) {
-    return total;
-  }
-
-  total.x += currentPoint.x - previousPoint.x;
-  total.y += currentPoint.y - previousPoint.y;
-  total.count += 1;
-  return total;
-}
-
-function accumulateFrameMotion(total, currentPoints, previousPoints, indices, reader) {
-  indices.forEach((index) => {
-    accumulateMotionSample(
-      total,
-      reader(currentPoints, index),
-      reader(previousPoints, index),
-    );
-  });
-}
-
-function computeFrameMotionVector() {
-  const frames = sentenceFrames();
-  const frameIndex = state.currentFrameIndex;
-  if (
-    state.postFx.motionMode !== MOTION_BLUR_MODES.velocity
-    || frameIndex <= 0
-    || frameIndex >= frames.length
-  ) {
-    return new THREE.Vector2(0, 0);
-  }
-
-  const current = frames[frameIndex]?.people || {};
-  const previous = frames[frameIndex - 1]?.people || {};
-  const total = { count: 0, x: 0, y: 0 };
-
-  accumulateFrameMotion(total, current.pose_keypoints_2d, previous.pose_keypoints_2d, [2, 3, 4, 5, 6, 7], readKeypoint2D);
-  accumulateFrameMotion(total, current.hand_left_keypoints_2d, previous.hand_left_keypoints_2d, [0, 4, 8, 12, 16, 20], readKeypoint2D);
-  accumulateFrameMotion(total, current.hand_right_keypoints_2d, previous.hand_right_keypoints_2d, [0, 4, 8, 12, 16, 20], readKeypoint2D);
-
-  if (!total.count) {
-    accumulateFrameMotion(total, current.pose_keypoints_3d, previous.pose_keypoints_3d, [2, 3, 4, 5, 6, 7], readKeypoint3DAs2D);
-    accumulateFrameMotion(total, current.hand_left_keypoints_3d, previous.hand_left_keypoints_3d, [0, 4, 8, 12, 16, 20], readKeypoint3DAs2D);
-    accumulateFrameMotion(total, current.hand_right_keypoints_3d, previous.hand_right_keypoints_3d, [0, 4, 8, 12, 16, 20], readKeypoint3DAs2D);
-  }
-
-  if (!total.count) {
-    return new THREE.Vector2(0, 0);
-  }
-
-  const averageX = total.x / total.count;
-  const averageY = total.y / total.count;
-  const pixelLikeScale = Math.max(Math.abs(averageX), Math.abs(averageY)) > 2 ? 1 / 900 : 0.7;
-
-  return new THREE.Vector2(
-    THREE.MathUtils.clamp(averageX * pixelLikeScale, -0.025, 0.025),
-    THREE.MathUtils.clamp(-averageY * pixelLikeScale, -0.025, 0.025),
+function loadBlueNoiseTexture() {
+  new THREE.TextureLoader().load(
+    '/postfx/LDR_RGBA_0_2fe89d7d0f.png',
+    (texture) => {
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.NearestFilter;
+      texture.magFilter = THREE.NearestFilter;
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      postFx.velocityPass.uniforms.blueNoiseTexture.value = texture;
+      postFx.velocityPass.uniforms.blueNoiseSize.value.set(texture.image.width, texture.image.height);
+    },
+    undefined,
+    (error) => {
+      console.error(error);
+      postFx.velocityPass.uniforms.blueNoiseTexture.value = postFx.fallbackBlueNoiseTexture;
+      postFx.velocityPass.uniforms.blueNoiseSize.value.set(1, 1);
+    },
   );
 }
 
-function updateVelocityBlurPass() {
+function projectionViewMatrix(target = new THREE.Matrix4()) {
+  camera.updateMatrixWorld(true);
+  camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+  return target.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+}
+
+function boneTextureSize(skeleton) {
+  const rawSize = Math.sqrt(skeleton.bones.length * 4);
+  return Math.max(4, Math.ceil(rawSize / 4) * 4);
+}
+
+function createPreviousBoneTexture(skeleton) {
+  const size = boneTextureSize(skeleton);
+  const data = new Float32Array(size * size * 4);
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGBAFormat, THREE.FloatType);
+  texture.needsUpdate = true;
+  return { data, texture };
+}
+
+function updateSkeletonBoneMatrices(mesh) {
+  if (!mesh.isSkinnedMesh || !mesh.skeleton) {
+    return null;
+  }
+
+  mesh.skeleton.update();
+  return mesh.skeleton.boneMatrices;
+}
+
+function copyCurrentBonesToPrevious(entry) {
+  if (!entry.mesh.isSkinnedMesh || !entry.previousBoneData) {
+    return;
+  }
+
+  const currentBoneMatrices = updateSkeletonBoneMatrices(entry.mesh);
+  if (!currentBoneMatrices) {
+    return;
+  }
+
+  entry.previousBoneData.fill(0);
+  entry.previousBoneData.set(currentBoneMatrices.subarray(0, entry.previousBoneData.length));
+  entry.previousBoneTexture.needsUpdate = true;
+}
+
+function createVelocityMaterialEntry(mesh) {
+  const previousBone = mesh.isSkinnedMesh && mesh.skeleton
+    ? createPreviousBoneTexture(mesh.skeleton)
+    : null;
+  const baseMaterial = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
+  const material = new THREE.ShaderMaterial({
+    alphaTest: 0.01,
+    depthTest: true,
+    depthWrite: true,
+    fragmentShader: VelocityBufferShader.fragmentShader,
+    name: `VelocityBuffer:${mesh.name || 'mesh'}`,
+    side: baseMaterial?.side ?? THREE.FrontSide,
+    uniforms: THREE.UniformsUtils.clone(VelocityBufferShader.uniforms),
+    vertexShader: VelocityBufferShader.vertexShader,
+  });
+
+  material.uniforms.previousBoneTexture.value = previousBone?.texture || postFx.fallbackPreviousBoneTexture;
+  material.uniforms.previousModelMatrix.value.copy(mesh.matrixWorld);
+  return {
+    material,
+    mesh,
+    previousBoneData: previousBone?.data || null,
+    previousBoneTexture: previousBone?.texture || null,
+    previousModelMatrix: new THREE.Matrix4().copy(mesh.matrixWorld),
+  };
+}
+
+function registerVelocityMesh(mesh) {
+  if (!postFx || !mesh.geometry?.attributes?.position) {
+    return;
+  }
+
+  const entry = createVelocityMaterialEntry(mesh);
+  postFx.velocityMaterials.push(entry);
+}
+
+function snapshotVelocityState() {
+  if (!postFx) {
+    return;
+  }
+
+  scene.updateMatrixWorld(true);
+  projectionViewMatrix(postFx.velocityPreviousProjectionViewMatrix);
+
+  postFx.velocityMaterials.forEach((entry) => {
+    entry.previousModelMatrix.copy(entry.mesh.matrixWorld);
+    copyCurrentBonesToPrevious(entry);
+  });
+}
+
+function renderVelocityBuffer() {
   if (!postFx || state.postFx.motionMode !== MOTION_BLUR_MODES.velocity) {
     return;
   }
 
-  postFx.velocityPass.uniforms.direction.value.copy(computeFrameMotionVector());
+  scene.updateMatrixWorld(true);
+  const currentProjectionViewMatrix = projectionViewMatrix();
+
+  const previousRenderTarget = renderer.getRenderTarget();
+  const previousBackground = scene.background;
+  const previousClearColor = renderer.getClearColor(new THREE.Color());
+  const previousClearAlpha = renderer.getClearAlpha();
+  const restoreMaterials = [];
+
+  postFx.velocityMaterials.forEach((entry) => {
+    entry.material.uniforms.currentProjectionViewMatrix.value.copy(currentProjectionViewMatrix);
+    entry.material.uniforms.previousProjectionViewMatrix.value.copy(postFx.velocityPreviousProjectionViewMatrix);
+    entry.material.uniforms.previousModelMatrix.value.copy(entry.previousModelMatrix);
+    if (entry.previousBoneTexture) {
+      entry.material.uniforms.previousBoneTexture.value = entry.previousBoneTexture;
+    }
+    restoreMaterials.push([entry.mesh, entry.mesh.material]);
+    entry.mesh.material = entry.material;
+  });
+
+  scene.background = null;
+  renderer.setRenderTarget(postFx.velocityTarget);
+  renderer.setClearColor(0x000000, 0);
+  renderer.clear();
+  renderer.render(scene, camera);
+
+  restoreMaterials.forEach(([mesh, material]) => {
+    mesh.material = material;
+  });
+  scene.background = previousBackground;
+  renderer.setClearColor(previousClearColor, previousClearAlpha);
+  renderer.setRenderTarget(previousRenderTarget);
+}
+
+function updateVelocityComposite(deltaTime) {
+  if (!postFx) {
+    return;
+  }
+
+  const size = renderer.getSize(new THREE.Vector2());
+  postFx.velocityPass.uniforms.deltaTime.value = Math.max(0.001, deltaTime);
+  postFx.velocityPass.uniforms.frame.value = renderer.info.render.frame % 65536;
+  postFx.velocityPass.uniforms.texSize.value.copy(size);
   postFx.velocityPass.uniforms.amount.value = state.postFx.motionAmount;
 }
 
@@ -1356,10 +1662,27 @@ function setupEvents() {
   elements.resetCamera.addEventListener('click', resetCameraView);
   elements.exposure.addEventListener('input', () => applyExposure());
   elements.resetExposure.addEventListener('click', resetExposure);
-  elements.lightingSoft.addEventListener('click', () =>
-    applyLightingPreset(lightingRig, renderer, 'soft'));
-  elements.lightingAvaturn.addEventListener('click', () =>
-    applyLightingPreset(lightingRig, renderer, 'avaturn'));
+  elements.lightingSoft.addEventListener('click', () => {
+    applyLightingPreset(lightingRig, renderer, 'soft');
+    updatePostFxStatus();
+  });
+  elements.lightingAvaturn.addEventListener('click', () => {
+    applyLightingPreset(lightingRig, renderer, 'avaturn');
+    updatePostFxStatus();
+  });
+  elements.lightingMatch.addEventListener('click', () => {
+    applyLightingPreset(lightingRig, renderer, 'avaturnMatch');
+    updatePostFxStatus();
+  });
+  elements.materialFxOn.addEventListener('click', () =>
+    applyMaterialFx({ enabled: true }));
+  elements.materialFxOff.addEventListener('click', () =>
+    applyMaterialFx({ enabled: false }));
+  elements.materialAvaturn.addEventListener('click', () =>
+    applyMaterialFx({ enabled: true, mode: MATERIAL_MODES.avaturn }));
+  elements.materialOriginal.addEventListener('click', () =>
+    applyMaterialFx({ enabled: true, mode: MATERIAL_MODES.original }));
+  elements.avaturnMatch.addEventListener('click', applyAvaturnMatchPreset);
   elements.postFxOn.addEventListener('click', () => applyPostFxState({ enabled: true }));
   elements.postFxOff.addEventListener('click', () => applyPostFxState({ enabled: false }));
   elements.postFxAvaturn.addEventListener('click', applyAvaturnPostFxPreset);
@@ -1385,37 +1708,177 @@ function setupEvents() {
   });
 }
 
-function envMapIntensityForMaterial(material) {
-  const name = String(material?.name || '').toLowerCase();
-
-  if (name.includes('hair')) {
-    return 1.2;
-  }
-
-  if (name.includes('look') || name.includes('cloth') || name.includes('shoes')) {
-    return 0.85;
-  }
-
-  if (name.includes('body') || name.includes('head')) {
-    return 0.65;
-  }
-
-  if (name.includes('eye') || name.includes('teeth')) {
-    return 0.45;
-  }
-
-  return 0.8;
+function materialName(material) {
+  return String(material?.name || '').toLowerCase();
 }
 
-function applyMaterialEnvironment(mesh) {
+function materialKind(material) {
+  const name = materialName(material);
+
+  if (name.includes('hair')) {
+    return 'hair';
+  }
+
+  if (
+    name.includes('cloth')
+    || name.includes('look')
+    || name.includes('shirt')
+    || name.includes('pants')
+    || name.includes('jeans')
+    || name.includes('shoes')
+  ) {
+    return 'cloth';
+  }
+
+  return 'avatar';
+}
+
+function rememberOriginalMaterial(material) {
+  if (!material || materialSnapshots.has(material)) {
+    return;
+  }
+
+  materialSnapshots.set(material, {
+    customProgramCacheKey: material.customProgramCacheKey,
+    envMapIntensity: material.envMapIntensity,
+    flatShading: material.flatShading,
+    metalness: material.metalness,
+    onBeforeCompile: material.onBeforeCompile,
+    roughness: material.roughness,
+  });
+}
+
+function restoreOriginalMaterial(material) {
+  const snapshot = materialSnapshots.get(material);
+  if (!snapshot) {
+    return;
+  }
+
+  if ('envMapIntensity' in material) {
+    material.envMapIntensity = snapshot.envMapIntensity;
+  }
+  if ('flatShading' in material) {
+    material.flatShading = snapshot.flatShading;
+  }
+  if ('roughness' in material) {
+    material.roughness = snapshot.roughness;
+  }
+  if ('metalness' in material) {
+    material.metalness = snapshot.metalness;
+  }
+
+  material.onBeforeCompile = snapshot.onBeforeCompile;
+  material.customProgramCacheKey = snapshot.customProgramCacheKey;
+  material.needsUpdate = true;
+}
+
+function applyAvaturnAlbedoPatch(material) {
+  const originalOnBeforeCompile = materialSnapshots.get(material)?.onBeforeCompile;
+  const originalCacheKey = materialSnapshots.get(material)?.customProgramCacheKey;
+
+  material.onBeforeCompile = (shader, rendererInstance) => {
+    if (typeof originalOnBeforeCompile === 'function') {
+      originalOnBeforeCompile.call(material, shader, rendererInstance);
+    }
+
+    if (shader.fragmentShader.includes('AVATURN_ALBEDO_MATCH')) {
+      return;
+    }
+
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <map_fragment>',
+      `#include <map_fragment>
+      // AVATURN_ALBEDO_MATCH
+      diffuseColor.rgb = ((diffuseColor.rgb - 0.5) * ${(
+        1 + AVATURN_ALBEDO_CONTRAST
+      ).toFixed(2)}) + 0.5 + ${AVATURN_ALBEDO_BRIGHTNESS.toFixed(2)};
+      diffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 1.0);`,
+    );
+  };
+  material.customProgramCacheKey = () =>
+    `avaturn-material:${AVATURN_ALBEDO_BRIGHTNESS}:${AVATURN_ALBEDO_CONTRAST}:${
+      typeof originalCacheKey === 'function' ? originalCacheKey.call(material) : ''
+    }`;
+}
+
+function applyAvaturnMaterial(material) {
+  rememberOriginalMaterial(material);
+  const kind = materialKind(material);
+
+  if ('envMapIntensity' in material) {
+    material.envMapIntensity = 1;
+  }
+  if ('flatShading' in material) {
+    material.flatShading = false;
+  }
+  if ('roughness' in material) {
+    material.roughness = kind === 'hair' ? 0.85 : 0.9;
+  }
+  if ('metalness' in material) {
+    material.metalness = kind === 'hair' ? 0.15 : 0;
+  }
+
+  applyAvaturnAlbedoPatch(material);
+  material.needsUpdate = true;
+}
+
+function applyMaterialSettings(mesh) {
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
 
   materials.filter(Boolean).forEach((material) => {
-    if ('envMapIntensity' in material) {
-      material.envMapIntensity = envMapIntensityForMaterial(material);
+    rememberOriginalMaterial(material);
+
+    if (!state.materialFx.enabled || state.materialFx.mode === MATERIAL_MODES.original) {
+      restoreOriginalMaterial(material);
+    } else {
+      applyAvaturnMaterial(material);
     }
-    material.needsUpdate = true;
   });
+}
+
+function applyMaterialSettingsToAvatar() {
+  avatarMeshes.forEach((mesh) => applyMaterialSettings(mesh));
+  renderMaterialStatus();
+}
+
+function renderMaterialStatus() {
+  const enabled = state.materialFx.enabled;
+  const mode = enabled ? state.materialFx.mode : MATERIAL_MODES.original;
+
+  setButtonActive(elements.materialFxOn, enabled);
+  setButtonActive(elements.materialFxOff, !enabled);
+  setButtonActive(elements.materialAvaturn, enabled && mode === MATERIAL_MODES.avaturn);
+  setButtonActive(elements.materialOriginal, !enabled || mode === MATERIAL_MODES.original);
+  elements.materialStatus.textContent = `${mode === MATERIAL_MODES.avaturn ? 'Avaturn Material' : 'Original Material'} FX ${enabled ? 'ON' : 'OFF'}`;
+  if (postFx) {
+    updatePostFxStatus();
+  }
+}
+
+function applyMaterialFx(nextValues = {}) {
+  state.materialFx = {
+    ...state.materialFx,
+    ...nextValues,
+  };
+  applyMaterialSettingsToAvatar();
+}
+
+function logMaterialSummary() {
+  const rows = [];
+  avatarMeshes.forEach((mesh) => {
+    const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    materials.filter(Boolean).forEach((material) => {
+      rows.push({
+        envMapIntensity: material.envMapIntensity,
+        kind: materialKind(material),
+        material: material.name || '(unnamed)',
+        mesh: mesh.name || '(unnamed)',
+        metalness: material.metalness,
+        roughness: material.roughness,
+      });
+    });
+  });
+  console.table(rows);
 }
 
 new GLTFLoader().load(
@@ -1430,14 +1893,17 @@ new GLTFLoader().load(
       }
 
       if (child.isMesh) {
+        avatarMeshes.add(child);
+        registerVelocityMesh(child);
         child.castShadow = true;
         child.frustumCulled = false;
         if (child.morphTargetDictionary && rememberMorphMesh) {
           rememberMorphMesh(child);
         }
-        applyMaterialEnvironment(child);
+        applyMaterialSettings(child);
       }
     });
+    logMaterialSummary();
 
     const avatarBox = new THREE.Box3().setFromObject(avatar);
     const center = avatarBox.getCenter(new THREE.Vector3());
@@ -1449,6 +1915,7 @@ new GLTFLoader().load(
     if (sentenceFrames().length) {
       showFrame(avatarState.pendingFrameIndex);
     }
+    snapshotVelocityState();
   },
   undefined,
   (error) => {
@@ -1467,29 +1934,46 @@ function onResize() {
   postFx?.composer.setSize(width, height);
   postFx?.bloomPass.setSize(width, height);
   postFx?.afterimagePass.setSize(width, height);
+  postFx?.velocityTarget.setSize(width, height);
 }
 
 window.addEventListener('resize', onResize);
 
 function animate() {
+  const now = performance.now();
+  const deltaTime = (now - previousFrameTime) / 1000;
+  previousFrameTime = now;
+
   controls.update();
-  updateVelocityBlurPass();
+  updateVelocityComposite(deltaTime);
 
   if (state.postFx.enabled) {
+    try {
+      renderVelocityBuffer();
+      state.velocityErrorMessage = '';
+    } catch (error) {
+      if (state.velocityErrorMessage !== error.message) {
+        console.error(error);
+        state.velocityErrorMessage = error.message;
+        setStatus(`Velocity buffer error: ${error.message}`);
+      }
+    }
     postFx.composer.render();
   } else {
     renderer.render(scene, camera);
   }
 
+  snapshotVelocityState();
   window.requestAnimationFrame(animate);
 }
 
 postFx = createPostProcessing();
-applyPostFxState(DEFAULT_POST_FX);
+applyAvaturnMatchPreset();
 loadLutTexture();
+loadBlueNoiseTexture();
+loadAvaturnEnvironment();
 setupEvents();
 applyCameraView(DEFAULT_CAMERA_VIEW);
-applyExposure(DEFAULT_EXPOSURE);
 renderSelectedWords();
 renderSentenceMeta();
 loadDictionary().catch((error) => {
