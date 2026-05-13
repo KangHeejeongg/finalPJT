@@ -67,24 +67,18 @@ export const ConsentScreen = () => {
         <View style={styles.heroIconWrap}>
           <Text style={styles.heroIcon}>🤝</Text>
         </View>
-        <Text style={styles.hero}>{'한손 수어를\n함께 모아요'}</Text>
+        <Text style={styles.hero}>{'한손 수어\n함께 모으기'}</Text>
 
         <View style={styles.paragraphs}>
-          <Text style={styles.paragraph}>
-            청인이 줄임말을 쓰듯, 농인도 일상에서 한손 수어로 짧게 표현해요. 지금 오손도손은 한손 수어 데이터가 부족해서 잘 알아듣지 못하는 단어가 많아요.
-          </Text>
-          <Text style={styles.paragraph}>
-            보내주신 수어 데이터는 오손도손이 한손 수어도 알아들을 수 있게 학습하는 데 쓰여요.
-          </Text>
+          <Text style={styles.paragraph}>{'오손도손\n한손 수어 / 부족'}</Text>
+          <Text style={styles.paragraph}>보내다 / 학습 / 돕다</Text>
         </View>
 
         <View style={styles.notice}>
           <Text style={styles.noticeTitle}>모으는 내용</Text>
-          <Text style={styles.noticeItem}>· 손과 몸의 움직임 좌표(점)</Text>
-          <Text style={styles.noticeItem}>· 입력하신 한손 수어 단어의 뜻</Text>
-          <Text style={styles.noticeFootnote}>
-            영상은 본인 확인용으로만 폰에 잠깐 머물고, 서버에는 좌표만 전달돼요.
-          </Text>
+          <Text style={styles.noticeItem}>· 손 움직임 / 좌표</Text>
+          <Text style={styles.noticeItem}>· 수어 단어 / 뜻</Text>
+          <Text style={styles.noticeFootnote}>영상 / 폰만 / 좌표만 보내다</Text>
         </View>
       </ScrollView>
     </PageLayout>
@@ -123,8 +117,8 @@ const styles = StyleSheet.create({
   },
   hero: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['4xl'],
-    lineHeight: lineHeight['4xl'],
+    fontSize: fontSize['3xl'],
+    lineHeight: lineHeight['3xl'],
     color: colors.text.primary,
   },
   paragraphs: {
@@ -132,8 +126,8 @@ const styles = StyleSheet.create({
   },
   paragraph: {
     fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.lg,
-    lineHeight: lineHeight.lg,
+    fontSize: fontSize.base,
+    lineHeight: lineHeight.base,
     color: colors.text.secondary,
   },
   notice: {
