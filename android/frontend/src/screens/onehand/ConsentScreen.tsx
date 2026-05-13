@@ -67,10 +67,10 @@ export const ConsentScreen = () => {
         <View style={styles.heroIconWrap}>
           <Text style={styles.heroIcon}>🤝</Text>
         </View>
-        <Text style={styles.hero}>{'한손 수어\n함께 모으기'}</Text>
+        <Text style={styles.hero}>한손 수어 함께 모으기</Text>
 
         <View style={styles.paragraphs}>
-          <Text style={styles.paragraph}>{'오손도손\n한손 수어 / 부족'}</Text>
+          <Text style={styles.paragraph}>오손도손 / 한손 수어 / 부족</Text>
           <Text style={styles.paragraph}>보내다 / 학습 / 돕다</Text>
         </View>
 
@@ -78,7 +78,6 @@ export const ConsentScreen = () => {
           <Text style={styles.noticeTitle}>모으는 내용</Text>
           <Text style={styles.noticeItem}>· 손 움직임 / 좌표</Text>
           <Text style={styles.noticeItem}>· 수어 단어 / 뜻</Text>
-          <Text style={styles.noticeFootnote}>영상 / 폰만 / 좌표만 보내다</Text>
         </View>
       </ScrollView>
     </PageLayout>
@@ -100,9 +99,10 @@ const styles = StyleSheet.create({
   },
   body: {
     flexGrow: 1,
+    alignItems: 'center',
     paddingTop: spacing[2],
     paddingBottom: spacing[6],
-    gap: spacing[6],
+    gap: spacing[5],
   },
   heroIconWrap: {
     width: HERO_ICON_SIZE,
@@ -120,17 +120,21 @@ const styles = StyleSheet.create({
     fontSize: fontSize['3xl'],
     lineHeight: lineHeight['3xl'],
     color: colors.text.primary,
+    textAlign: 'center',
   },
   paragraphs: {
-    gap: spacing[3],
+    alignItems: 'center',
+    gap: spacing[2],
   },
   paragraph: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
-    color: colors.text.secondary,
+    fontFamily: fontFamily.pretendardMedium,
+    fontSize: fontSize.lg,
+    lineHeight: lineHeight.lg,
+    color: colors.text.primary,
+    textAlign: 'center',
   },
   notice: {
+    alignSelf: 'stretch',
     marginTop: spacing[2],
     padding: spacing[5],
     borderRadius: radius.xl,
@@ -148,12 +152,5 @@ const styles = StyleSheet.create({
     fontSize: fontSize.base,
     lineHeight: lineHeight.base,
     color: colors.text.primary,
-  },
-  noticeFootnote: {
-    marginTop: spacing[2],
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.sm,
-    lineHeight: lineHeight.sm,
-    color: colors.text.secondary,
   },
 });
