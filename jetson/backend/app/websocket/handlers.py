@@ -113,7 +113,8 @@ async def handle_hearing_text(app: FastAPI, data: dict) -> None:
         logger.info("Starting speech_to_sign text pipeline: textLength=%d", len(korean))
         result = await run_speech_to_sign_text(app, korean)
         logger.info(
-            "Completed speech_to_sign text pipeline: glossCount=%d hasKeypointPayload=%s",
+            "Completed speech_to_sign text pipeline: total=%0.3fs glossCount=%d hasKeypointPayload=%s",
+            result.get("timings", {}).get("total", 0.0) if isinstance(result.get("timings"), dict) else 0.0,
             len(result.get("glosses", [])) if isinstance(result.get("glosses"), list) else 0,
             bool(result.get("keypoint_payload")),
         )
@@ -173,7 +174,8 @@ async def handle_hearing_audio(app: FastAPI, data: dict) -> None:
         logger.info("Starting speech_to_sign audio pipeline: format=%s", audio_format)
         result = await run_speech_to_sign_audio(app, audio_base64, audio_format)
         logger.info(
-            "Completed speech_to_sign audio pipeline: glossCount=%d hasKeypointPayload=%s",
+            "Completed speech_to_sign audio pipeline: total=%0.3fs glossCount=%d hasKeypointPayload=%s",
+            result.get("timings", {}).get("total", 0.0) if isinstance(result.get("timings"), dict) else 0.0,
             len(result.get("glosses", [])) if isinstance(result.get("glosses"), list) else 0,
             bool(result.get("keypoint_payload")),
         )
