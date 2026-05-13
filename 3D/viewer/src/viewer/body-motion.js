@@ -186,6 +186,66 @@ export function computeCorrectedArmPoints(frameData, handSide, elbowPoint, wrist
   };
 }
 
+function worldToDataset(vector) {
+  return new THREE.Vector3(vector.x, -vector.y, -vector.z);
+}
+
+function smoothstep01(value) {
+  const t = THREE.MathUtils.clamp(value, 0, 1);
+  return t * t * (3 - 2 * t);
+}
+
+export function applyTorsoCollisionCorrection(pose3d, armPoints, options = {}) {
+  const state = options.state;
+  const leftShoulder = getKeypoint3D(pose3d, 5);
+  const rightShoulder = getKeypoint3D(pose3d, 2);
+  const shoulderCenter = leftShoulder.clone().add(rightShoulder).multiplyScalar(0.5);
+  const shoulderWidth = Math.max(leftShoulder.distanceTo(rightShoulder), 1e-4);
+  const torsoBasis = (options.torsoBasis ?? buildTorsoBasisFromPose3D(pose3d));
+  const forward = (torsoBasis.horizontalForward ?? torsoBasis.forward)
+    .clone()
+    .normalize();
+  const wristWorld = datasetToWorld(armPoints.wrist.clone().sub(shoulderCenter));
+  const depth = wristWorld.dot(forward);
+  const enterForward = shoulderWidth * (options.enterForward ?? 0.13);
+  const targetForward = shoulderWidth * (options.targetForward ?? 0.16);
+  const exitForward = shoulderWidth * (options.exitForward ?? 0.18);
+  const pushRange = shoulderWidth * (options.pushRange ?? 0.12);
+  const maxPush = shoulderWidth * (options.maxPush ?? 0.065);
+  const smoothing = options.smoothing ?? 0.28;
+  const elbowRatio = options.elbowRatio ?? 0.35;
+  const previousPush = state?.pushWorld ?? new THREE.Vector3();
+  const wasActive = Boolean(state?.active);
+  const shouldCorrect = wasActive ? depth < exitForward : depth < enterForward;
+  const penetration = shouldCorrect ? Math.max(0, targetForward - depth) : 0;
+  const targetPushLength = Math.min(maxPush, penetration) * smoothstep01(penetration / pushRange);
+  const targetPush = forward.clone().multiplyScalar(targetPushLength);
+  const pushWorld = previousPush.clone().lerp(targetPush, smoothing);
+
+  if (pushWorld.length() < shoulderWidth * 0.002 && !shouldCorrect) {
+    pushWorld.set(0, 0, 0);
+  }
+
+  if (state) {
+    state.active = shouldCorrect;
+    state.pushWorld.copy(pushWorld);
+  }
+
+  if (pushWorld.lengthSq() < 1e-10) {
+    return {
+      elbow: armPoints.elbow.clone(),
+      wrist: armPoints.wrist.clone(),
+    };
+  }
+
+  const pushDataset = worldToDataset(pushWorld);
+
+  return {
+    elbow: armPoints.elbow.clone().add(pushDataset.clone().multiplyScalar(elbowRatio)),
+    wrist: armPoints.wrist.clone().add(pushDataset),
+  };
+}
+
 export function createHandRigAppliers({
   avatarState,
   scene,
