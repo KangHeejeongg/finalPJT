@@ -46,18 +46,27 @@ export const GlossInputScreen = () => {
     setStatus,
     errorMessage,
     setErrorMessage,
+    reset,
   } = useOneHandSign();
 
   const [localGloss, setLocalGloss] = useState('');
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [errorVisible, setErrorVisible] = useState(false);
+  const [exitDialogVisible, setExitDialogVisible] = useState(false);
 
   const trimmed = localGloss.trim();
   const isSubmitting = status === 'submitting';
   const canSubmit = trimmed.length > 0 && !isSubmitting;
 
-  // C6에서 다이얼로그 감싸기 전까지 단순 popToTop.
-  const handleClose = () => navigation.popToTop();
+  // 헤더 ✕는 모집 흐름 자체 종료 → 데이터 폐기 + 첫 화면(Consent)으로.
+  // 안드로이드 하드웨어 back은 기본 pop(Playback으로) — frames/videoUri 그대로 유지.
+  const handleClose = () => setExitDialogVisible(true);
+
+  const handleConfirmExit = () => {
+    setExitDialogVisible(false);
+    reset();
+    navigation.popToTop();
+  };
 
   const handleConfirmOpen = () => {
     if (!canSubmit) return;
@@ -182,6 +191,17 @@ export const GlossInputScreen = () => {
         cancelLabel="취소"
         onRetry={handleRetry}
         onCancel={handleCancelError}
+      />
+
+      <ConfirmDialog
+        visible={exitDialogVisible}
+        tone="signer"
+        title="수어 모집을 그만둘까요?"
+        message="지금까지 찍은 좌표와 영상은 보내지지 않고 사라져요."
+        confirmLabel="그만두기"
+        cancelLabel="계속하기"
+        onConfirm={handleConfirmExit}
+        onCancel={() => setExitDialogVisible(false)}
       />
     </PageLayout>
   );
