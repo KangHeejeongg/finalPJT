@@ -8,11 +8,11 @@ export const HapticToggle = () => {
 
   return (
     <View style={styles.row}>
-      <Text style={styles.label}>진동 알림</Text>
+      <Text style={styles.label}>진동</Text>
       <Switch
         value={enabled}
         onValueChange={setEnabled}
-        trackColor={{ false: colors.border.default, true: colors.hearing.action }}
+        trackColor={{ false: colors.border.default, true: colors.text.secondary }}
         thumbColor={colors.surface.screen}
         ios_backgroundColor={colors.border.default}
       />
@@ -24,12 +24,12 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing[2],
+    gap: spacing[1],
     paddingVertical: spacing[2],
   },
   label: {
     fontFamily: fontFamily.pretendardMedium,
-    fontSize: fontSize.base,
+    fontSize: fontSize.sm,
     color: colors.text.secondary,
   },
 });
