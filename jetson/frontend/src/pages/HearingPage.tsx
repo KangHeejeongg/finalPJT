@@ -29,17 +29,10 @@ const HearingPageContent = () => {
     clearError,
     recognitionError,
     clearRecognitionError,
-    timeoutError,
-    clearTimeoutError,
   } = useHearingSession();
 
   const handleRecognitionRetry = () => {
     clearRecognitionError();
-    dispatch({ type: 'START_RECORDING' });
-  };
-
-  const handleTimeoutRetry = () => {
-    clearTimeoutError();
     dispatch({ type: 'START_RECORDING' });
   };
 
@@ -72,14 +65,7 @@ const HearingPageContent = () => {
         <HearingScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
 
-      {timeoutError ? (
-        <RecognitionErrorModal
-          title="응답이 늦어지고 있어요."
-          description={'잠시 후 다시 시도해 주세요.'}
-          tone="hearing"
-          onConfirm={handleTimeoutRetry}
-        />
-      ) : recognitionError ? (
+      {recognitionError ? (
         <RecognitionErrorModal
           title="음성을 인식하지 못했어요."
           description={'주변 소음을 줄이고\n마이크 가까이에서 다시 말씀해주세요.'}
