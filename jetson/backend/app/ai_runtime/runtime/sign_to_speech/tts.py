@@ -8,6 +8,7 @@
 import os
 import platform
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -45,6 +46,15 @@ def speak(text: str, output_path: Path = None, play: bool = True) -> Path:
         _play(output_path)
 
     return output_path
+
+
+def warmup() -> None:
+    """Preflight TTS dependencies and synthesize a short sample once."""
+    sample_path = Path(tempfile.mktemp(suffix=".mp3"))
+    try:
+        speak("준비", output_path=sample_path, play=False)
+    finally:
+        sample_path.unlink(missing_ok=True)
 
 
 def _pyttsx3_speak(text: str, output_path: Path):
