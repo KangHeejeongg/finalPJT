@@ -11,6 +11,7 @@ import { SignerScreenSwitch } from '../components/signer/SignerScreenSwitch';
 import { SignerStateBadge } from '../components/signer/SignerStateBadge';
 import { SignerProvider } from '../contexts/SignerProvider';
 import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
+import { preloadMediaPipeKeypoints } from '../hooks/useMediaPipeKeypoints';
 import { useSignerSession } from '../hooks/useSignerSession';
 
 // 페이지 전체에 깔리는 배경 — StatusBar 영역까지 동일한 코랄 톤으로 이어지게
@@ -35,6 +36,9 @@ const SignerPageContent = () => {
     void fetch('/models/model.glb', { cache: 'force-cache' }).catch((error) => {
       console.warn('[SignerPage] Failed to preload avatar model.', error);
     });
+    // Jetson 브라우저에서 MediaPipe wasm + landmarker 로딩이 길어 idle 화면 진입 즉시
+    // 백그라운드로 모델을 띄워둔다. 녹화 화면 진입 시 캐시된 인스턴스가 곧바로 사용됨.
+    preloadMediaPipeKeypoints();
   }, []);
 
   const handleRecognitionRetry = () => {
