@@ -60,6 +60,14 @@ async def run_speech_to_sign_audio(
             return transcribe_file(tmp_path, model=runtime_state.container.get_stt_model())
 
         korean = await asyncio.to_thread(_transcribe)
+        print(
+            "[stt] audio file info: path={path} format={fmt} bytes={size}".format(
+                path=tmp_path,
+                fmt=audio_format,
+                size=tmp_path.stat().st_size,
+            )
+        )
+        print(f"[stt] transcribed korean={korean!r}")
         raw_result = await asyncio.to_thread(runtime_state.speech_to_sign.text_to_keypoints, korean)
         result = _normalize_speech_to_sign_result(raw_result)
         result["source_audio"] = str(tmp_path)
