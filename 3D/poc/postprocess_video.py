@@ -137,6 +137,30 @@ def apply_faceswap(frames: list[np.ndarray], ref_image_path: str, model_dir: Pat
     return result
 
 
+# ── Step 1.5: Temporal Denoising ─────────────────────────────────────────────
+
+def apply_temporal_denoise(input_path: str, output_path: str,
+                            luma: float = 4.0, chroma: float = 3.0, temp: float = 6.0):
+    """ffmpeg hqdn3d로 시간적 노이즈 제거
+    luma/chroma: 공간적 강도, temp: 시간적 강도 (높을수록 강하게 제거, 기본값은 보수적)
+    """
+    cmd = [
+        "ffmpeg", "-y",
+        "-i", input_path,
+        "-filter:v", f"hqdn3d={luma}:{chroma}:{temp}:{temp}",
+        "-c:v", "libx264",
+        "-preset", "fast",
+        "-crf", "18",
+        output_path,
+    ]
+    print(f"  hqdn3d(luma={luma}, chroma={chroma}, temp={temp}): {input_path} → {output_path}")
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode != 0:
+        print(f"  ffmpeg 오류: {result.stderr[-500:]}")
+        return False
+    return True
+
+
 # ── Step 2: Frame Interpolation ───────────────────────────────────────────────
 
 def apply_frame_interpolation(input_path: str, output_path: str, target_fps: float):
@@ -200,6 +224,9 @@ def main():
     parser.add_argument("--target-fps", type=float, default=30.0, help="frame interpolation 목표 fps")
     parser.add_argument("--esrgan-scale", type=int, default=2, choices=[2, 4])
     parser.add_argument("--no-faceswap", action="store_true")
+    parser.add_argument("--no-denoise", action="store_true", help="hqdn3d 노이즈 제거 스킵")
+    parser.add_argument("--denoise-strength", type=float, default=6.0,
+                        help="시간적 노이즈 제거 강도 (3~10, 기본 6)")
     parser.add_argument("--no-interp", action="store_true")
     parser.add_argument("--no-esrgan", action="store_true")
     args = parser.parse_args()
@@ -221,9 +248,26 @@ def main():
     else:
         print("Step 1: Face Swap 스킵")
 
-    # face swap 결과 임시 저장 (frame interpolation에 파일 경로 필요)
+    # face swap 결과 임시 저장
     tmp_after_swap = str(Path(args.output).with_stem(Path(args.output).stem + "_tmp_swap"))
     save_frames(frames, tmp_after_swap, src_fps)
+
+    # Step 1.5: Temporal Denoising (hqdn3d)
+    if not args.no_denoise:
+        s = args.denoise_strength
+        print(f"Step 1.5: Temporal Denoising (hqdn3d, strength={s})...")
+        tmp_denoise = str(Path(args.output).with_stem(Path(args.output).stem + "_tmp_denoise"))
+        ok = apply_temporal_denoise(tmp_after_swap, tmp_denoise, luma=s * 0.6, chroma=s * 0.4, temp=s)
+        if ok:
+            frames, _ = load_frames(tmp_denoise)
+            Path(tmp_denoise).unlink(missing_ok=True)
+            Path(tmp_after_swap).unlink(missing_ok=True)
+            tmp_after_swap = str(Path(args.output).with_stem(Path(args.output).stem + "_tmp_swap"))
+            save_frames(frames, tmp_after_swap, src_fps)
+        else:
+            print("  denoising 실패 — 스킵")
+    else:
+        print("Step 1.5: Temporal Denoising 스킵")
 
     # Step 2: Frame Interpolation
     if not args.no_interp:
