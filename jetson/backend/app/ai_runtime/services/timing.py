@@ -20,3 +20,15 @@ class PipelineTimer:
         self.timings["total"] = round(time.perf_counter() - self._started, 3)
         return self.timings
 
+    def snapshot(self) -> dict[str, float]:
+        snapshot = dict(self.timings)
+        snapshot["elapsed"] = round(time.perf_counter() - self._started, 3)
+        return snapshot
+
+    def format(self) -> str:
+        timings = self.snapshot()
+        ordered = [
+            f"{name}={value:.3f}s"
+            for name, value in timings.items()
+        ]
+        return ", ".join(ordered)

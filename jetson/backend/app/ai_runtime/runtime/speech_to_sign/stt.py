@@ -7,6 +7,7 @@
   - VAD(음성 구간 감지) 통합으로 불필요한 추론 제거
 """
 import io
+import torch
 import queue
 import threading
 from pathlib import Path
@@ -15,10 +16,12 @@ from typing import Callable, Generator, Optional
 
 def load_model(model_size: str = "small"):
     """whisper 모델 로드 (최초 1회만 다운로드)"""
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
     try:
         import whisper
-        model = whisper.load_model(model_size)
-        print(f"[stt] Whisper '{model_size}' loaded")
+        model = whisper.load_model(model_size, device=device);
+        print(f"[stt] Whisper '{model_size}' loaded on {device}")
         return model
     except ImportError:
         raise ImportError("whisper 없음: pip install openai-whisper")
