@@ -69,11 +69,13 @@ const STRATEGY_CONFIG = {
       squintDeadzone: 0.14,
       squintScale: 0.35,
       wideDeadzone: 0.16,
-      wideScale: 0.4,
-      browDeadzone: 0.16,
-      browScale: 0.72,
+      wideScale: 0.2,
+      browDeadzone: 0.58,
+      browScale: 0.34,
+      browUpMax: 0.08,
+      browDownMax: 0.12,
       mouthOpenDeadzone: 0.16,
-      mouthOpenScale: 0.42,
+      mouthOpenScale: 0.3,
       jawOpenDeadzone: 0.22,
       jawOpenScale: 0.28,
       puckerDeadzone: 0.14,
@@ -127,8 +129,10 @@ const STRATEGY_CONFIG = {
       squintScale: 0.62,
       wideDeadzone: 0.1,
       wideScale: 0.68,
-      browDeadzone: 0.1,
-      browScale: 0.95,
+      browDeadzone: 0.38,
+      browScale: 0.48,
+      browUpMax: 0.12,
+      browDownMax: 0.16,
       mouthOpenDeadzone: 0.12,
       mouthOpenScale: 0.6,
       jawOpenDeadzone: 0.18,
@@ -933,6 +937,8 @@ function solveFaceMorphs(faceSignals, mode) {
   const mouthLowerDownRawRight = clamp01(faceSignals.lowerLipPullRightRaw * largeOpenGate);
   const mouthUpperUpRawLeft = clamp01(faceSignals.upperLipRaiseLeftRaw * largeOpenGate);
   const mouthUpperUpRawRight = clamp01(faceSignals.upperLipRaiseRightRaw * largeOpenGate);
+  const browUpMax = config.browUpMax ?? config.browScale;
+  const browDownMax = config.browDownMax ?? config.browScale * 0.8;
 
   return {
     mouthOpen: styleSignal(mouthOpenRaw, {
@@ -986,31 +992,31 @@ function solveFaceMorphs(faceSignals, mode) {
     eyeSquintRight,
     eyeWideLeft,
     eyeWideRight,
-    browInnerUp: styleSignal(faceSignals.browInnerUpRaw, {
+    browInnerUp: Math.min(browUpMax, styleSignal(faceSignals.browInnerUpRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browOuterUpLeft: styleSignal(faceSignals.browOuterUpLeftRaw, {
+    })),
+    browOuterUpLeft: Math.min(browUpMax, styleSignal(faceSignals.browOuterUpLeftRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browOuterUpRight: styleSignal(faceSignals.browOuterUpRightRaw, {
+    })),
+    browOuterUpRight: Math.min(browUpMax, styleSignal(faceSignals.browOuterUpRightRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browDownLeft: styleSignal(faceSignals.browDownLeftRaw, {
+    })),
+    browDownLeft: Math.min(browDownMax, styleSignal(faceSignals.browDownLeftRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.15,
       scale: config.browScale * 0.8,
-    }),
-    browDownRight: styleSignal(faceSignals.browDownRightRaw, {
+    })),
+    browDownRight: Math.min(browDownMax, styleSignal(faceSignals.browDownRightRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.15,
       scale: config.browScale * 0.8,
-    }),
+    })),
     mouthSmileLeft: styleSignal(faceSignals.smileLeftRaw, {
       deadzone: config.smileDeadzone,
       exponent: 1.18,
