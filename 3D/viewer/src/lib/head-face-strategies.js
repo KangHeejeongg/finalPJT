@@ -873,18 +873,42 @@ function solveHeadPose(headFeatures, mode) {
   };
 }
 
-function solveFaceMorphs(faceSignals, mode) {
+function syncBlinkMorphs(left, right, options = {}) {
+  const mode = options.mode ?? 'off';
+
+  if (mode === 'average') {
+    const synced = (left + right) * 0.5;
+    return { left: synced, right: synced };
+  }
+
+  if (mode === 'threshold') {
+    const threshold = Number.isFinite(options.threshold) ? Math.max(0, options.threshold) : 0.12;
+
+    if (Math.abs(left - right) > threshold) {
+      const synced = (left + right) * 0.5;
+      return { left: synced, right: synced };
+    }
+  }
+
+  return { left, right };
+}
+
+function solveFaceMorphs(faceSignals, mode, options = {}) {
   const config = STRATEGY_CONFIG[mode].morph;
-  const blinkLeft = styleSignal(faceSignals.blinkLeftRaw, {
+  let blinkLeft = styleSignal(faceSignals.blinkLeftRaw, {
     deadzone: config.blinkDeadzone,
     exponent: config.blinkExponent,
     scale: config.blinkScale,
   });
-  const blinkRight = styleSignal(faceSignals.blinkRightRaw, {
+  let blinkRight = styleSignal(faceSignals.blinkRightRaw, {
     deadzone: config.blinkDeadzone,
     exponent: config.blinkExponent,
     scale: config.blinkScale,
   });
+  const syncedBlink = syncBlinkMorphs(blinkLeft, blinkRight, options.blinkSync);
+  blinkLeft = syncedBlink.left;
+  blinkRight = syncedBlink.right;
+
   const eyeSquintLeft = Math.max(
     0,
     styleSignal(faceSignals.squintLeftRaw, {
@@ -1133,7 +1157,9 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
   const calibratedHead = headFeatures ? applyHeadCalibration(headFeatures, calibration) : null;
   const calibratedFace = faceFeatures ? applyFaceCalibration(faceFeatures, calibration) : null;
   const headPose = calibratedHead ? solveHeadPose(calibratedHead, mode) : zeroHeadPose();
-  const morphs = calibratedFace ? solveFaceMorphs(calibratedFace, mode) : zeroMorphMap();
+  const morphs = calibratedFace ? solveFaceMorphs(calibratedFace, mode, {
+    blinkSync: options.blinkSync,
+  }) : zeroMorphMap();
 
   return {
     headPose,
@@ -1160,6 +1186,8 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
         faceVerticalTilt: headFeatures.faceVerticalTilt,
       } : null,
       faceSignals: calibratedFace ? {
+        blinkLeftRaw: calibratedFace.blinkLeftRaw,
+        blinkRightRaw: calibratedFace.blinkRightRaw,
         lipSeparationRaw: calibratedFace.lipSeparationRaw,
         slightOpenRaw: calibratedFace.slightOpenRaw,
         jawDropRaw: calibratedFace.jawDropRaw,
