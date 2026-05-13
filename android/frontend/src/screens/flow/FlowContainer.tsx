@@ -4,7 +4,6 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorModal } from '@/components/ErrorModal';
 import { NetworkErrorToast } from '@/components/NetworkErrorToast';
 import { FlowProvider } from '@/contexts/FlowProvider';
-import { DevJumpPanel } from '@/dev/DevJumpPanel';
 import { useFlow } from '@/hooks/useFlow';
 import { useFlowSystemPolicy } from '@/hooks/useFlowSystemPolicy';
 import { RootStackParamList } from '@/navigation/RootStack';
@@ -90,7 +89,6 @@ export const FlowContainer = () => {
       <FlowSystemBoundary />
       <FlowNetworkErrorBoundary />
       <RecognitionErrorBoundary />
-      {__DEV__ ? <DevJumpPanel /> : null}
     </FlowProvider>
   );
 };

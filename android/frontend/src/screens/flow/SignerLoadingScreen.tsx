@@ -46,7 +46,7 @@ export const SignerLoadingScreen = () => {
 
     const run = async () => {
       try {
-        // frames 있으면 실 호출, null이면 DevJumpPanel jump 진입 → mock fallback
+        // frames 있으면 실 호출, null이면(에러 복귀 등) mock fallback
         const result = frames
           ? await signToSpeech({ type: 'signer_keypoints', frames })
           : await fetchMockSignToSpeech(0);

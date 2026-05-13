@@ -43,7 +43,7 @@ export const HearingLoadingScreen = () => {
 
     const run = async () => {
       try {
-        // file 있으면 실 호출, null이면 DevJumpPanel jump 진입 → mock fallback
+        // file 있으면 실 호출, null이면(에러 복귀 등) mock fallback
         const result = file
           ? await speechToSign(file)
           : await fetchMockSpeechToSign(0);
