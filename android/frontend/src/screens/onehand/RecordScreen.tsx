@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
     gap: spacing[3],
   },
   permissionText: {
-    fontFamily: fontFamily.pretendardBold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize['2xl'],
     color: colors.text.primary,
     textAlign: 'center',
@@ -302,7 +302,7 @@ const styles = StyleSheet.create({
   // 카메라 stage — SignerInputScreen과 동일 톤(어두운 스테이지 위 오버레이).
   cameraStage: {
     flex: 1,
-    backgroundColor: '#1a1a18',
+    backgroundColor: colors.stage.bg,
     borderRadius: radius.lg,
     overflow: 'hidden',
   },
@@ -310,11 +310,11 @@ const styles = StyleSheet.create({
     transform: [{ scaleX: -1 }],
   },
   cameraFallback: {
-    backgroundColor: '#000',
+    backgroundColor: colors.stage.bg,
   },
   dimOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.4)',
+    backgroundColor: colors.stage.dim,
   },
   statusOverlay: {
     position: 'absolute',
@@ -329,20 +329,20 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[2],
     borderRadius: radius.full,
     borderWidth: 1,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: colors.stage.scrim,
   },
   statusPillPreparing: {
-    borderColor: 'rgba(255,255,255,0.4)',
+    borderColor: colors.stage.subtleBorder,
   },
   statusPillGood: {
     borderColor: colors.signer.border,
   },
   statusLabel: {
-    fontFamily: fontFamily.pretendardMedium,
+    fontFamily: fontFamily.pretendard,
     fontSize: fontSize.base,
   },
   statusLabelPreparing: {
-    color: 'rgba(255,255,255,0.85)',
+    color: colors.stage.mutedText,
   },
   statusLabelGood: {
     color: colors.signer.border,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing[4],
     paddingVertical: spacing[2],
     borderRadius: radius.md,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: colors.stage.overlay,
     zIndex: 2,
   },
   recDot: {
@@ -367,21 +367,21 @@ const styles = StyleSheet.create({
     backgroundColor: colors.status.error.dot,
   },
   recLabel: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.base,
-    color: '#f1efe8',
+    color: colors.stage.fg,
   },
   finalizingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: colors.stage.wash,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 3,
   },
   finalizingText: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.xl,
-    color: '#f1efe8',
+    color: colors.stage.fg,
   },
 
   // Footer 1:2 ratio (취소 1, 수어 완료 2)

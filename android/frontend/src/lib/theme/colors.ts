@@ -94,4 +94,17 @@ export const colors = {
       border: scale.statusErrorBorder,
     },
   },
+
+  // 카메라/영상 stage — 어두운 배경 위에 인디케이터/오버레이를 쌓을 때 사용.
+  // 모바일 한손 수어 모집·녹화 흐름에서만 사용 (페이지 영역과는 다른 어두운 톤 세트).
+  stage: {
+    bg: '#1a1a18',                       // 카메라/비디오 stage 기본 배경
+    fg: '#f1efe8',                       // stage 위 텍스트 (REC 라벨 등)
+    dim: 'rgba(0,0,0,0.4)',              // 대기 상태 darkening
+    scrim: 'rgba(0,0,0,0.55)',           // 상태 pill 배경
+    overlay: 'rgba(0,0,0,0.7)',          // REC indicator 같은 강조 오버레이
+    wash: 'rgba(0,0,0,0.6)',             // finalize 풀스크린 오버레이
+    subtleBorder: 'rgba(255,255,255,0.4)',
+    mutedText: 'rgba(255,255,255,0.85)',
+  },
 } as const;
