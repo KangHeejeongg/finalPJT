@@ -25,6 +25,67 @@ const MEDIAPIPE_DELEGATE: 'GPU' | 'CPU' = (() => {
   }
 })();
 
+type LandmarkerBundle = {
+  pose: PoseLandmarker;
+  hand: HandLandmarker;
+  face: FaceLandmarker;
+};
+
+// Jetson 브라우저에서 wasm + landmarker 3개(pose/hand/face) 초기 로딩이 길어
+// /signer 페이지 진입 즉시 모델을 백그라운드로 띄워두고 녹화 화면 진입 시 즉시 사용한다.
+// 모듈 레벨 promise 캐시라 한 번 로드되면 탭이 살아있는 동안 재사용. landmarker 인스턴스는
+// 의도적으로 close()하지 않는다 (재진입 시 재로딩 방지).
+let cachedLandmarkersPromise: Promise<LandmarkerBundle> | null = null;
+
+const loadLandmarkers = (): Promise<LandmarkerBundle> => {
+  if (cachedLandmarkersPromise) return cachedLandmarkersPromise;
+  cachedLandmarkersPromise = (async () => {
+    const fileset = await FilesetResolver.forVisionTasks(`${TASKS_BASE_PATH}/wasm`);
+    const [pose, hand, face] = await Promise.all([
+      PoseLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: `${TASKS_BASE_PATH}/models/pose_landmarker_lite.task`,
+          delegate: MEDIAPIPE_DELEGATE,
+        },
+        runningMode: 'VIDEO',
+        numPoses: 1,
+      }),
+      HandLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: `${TASKS_BASE_PATH}/models/hand_landmarker.task`,
+          delegate: MEDIAPIPE_DELEGATE,
+        },
+        runningMode: 'VIDEO',
+        numHands: 2,
+        minHandDetectionConfidence: 0.3,
+        minHandPresenceConfidence: 0.3,
+      }),
+      FaceLandmarker.createFromOptions(fileset, {
+        baseOptions: {
+          modelAssetPath: `${TASKS_BASE_PATH}/models/face_landmarker.task`,
+          delegate: MEDIAPIPE_DELEGATE,
+        },
+        runningMode: 'VIDEO',
+        numFaces: 1,
+      }),
+    ]);
+    return { pose, hand, face };
+  })().catch((err) => {
+    // 실패 시 캐시를 비워 다음 진입 때 재시도할 수 있게 함
+    cachedLandmarkersPromise = null;
+    throw err;
+  });
+  return cachedLandmarkersPromise;
+};
+
+// /signer 페이지 진입 시점에 호출. idle 화면에서 사용자가 안내를 보는 동안
+// 모델 로딩을 백그라운드에서 진행해 녹화 화면 진입 시 즉시 검출 가능하게 한다.
+export const preloadMediaPipeKeypoints = (): void => {
+  loadLandmarkers().catch((err) => {
+    console.warn('[useMediaPipeKeypoints] preload 실패:', err);
+  });
+};
+
 type UseMediaPipeResult = {
   isReady: boolean;
   isDetecting: boolean;
@@ -62,64 +123,28 @@ export const useMediaPipeKeypoints = (
   const detectionRef = useRef(false);
   const extractingRef = useRef(false);
 
-  // 마운트 시 4 landmarker 초기화 (pose / hand / face)
+  // 모듈 레벨 캐시에서 landmarker 가져오기. /signer 진입 시 preloadMediaPipeKeypoints가
+  // 미리 호출돼 있으면 이미 로드 완료 상태라 즉시 isReady 진입.
+  // close()는 호출하지 않음 — 캐시 살려두어 페이지 재진입 시 재로딩 방지.
   useEffect(() => {
     let mounted = true;
 
-    const init = async () => {
-      try {
-        const fileset = await FilesetResolver.forVisionTasks(`${TASKS_BASE_PATH}/wasm`);
-
-        const [pose, hand, face] = await Promise.all([
-          PoseLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: `${TASKS_BASE_PATH}/models/pose_landmarker_lite.task`,
-              delegate: MEDIAPIPE_DELEGATE,
-            },
-            runningMode: 'VIDEO',
-            numPoses: 1,
-          }),
-          HandLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: `${TASKS_BASE_PATH}/models/hand_landmarker.task`,
-              delegate: MEDIAPIPE_DELEGATE,
-            },
-            runningMode: 'VIDEO',
-            numHands: 2,
-            minHandDetectionConfidence: 0.3,
-            minHandPresenceConfidence: 0.3,
-          }),
-          FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: `${TASKS_BASE_PATH}/models/face_landmarker.task`,
-              delegate: MEDIAPIPE_DELEGATE,
-            },
-            runningMode: 'VIDEO',
-            numFaces: 1,
-          }),
-        ]);
-
-        if (mounted) {
-          poseRef.current = pose;
-          handRef.current = hand;
-          faceRef.current = face;
-          setIsReady(true);
-        } else {
-          // 언마운트 후 비동기 init이 완료된 경우, 즉시 정리
-          pose.close();
-          hand.close();
-          face.close();
-        }
-      } catch (err) {
+    loadLandmarkers().then(
+      ({ pose, hand, face }) => {
+        if (!mounted) return;
+        poseRef.current = pose;
+        handRef.current = hand;
+        faceRef.current = face;
+        setIsReady(true);
+      },
+      (err) => {
         // raw 에러는 디버깅용으로 콘솔에만 — 사용자에게는 친화적 문구만 노출
         console.error('[useMediaPipeKeypoints] 초기화 실패:', err);
         if (mounted) {
           setErrorMessage('수어 인식 준비에 실패했습니다. 페이지를 새로고침해주세요.');
         }
-      }
-    };
-
-    void init();
+      },
+    );
 
     return () => {
       mounted = false;
@@ -133,9 +158,6 @@ export const useMediaPipeKeypoints = (
         window.clearTimeout(stopTimerRef.current);
         stopTimerRef.current = null;
       }
-      poseRef.current?.close();
-      handRef.current?.close();
-      faceRef.current?.close();
       poseRef.current = null;
       handRef.current = null;
       faceRef.current = null;
