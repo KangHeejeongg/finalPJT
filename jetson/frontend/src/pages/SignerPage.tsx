@@ -7,7 +7,6 @@ import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorMo
 import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
 import { StatusBar } from '../components/layout/StatusBar';
-import { SignerDemoPanel } from '../components/signer/SignerDemoPanel';
 import { SignerScreenSwitch } from '../components/signer/SignerScreenSwitch';
 import { SignerStateBadge } from '../components/signer/SignerStateBadge';
 import { SignerProvider } from '../contexts/SignerProvider';
@@ -74,7 +73,6 @@ const SignerPageContent = () => {
           />
         }
         notification={notification}
-        footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
       >
         <SignerScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
