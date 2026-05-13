@@ -1,9 +1,10 @@
 // 한손 수어 모집 — 감사 + 메인으로 이동.
 // 메인 이동 시 OneHandSignStack을 Consent로 reset + Context 초기화 + Drawer를 Translate로.
 // (다음에 메뉴 재진입 시 다시 Consent부터 시작하도록.)
-import { DrawerActions, useNavigation } from '@react-navigation/native';
+import { DrawerActions, useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback } from 'react';
+import { BackHandler, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -34,6 +35,14 @@ export const ThankYouScreen = () => {
     navigation.reset({ index: 0, routes: [{ name: 'Consent' }] });
     navigation.getParent()?.navigate('Translate' as never);
   };
+
+  // 감사 화면에서 안드로이드 하드웨어 back은 의도적으로 차단. [메인으로] 버튼만 사용.
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+      return () => sub.remove();
+    }, []),
+  );
 
   return (
     <PageLayout
