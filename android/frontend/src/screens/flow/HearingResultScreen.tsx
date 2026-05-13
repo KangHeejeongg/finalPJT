@@ -97,11 +97,13 @@ export const HearingResultScreen = () => {
 const styles = StyleSheet.create({
   body: {
     flex: 1,
+    justifyContent: 'center',
   },
   korean: {
     fontFamily: fontFamily.pretendardBold,
     fontSize: fontSize['3xl'],
     lineHeight: lineHeight['3xl'],
     color: colors.text.primary,
+    textAlign: 'center',
   },
 });
