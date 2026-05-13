@@ -2,7 +2,6 @@ import { ConnectionStatusBanner } from '../components/feedback/ConnectionStatusB
 import { ErrorInline } from '../components/feedback/ErrorInline';
 import { PeerStatusBadge } from '../components/feedback/PeerStatusBadge';
 import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorModal';
-import { HearingDemoPanel } from '../components/hearing/HearingDemoPanel';
 import { HearingScreenSwitch } from '../components/hearing/HearingScreenSwitch';
 import { StateBadge } from '../components/hearing/StateBadge';
 import { TtsToggle } from '../components/hearing/TtsToggle';
@@ -69,7 +68,6 @@ const HearingPageContent = () => {
           />
         }
         notification={notification}
-        footer={<HearingDemoPanel state={state} dispatch={dispatch} />}
       >
         <HearingScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
