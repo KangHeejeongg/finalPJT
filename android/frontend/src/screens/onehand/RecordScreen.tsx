@@ -6,10 +6,11 @@
 //   - frames는 mp.stopExtraction이 즉시 반환
 //   - videoUri는 camera.stopRecording 후 onRecordingFinished 콜백이 비동기 반환
 //   - 둘 다 모이면 useEffect가 Context에 보관 + 다음 화면으로 push
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import * as FileSystem from 'expo-file-system';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, StyleSheet, Text, View } from 'react-native';
 import {
   Camera,
   useCameraDevice,
@@ -17,6 +18,7 @@ import {
 } from 'react-native-vision-camera';
 
 import { CameraGuideOverlay } from '@/components/CameraGuideOverlay';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
@@ -50,7 +52,7 @@ const toFileUri = (path: string) => (path.startsWith('file://') ? path : `file:/
 export const RecordScreen = () => {
   const navigation = useNavigation<Navigation>();
   const haptic = useHaptic();
-  const { setFrames, setVideoUri } = useOneHandSign();
+  const { setFrames, setVideoUri, reset } = useOneHandSign();
   const mp = useMediaPipeKeypoints();
   const { hasPermission, requestPermission } = useCameraPermission();
   const device = useCameraDevice('front');
@@ -60,6 +62,9 @@ export const RecordScreen = () => {
   const [recSeconds, setRecSeconds] = useState(0);
   const [recordedUri, setRecordedUri] = useState<string | null>(null);
   const [pendingFrames, setPendingFrames] = useState<SignerFrame[] | null>(null);
+  const [exitDialogVisible, setExitDialogVisible] = useState(false);
+  // 사용자가 취소한 직후 도착하는 onRecordingFinished를 구분 — 그 path는 Context에 안 넣고 바로 삭제.
+  const cancellingRef = useRef(false);
 
   const isRecording = mp.isExtracting;
   // 두 채널이 모이는 동안 사용자가 다시 누르지 못하게 — finalize 오버레이.
@@ -93,7 +98,13 @@ export const RecordScreen = () => {
 
     cameraRef.current.startRecording({
       onRecordingFinished: (video) => {
-        setRecordedUri(toFileUri(video.path));
+        const uri = toFileUri(video.path);
+        // 취소 시점에 도착하면 Context에 안 넣고 임시 파일만 정리
+        if (cancellingRef.current) {
+          void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+          return;
+        }
+        setRecordedUri(uri);
       },
       onRecordingError: (err) => {
         console.error('[onehand record] mp4 녹화 오류:', err);
@@ -130,33 +141,66 @@ export const RecordScreen = () => {
     });
   };
 
-  const handleCancel = () => {
+  const handleRequestExit = useCallback(() => {
+    setExitDialogVisible(true);
+  }, []);
+
+  const handleConfirmExit = useCallback(() => {
+    cancellingRef.current = true;
+    setExitDialogVisible(false);
     mp.cancelExtraction();
     void cameraRef.current?.stopRecording().catch(() => {});
-    navigation.goBack();
-  };
+    reset();
+    navigation.popToTop();
+  }, [mp, reset, navigation]);
 
-  // 헤더 ✕는 C6에서 확인 다이얼로그로 감싸기 전까지 단순 취소 동작과 동일.
-  const handleClose = () => {
-    handleCancel();
-  };
+  const handleCancelExit = useCallback(() => {
+    setExitDialogVisible(false);
+  }, []);
+
+  // Android 하드웨어 back은 모집 흐름 중에는 그만두기 확인 다이얼로그로 가로채기.
+  useFocusEffect(
+    useCallback(() => {
+      const onBack = () => {
+        if (exitDialogVisible) return false;
+        setExitDialogVisible(true);
+        return true;
+      };
+      const sub = BackHandler.addEventListener('hardwareBackPress', onBack);
+      return () => sub.remove();
+    }, [exitDialogVisible]),
+  );
+
+  const exitDialog = (
+    <ConfirmDialog
+      visible={exitDialogVisible}
+      tone="signer"
+      title="수어 모집을 그만둘까요?"
+      message="지금까지 찍은 좌표와 영상은 보내지지 않고 사라져요."
+      confirmLabel="그만두기"
+      cancelLabel="계속하기"
+      onConfirm={handleConfirmExit}
+      onCancel={handleCancelExit}
+    />
+  );
 
   if (!hasPermission) {
     return (
-      <PageLayout header={<RoleHeader role="signer" onClose={handleClose} />}>
+      <PageLayout header={<RoleHeader role="signer" onClose={handleRequestExit} />}>
         <View style={styles.permissionBox}>
           <Text style={styles.permissionText}>카메라 사용 허락이 필요해요</Text>
           <Text style={styles.permissionSub}>
             한손 수어를 모으려면 카메라 권한이 필요해요. 설정에서 허락한 뒤 다시 들어와주세요.
           </Text>
         </View>
+        {exitDialog}
       </PageLayout>
     );
   }
 
   return (
     <PageLayout
-      header={<RoleHeader role="signer" onClose={handleClose} />}
+      header={<RoleHeader role="signer" onClose={handleRequestExit} />}
       footer={
         <View style={styles.actionsRow}>
           <View style={styles.cancelSlot}>
@@ -164,7 +208,7 @@ export const RecordScreen = () => {
               label="취소"
               variant="secondary"
               size="lg"
-              onPress={handleCancel}
+              onPress={handleRequestExit}
             />
           </View>
           <View style={styles.stopSlot}>
@@ -229,6 +273,7 @@ export const RecordScreen = () => {
           </View>
         )}
       </View>
+      {exitDialog}
     </PageLayout>
   );
 };
