@@ -70,6 +70,11 @@ CLAUDE.local.md
 
 # Codex
 .omx
+AGENTS.md
+docs/
+
+# Local markdown issues
+.scratch/
 
 # Python
 .venv/
