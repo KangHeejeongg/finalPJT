@@ -86,7 +86,7 @@ class RuntimeContainer:
         if self.stt_model is None:
             from app.ai_runtime.runtime.speech_to_sign.stt import load_model
 
-            self.stt_model = load_model("small")
+            self.stt_model = load_model("base")
         return self.stt_model
 
     def new_audio_path(self, suffix: str = ".mp3") -> Path:
