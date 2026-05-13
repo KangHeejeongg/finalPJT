@@ -6,6 +6,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GlossPill } from '@/components/GlossPill';
 import { MenuIcon } from '@/components/MenuIcon';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -67,7 +68,7 @@ export const ThankYouScreen = () => {
       }
       footer={
         <PrimaryButton
-          label="메인으로"
+          label="처음으로"
           variant="signer"
           size="lg"
           onPress={handleGoMain}
@@ -79,7 +80,9 @@ export const ThankYouScreen = () => {
           <Text style={styles.heroIcon}>💛</Text>
         </View>
         <Text style={styles.hero}>고마워요</Text>
-        <Text style={styles.paragraph}>더 나은 / 오손도손 / 되다</Text>
+        <View style={styles.glossWrap}>
+          <GlossPill label="더 나은 / 오손도손 / 되다" tone="signer" size="sm" />
+        </View>
       </View>
     </PageLayout>
   );
@@ -122,12 +125,7 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
     textAlign: 'center',
   },
-  paragraph: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing[4],
+  glossWrap: {
+    alignSelf: 'center',
   },
 });
