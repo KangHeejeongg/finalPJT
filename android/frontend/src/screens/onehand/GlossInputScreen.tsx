@@ -16,6 +16,7 @@ import {
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorModal } from '@/components/ErrorModal';
+import { GlossPill } from '@/components/GlossPill';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
@@ -137,10 +138,8 @@ export const GlossInputScreen = () => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heading}>
-            <Text style={styles.title}>{'이 한손 수어는\n어떤 단어인가요?'}</Text>
-            <Text style={styles.subtitle}>
-              방금 찍은 수어의 뜻을 한국어로 짧게 적어주세요.
-            </Text>
+            <GlossPill label="수어 / 뜻 / 무엇?" tone="signer" />
+            <Text style={styles.subtitle}>수어 / 이름 / 적다</Text>
           </View>
 
           <View style={styles.inputBlock}>
@@ -160,13 +159,6 @@ export const GlossInputScreen = () => {
             <Text style={styles.counter}>
               {localGloss.length} / {MAX_GLOSS_LENGTH}
             </Text>
-          </View>
-
-          <View style={styles.hintBox}>
-            <Text style={styles.hintTitle}>적을 때</Text>
-            <Text style={styles.hintItem}>· 한 단어로 짧게 적어주세요</Text>
-            <Text style={styles.hintItem}>· 조사(은/는/이/가) 없이 적어주세요</Text>
-            <Text style={styles.hintItem}>· 같은 뜻이면 가장 자주 쓰는 말로 적어주세요</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -218,16 +210,10 @@ const styles = StyleSheet.create({
   heading: {
     gap: spacing[3],
   },
-  title: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['4xl'],
-    lineHeight: lineHeight['4xl'],
-    color: colors.text.primary,
-  },
   subtitle: {
     fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.lg,
-    lineHeight: lineHeight.lg,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.text.secondary,
   },
   inputBlock: {
@@ -241,7 +227,7 @@ const styles = StyleSheet.create({
     borderColor: colors.border.default,
     backgroundColor: colors.surface.screen,
     fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['2xl'],
+    fontSize: fontSize.xl,
     color: colors.text.primary,
   },
   counter: {
@@ -249,23 +235,5 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.pretendard,
     fontSize: fontSize.sm,
     color: colors.text.muted,
-  },
-  hintBox: {
-    padding: spacing[5],
-    borderRadius: radius.xl,
-    backgroundColor: colors.signer.bg,
-    gap: spacing[2],
-  },
-  hintTitle: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize.base,
-    color: colors.text.primary,
-    marginBottom: spacing[1],
-  },
-  hintItem: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
-    color: colors.text.primary,
   },
 });

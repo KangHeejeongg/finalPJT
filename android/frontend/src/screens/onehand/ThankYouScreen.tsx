@@ -6,6 +6,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useCallback } from 'react';
 import { BackHandler, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { GlossPill } from '@/components/GlossPill';
 import { MenuIcon } from '@/components/MenuIcon';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -67,7 +68,7 @@ export const ThankYouScreen = () => {
       }
       footer={
         <PrimaryButton
-          label="메인으로"
+          label="처음으로"
           variant="signer"
           size="lg"
           onPress={handleGoMain}
@@ -78,13 +79,10 @@ export const ThankYouScreen = () => {
         <View style={styles.heroIconWrap}>
           <Text style={styles.heroIcon}>💛</Text>
         </View>
-        <Text style={styles.hero}>{'보내주셔서\n고마워요'}</Text>
-        <Text style={styles.paragraph}>
-          모아주신 한손 수어는 오손도손이 더 많은 단어를 알아듣도록 학습하는 데 쓰여요.
-        </Text>
-        <Text style={styles.subParagraph}>
-          다른 한손 수어를 더 보내주시려면 메뉴에서 다시 들어와주세요.
-        </Text>
+        <Text style={styles.hero}>고마워요</Text>
+        <View style={styles.glossWrap}>
+          <GlossPill label="더 나은 / 오손도손 / 되다" tone="signer" size="sm" />
+        </View>
       </View>
     </PageLayout>
   );
@@ -122,25 +120,12 @@ const styles = StyleSheet.create({
   },
   hero: {
     fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['4xl'],
-    lineHeight: lineHeight['4xl'],
+    fontSize: fontSize['3xl'],
+    lineHeight: lineHeight['3xl'],
     color: colors.text.primary,
     textAlign: 'center',
   },
-  paragraph: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.lg,
-    lineHeight: lineHeight.lg,
-    color: colors.text.secondary,
-    textAlign: 'center',
-    paddingHorizontal: spacing[4],
-  },
-  subParagraph: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
-    color: colors.text.muted,
-    textAlign: 'center',
-    paddingHorizontal: spacing[4],
+  glossWrap: {
+    alignSelf: 'center',
   },
 });
