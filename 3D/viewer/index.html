@@ -9,6 +9,17 @@
     <main class="app-shell">
       <section class="viewer-panel">
         <div id="viewer-canvas" class="viewer-canvas"></div>
+        <div id="keypoint-preview-panel" class="keypoint-preview" aria-label="Keypoint preview">
+          <div class="keypoint-preview-title">keypoints</div>
+          <canvas id="keypoint-preview" width="220" height="160"></canvas>
+          <div
+            id="keypoint-preview-resize"
+            class="keypoint-preview-resize"
+            role="separator"
+            aria-label="Resize keypoint preview"
+            tabindex="0"
+          ></div>
+        </div>
         <div class="viewer-status">
           <span id="model-status">Model loading</span>
           <span id="frame-status">No sentence</span>
@@ -62,6 +73,18 @@
                 <option value="default">model default</option>
               </select>
             </label>
+            <label>
+              Blink Sync
+              <select id="blink-sync-mode">
+                <option value="off">off</option>
+                <option value="average" selected>average</option>
+                <option value="threshold">diff threshold</option>
+              </select>
+            </label>
+            <label>
+              Blink Diff <span id="blink-sync-threshold-value">0.12</span>
+              <input id="blink-sync-threshold" type="range" min="0.02" max="0.4" step="0.01" value="0.12" />
+            </label>
             <label class="checkbox-label">
               <input id="use-interpolation" type="checkbox" checked />
               smoothstep
@@ -95,6 +118,27 @@
             <label>
               FOV <span id="camera-fov-value">28</span>
               <input id="camera-fov" type="range" min="20" max="40" step="1" value="28" />
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-title-row">
+            <h2>Render Fit</h2>
+            <button id="reset-render-fit" type="button" class="text-button">Reset</button>
+          </div>
+          <label class="checkbox-label look-toggle">
+            <input id="render-fit-enabled" type="checkbox" checked />
+            enabled
+          </label>
+          <div class="look-grid">
+            <label>
+              Exposure <span id="render-fit-exposure-value">0.78</span>
+              <input id="render-fit-exposure" type="range" min="0.65" max="0.95" step="0.01" value="0.78" />
+            </label>
+            <label>
+              Cloth Lift <span id="render-fit-cloth-lift-value">0.020</span>
+              <input id="render-fit-cloth-lift" type="range" min="0" max="0.05" step="0.001" value="0.02" />
             </label>
           </div>
         </section>
