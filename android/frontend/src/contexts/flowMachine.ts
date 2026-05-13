@@ -19,7 +19,7 @@ export type FlowAction =
   | { type: 'RECEIVE_REPLY' }
   | { type: 'NEXT_TURN' }
   | { type: 'REPLAY' }
-  | { type: 'JUMP_TO'; target: FlowState }; // DEV — DevJumpPanel에서 상태 가드 우회
+  | { type: 'JUMP_TO'; target: FlowState }; // 에러 모달 재시도/취소 등 상태 가드 우회 진입
 
 export type FlowDispatch = Dispatch<FlowAction>;
 

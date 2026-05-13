@@ -1,6 +1,6 @@
 // Stage 4 화면 prototype용 mock 응답.
 // `src/lib/api/types.ts`의 응답 타입을 그대로 채우므로 Stage 5에서 실 API로 swap할 때 화면 코드 수정이 필요 없다.
-// DevJumpPanel(chunk 10)에서 인덱스로 시나리오 선택해 검증한다.
+// Loading 화면이 frames/file 없이 진입했을 때(에러 복귀 등)의 fallback에도 사용.
 
 import type { SignToSpeechResult, SpeechToSignResult } from '@/lib/api/types';
 
