@@ -37,7 +37,7 @@ export const HomeDrawer = () => (
     <Drawer.Screen
       name="OneHandSign"
       component={OneHandSignStack}
-      options={{ title: '한손 수어 모이기' }}
+      options={{ title: '한손 수어 모으기' }}
     />
   </Drawer.Navigator>
 );
