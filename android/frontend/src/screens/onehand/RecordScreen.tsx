@@ -188,10 +188,8 @@ export const RecordScreen = () => {
     return (
       <PageLayout header={<RoleHeader role="signer" onClose={handleRequestExit} />}>
         <View style={styles.permissionBox}>
-          <Text style={styles.permissionText}>카메라 사용 허락이 필요해요</Text>
-          <Text style={styles.permissionSub}>
-            한손 수어를 모으려면 카메라 권한이 필요해요. 설정에서 허락한 뒤 다시 들어와주세요.
-          </Text>
+          <Text style={styles.permissionText}>카메라 / 허락 / 필요</Text>
+          <Text style={styles.permissionSub}>{'수어 / 모으다 / 카메라 / 필요\n설정 / 허락'}</Text>
         </View>
         {exitDialog}
       </PageLayout>
@@ -269,7 +267,7 @@ export const RecordScreen = () => {
 
         {isFinalizing && (
           <View style={styles.finalizingOverlay}>
-            <Text style={styles.finalizingText}>영상 정리 중…</Text>
+            <Text style={styles.finalizingText}>영상 / 정리</Text>
           </View>
         )}
       </View>
