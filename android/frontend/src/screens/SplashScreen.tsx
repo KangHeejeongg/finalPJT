@@ -3,9 +3,9 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getRecordingPermissionsAsync } from 'expo-audio';
 import { Camera } from 'expo-camera';
 import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 
-import { colors, fontFamily, fontSize } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 import { RootStackParamList } from '@/navigation/RootStack';
 
 const SPLASH_DURATION_MS = 1000;
@@ -40,7 +40,12 @@ export const SplashScreen = () => {
 
   return (
     <View style={styles.root}>
-      <Text style={styles.brand}>오손도손</Text>
+      <Image
+        source={require('../../assets/logo_vertical.png')}
+        style={styles.brand}
+        resizeMode="contain"
+        accessibilityLabel="오손도손"
+      />
     </View>
   );
 };
@@ -53,8 +58,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.page,
   },
   brand: {
-    fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize['4xl'],
-    color: colors.text.primary,
+    width: 220,
+    height: 220,
   },
 });

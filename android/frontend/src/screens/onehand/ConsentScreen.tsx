@@ -2,8 +2,9 @@
 // 헤더는 MainScreen 톤(햄버거 + 앱명), 액션은 signer 톤.
 import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { MenuIcon } from '@/components/MenuIcon';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useHaptic } from '@/hooks/useHaptic';
@@ -34,17 +35,20 @@ export const ConsentScreen = () => {
     <PageLayout
       header={
         <View style={styles.headerRow}>
-          <View style={styles.headerLeft}>
-            <Pressable
-              onPress={handleOpenDrawer}
-              accessibilityRole="button"
-              accessibilityLabel="메뉴 열기"
-              hitSlop={8}
-            >
-              <Text style={styles.menuGlyph}>☰</Text>
-            </Pressable>
-            <Text style={styles.appName}>오손도손</Text>
-          </View>
+          <Pressable
+            onPress={handleOpenDrawer}
+            accessibilityRole="button"
+            accessibilityLabel="메뉴 열기"
+            hitSlop={8}
+          >
+            <MenuIcon />
+          </Pressable>
+          <Image
+            source={require('../../../assets/logo_horizontal.png')}
+            style={styles.logo}
+            resizeMode="contain"
+            accessibilityLabel="오손도손"
+          />
         </View>
       }
       footer={
@@ -93,23 +97,12 @@ const styles = StyleSheet.create({
   headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: spacing[2],
     paddingTop: spacing[2],
   },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing[3],
-  },
-  menuGlyph: {
-    fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize['2xl'],
-    color: colors.text.primary,
-  },
-  appName: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize.lg,
-    color: colors.text.secondary,
+  logo: {
+    height: 28,
+    width: 120,
   },
   body: {
     flexGrow: 1,
@@ -129,7 +122,7 @@ const styles = StyleSheet.create({
     fontSize: 48,
   },
   hero: {
-    fontFamily: fontFamily.pretendardBold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize['4xl'],
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
@@ -151,13 +144,13 @@ const styles = StyleSheet.create({
     gap: spacing[2],
   },
   noticeTitle: {
-    fontFamily: fontFamily.pretendardBold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.lg,
     color: colors.text.primary,
     marginBottom: spacing[1],
   },
   noticeItem: {
-    fontFamily: fontFamily.pretendardMedium,
+    fontFamily: fontFamily.pretendard,
     fontSize: fontSize.base,
     lineHeight: lineHeight.base,
     color: colors.text.primary,
