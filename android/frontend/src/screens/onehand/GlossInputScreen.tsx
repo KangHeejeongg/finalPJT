@@ -16,6 +16,7 @@ import {
 
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ErrorModal } from '@/components/ErrorModal';
+import { GlossPill } from '@/components/GlossPill';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { RoleHeader } from '@/components/RoleHeader';
@@ -137,7 +138,7 @@ export const GlossInputScreen = () => {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.heading}>
-            <Text style={styles.title}>{'수어 / 뜻\n무엇?'}</Text>
+            <GlossPill label="수어 / 뜻 / 무엇?" tone="signer" />
             <Text style={styles.subtitle}>수어 / 이름 / 적다</Text>
           </View>
 
@@ -158,10 +159,6 @@ export const GlossInputScreen = () => {
             <Text style={styles.counter}>
               {localGloss.length} / {MAX_GLOSS_LENGTH}
             </Text>
-          </View>
-
-          <View style={styles.hintBox}>
-            <Text style={styles.hintItem}>단어 / 하나</Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -213,16 +210,10 @@ const styles = StyleSheet.create({
   heading: {
     gap: spacing[3],
   },
-  title: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize['3xl'],
-    lineHeight: lineHeight['3xl'],
-    color: colors.text.primary,
-  },
   subtitle: {
     fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
+    fontSize: fontSize.sm,
+    lineHeight: lineHeight.sm,
     color: colors.text.secondary,
   },
   inputBlock: {
@@ -244,16 +235,5 @@ const styles = StyleSheet.create({
     fontFamily: fontFamily.pretendard,
     fontSize: fontSize.sm,
     color: colors.text.muted,
-  },
-  hintBox: {
-    padding: spacing[5],
-    borderRadius: radius.xl,
-    backgroundColor: colors.signer.bg,
-  },
-  hintItem: {
-    fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.base,
-    lineHeight: lineHeight.base,
-    color: colors.text.primary,
   },
 });
