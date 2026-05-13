@@ -35,6 +35,12 @@ class RuntimeContainer:
         if self.settings.preload_models:
             self.get_translator()
             self.get_ctc_model()
+            self.get_stt_model()
+            self.get_retriever()
+            if self.settings.enable_tts:
+                from app.ai_runtime.runtime.sign_to_speech.tts import warmup as warmup_tts
+
+                warmup_tts()
 
         elapsed = time.perf_counter() - started
         print(
