@@ -113,16 +113,14 @@ export const PlaybackScreen = () => {
             />
           ) : (
             <View style={[StyleSheet.absoluteFillObject, styles.emptyBox]}>
-              <Text style={styles.emptyText}>녹화된 영상이 없어요</Text>
+              <Text style={styles.emptyText}>영상 / 없음</Text>
             </View>
           )}
         </View>
 
         <View style={styles.caption}>
-          <Text style={styles.captionTitle}>방금 찍은 한손 수어예요</Text>
-          <Text style={styles.captionSub}>
-            잘 찍혔는지 다시 보고, 괜찮으면 다음으로 가서 어떤 단어인지 알려주세요.
-          </Text>
+          <Text style={styles.captionTitle}>수어 / 확인</Text>
+          <Text style={styles.captionSub}>{'다시 / 보기\n괜찮다 / 다음'}</Text>
         </View>
       </View>
 
@@ -166,23 +164,28 @@ const styles = StyleSheet.create({
     color: colors.stage.fg,
   },
   caption: {
+    alignItems: 'center',
     gap: spacing[2],
-    paddingHorizontal: spacing[1],
+    padding: spacing[4],
+    borderRadius: radius.lg,
+    backgroundColor: colors.border.light,
   },
   captionTitle: {
     fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
     color: colors.text.primary,
+    textAlign: 'center',
   },
   captionSub: {
     fontFamily: fontFamily.pretendard,
     fontSize: fontSize.base,
     lineHeight: lineHeight.base,
     color: colors.text.secondary,
+    textAlign: 'center',
   },
 
-  // Footer 1:2 ratio (다시 재생 1, 다음 2 — 다음이 메인 액션)
+  // Footer 1:1 ratio (다시 재생 / 다음 동일 폭)
   actionsRow: {
     flexDirection: 'row',
     gap: spacing[3],
@@ -191,6 +194,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   nextSlot: {
-    flex: 2,
+    flex: 1,
   },
 });
