@@ -3,9 +3,10 @@
 import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { useAudioPlayer } from 'expo-audio';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { HapticToggle } from '@/components/HapticToggle';
+import { MenuIcon } from '@/components/MenuIcon';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import {
@@ -118,9 +119,14 @@ export const RecommendScreen = () => {
               accessibilityLabel="메뉴 열기"
               hitSlop={8}
             >
-              <Text style={styles.menuGlyph}>☰</Text>
+              <MenuIcon />
             </Pressable>
-            <Text style={styles.appName}>오손도손</Text>
+            <Image
+              source={require('../../assets/logo_horizontal.png')}
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel="오손도손"
+            />
           </View>
           <HapticToggle />
         </View>
@@ -251,17 +257,11 @@ const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing[3],
+    gap: spacing[2],
   },
-  menuGlyph: {
-    fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize['2xl'],
-    color: colors.text.primary,
-  },
-  appName: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize.lg,
-    color: colors.text.secondary,
+  logo: {
+    height: 28,
+    width: 120,
   },
   body: {
     paddingTop: spacing[4],
@@ -272,13 +272,13 @@ const styles = StyleSheet.create({
     gap: spacing[3],
   },
   sectionLabel: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     lineHeight: lineHeight.lg,
     color: colors.text.primary,
   },
   empty: {
-    fontFamily: fontFamily.pretendardMedium,
+    fontFamily: fontFamily.pretendard,
     fontSize: fontSize.base,
     color: colors.text.muted,
   },
@@ -299,12 +299,12 @@ const styles = StyleSheet.create({
     borderColor: colors.signer.action,
   },
   categoryChipLabel: {
-    fontFamily: fontFamily.pretendardMedium,
+    fontFamily: fontFamily.pretendard,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },
   categoryChipLabelSelected: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     color: colors.signer.actionFg,
   },
   pillWrap: {
@@ -324,7 +324,7 @@ const styles = StyleSheet.create({
     borderColor: colors.signer.border,
   },
   sequencePillLabel: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     color: colors.signer.focusRing,
   },
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface.card,
   },
   candidatePillLabel: {
-    fontFamily: fontFamily.pretendardSemibold,
+    fontFamily: fontFamily.pretendardMedium,
     fontSize: fontSize.lg,
     color: colors.text.primary,
   },

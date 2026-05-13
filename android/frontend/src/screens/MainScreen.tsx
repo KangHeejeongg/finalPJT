@@ -1,8 +1,9 @@
 import { DrawerActions, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HapticToggle } from '@/components/HapticToggle';
+import { MenuIcon } from '@/components/MenuIcon';
 import { PageLayout } from '@/components/PageLayout';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useHaptic } from '@/hooks/useHaptic';
@@ -45,9 +46,14 @@ export const MainScreen = () => {
               accessibilityLabel="메뉴 열기"
               hitSlop={8}
             >
-              <Text style={styles.menuGlyph}>☰</Text>
+              <MenuIcon />
             </Pressable>
-            <Text style={styles.appName}>오손도손</Text>
+            <Image
+              source={require('../../assets/logo_horizontal.png')}
+              style={styles.logo}
+              resizeMode="contain"
+              accessibilityLabel="오손도손"
+            />
           </View>
           <HapticToggle />
         </View>
@@ -86,17 +92,11 @@ const styles = StyleSheet.create({
   headerLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing[3],
+    gap: spacing[2],
   },
-  menuGlyph: {
-    fontFamily: fontFamily.pretendardBold,
-    fontSize: fontSize['2xl'],
-    color: colors.text.primary,
-  },
-  appName: {
-    fontFamily: fontFamily.pretendardSemibold,
-    fontSize: fontSize.lg,
-    color: colors.text.secondary,
+  logo: {
+    height: 28,
+    width: 120,
   },
   body: {
     flex: 1,
@@ -107,7 +107,7 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   hero: {
-    fontFamily: fontFamily.pretendardBold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize['4xl'],
     lineHeight: lineHeight['4xl'],
     color: colors.text.primary,
