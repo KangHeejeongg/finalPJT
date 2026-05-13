@@ -11,8 +11,7 @@ export type SignerAction =
   | { type: 'RECEIVE_REPLY' }
   | { type: 'REPLAY' }
   | { type: 'ANSWER' }
-  | { type: 'RESET' }
-  | { type: 'JUMP_TO'; target: SignerState }; // DEV 전용 — SignerDemoPanel에서 자유 점프
+  | { type: 'RESET' };
 
 const signerReducer = (state: SignerState, action: SignerAction): SignerState => {
   switch (action.type) {
@@ -34,8 +33,6 @@ const signerReducer = (state: SignerState, action: SignerAction): SignerState =>
     case 'CANCEL':
     case 'RESET':
       return 'idle';
-    case 'JUMP_TO':
-      return action.target;
     default:
       return state;
   }
