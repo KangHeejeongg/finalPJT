@@ -12,10 +12,8 @@ export type SignerSessionValue = {
   lastResult: SpeechToSignResult | null;
   errorMessage: string | null;
   recognitionError: string | null;
-  timeoutError: string | null;
   clearError: () => void;
   clearRecognitionError: () => void;
-  clearTimeoutError: () => void;
   sendKeypoints: (frames: SignerFrame[]) => void;
 };
 
