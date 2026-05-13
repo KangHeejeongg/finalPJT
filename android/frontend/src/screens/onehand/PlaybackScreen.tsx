@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
   // 카메라 stage와 같은 어두운 톤 유지.
   videoStage: {
     flex: 1,
-    backgroundColor: '#1a1a18',
+    backgroundColor: colors.stage.bg,
     borderRadius: radius.lg,
     overflow: 'hidden',
   },
@@ -161,16 +161,16 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   emptyText: {
-    fontFamily: fontFamily.pretendardMedium,
+    fontFamily: fontFamily.pretendard,
     fontSize: fontSize.lg,
-    color: '#f1efe8',
+    color: colors.stage.fg,
   },
   caption: {
     gap: spacing[2],
     paddingHorizontal: spacing[1],
   },
   captionTitle: {
-    fontFamily: fontFamily.pretendardBold,
+    fontFamily: fontFamily.pretendardSemibold,
     fontSize: fontSize.xl,
     lineHeight: lineHeight.xl,
     color: colors.text.primary,
