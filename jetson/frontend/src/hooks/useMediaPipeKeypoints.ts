@@ -1,5 +1,4 @@
 import {
-  FaceLandmarker,
   FilesetResolver,
   HandLandmarker,
   PoseLandmarker,
@@ -28,10 +27,9 @@ const MEDIAPIPE_DELEGATE: 'GPU' | 'CPU' = (() => {
 type LandmarkerBundle = {
   pose: PoseLandmarker;
   hand: HandLandmarker;
-  face: FaceLandmarker;
 };
 
-// Jetson 브라우저에서 wasm + landmarker 3개(pose/hand/face) 초기 로딩이 길어
+// Jetson 브라우저에서 wasm + landmarker 2개(pose/hand) 초기 로딩이 길어
 // /signer 페이지 진입 즉시 모델을 백그라운드로 띄워두고 녹화 화면 진입 시 즉시 사용한다.
 // 모듈 레벨 promise 캐시라 한 번 로드되면 탭이 살아있는 동안 재사용. landmarker 인스턴스는
 // 의도적으로 close()하지 않는다 (재진입 시 재로딩 방지).
@@ -41,7 +39,7 @@ const loadLandmarkers = (): Promise<LandmarkerBundle> => {
   if (cachedLandmarkersPromise) return cachedLandmarkersPromise;
   cachedLandmarkersPromise = (async () => {
     const fileset = await FilesetResolver.forVisionTasks(`${TASKS_BASE_PATH}/wasm`);
-    const [pose, hand, face] = await Promise.all([
+    const [pose, hand] = await Promise.all([
       PoseLandmarker.createFromOptions(fileset, {
         baseOptions: {
           modelAssetPath: `${TASKS_BASE_PATH}/models/pose_landmarker_lite.task`,
@@ -60,16 +58,8 @@ const loadLandmarkers = (): Promise<LandmarkerBundle> => {
         minHandDetectionConfidence: 0.3,
         minHandPresenceConfidence: 0.3,
       }),
-      FaceLandmarker.createFromOptions(fileset, {
-        baseOptions: {
-          modelAssetPath: `${TASKS_BASE_PATH}/models/face_landmarker.task`,
-          delegate: MEDIAPIPE_DELEGATE,
-        },
-        runningMode: 'VIDEO',
-        numFaces: 1,
-      }),
     ]);
-    return { pose, hand, face };
+    return { pose, hand };
   })().catch((err) => {
     // 실패 시 캐시를 비워 다음 진입 때 재시도할 수 있게 함
     cachedLandmarkersPromise = null;
@@ -113,7 +103,6 @@ export const useMediaPipeKeypoints = (
 
   const poseRef = useRef<PoseLandmarker | null>(null);
   const handRef = useRef<HandLandmarker | null>(null);
-  const faceRef = useRef<FaceLandmarker | null>(null);
   const framesRef = useRef<SignerFrame[]>([]);
   const latestFrameRef = useRef<SignerFrame | null>(null);
   const framesCountRef = useRef(0);
@@ -130,11 +119,10 @@ export const useMediaPipeKeypoints = (
     let mounted = true;
 
     loadLandmarkers().then(
-      ({ pose, hand, face }) => {
+      ({ pose, hand }) => {
         if (!mounted) return;
         poseRef.current = pose;
         handRef.current = hand;
-        faceRef.current = face;
         setIsReady(true);
       },
       (err) => {
@@ -160,23 +148,20 @@ export const useMediaPipeKeypoints = (
       }
       poseRef.current = null;
       handRef.current = null;
-      faceRef.current = null;
     };
   }, [videoRef]);
 
-  // 1프레임 추론: 3 landmarker 동기 detectForVideo → SignerFrame 어댑터.
+  // 1프레임 추론: 2 landmarker 동기 detectForVideo → SignerFrame 어댑터.
   // latestFrameRef는 항상 갱신, framesRef는 extraction 중일 때만 누적.
   const captureFrame = useCallback(
     (timestamp: number) => {
       const video = videoRef.current;
       const pose = poseRef.current;
       const hand = handRef.current;
-      const face = faceRef.current;
-      if (!video || !pose || !hand || !face) return;
+      if (!video || !pose || !hand) return;
 
       const poseResult = pose.detectForVideo(video, timestamp);
       const handResult = hand.detectForVideo(video, timestamp);
-      const faceResult = face.detectForVideo(video, timestamp);
 
       const poseLandmarks = (poseResult.landmarks?.[0] ?? []).map((p) => ({
         x: p.x,
@@ -203,18 +188,10 @@ export const useMediaPipeKeypoints = (
         }
       });
 
-      const faceLandmarks = (faceResult.faceLandmarks?.[0] ?? []).map((p) => ({
-        x: p.x,
-        y: p.y,
-        z: p.z,
-        visibility: 0,
-      }));
-
       const frame: SignerFrame = {
         poseLandmarks,
         leftHandLandmarks,
         rightHandLandmarks,
-        faceLandmarks,
         videoWidth: video.videoWidth,
         videoHeight: video.videoHeight,
       };
@@ -255,7 +232,7 @@ export const useMediaPipeKeypoints = (
 
   const startDetection = useCallback(() => {
     if (detectionRef.current) return;
-    if (!poseRef.current || !handRef.current || !faceRef.current) {
+    if (!poseRef.current || !handRef.current) {
       console.warn('[useMediaPipeKeypoints] 아직 초기화 안 됨');
       return;
     }
@@ -280,7 +257,7 @@ export const useMediaPipeKeypoints = (
     (maxDurationSec?: number) => {
       if (!detectionRef.current) {
         // 검출이 꺼진 상태에서 호출되면 자동으로 켬
-        if (!poseRef.current || !handRef.current || !faceRef.current) {
+        if (!poseRef.current || !handRef.current) {
           console.warn('[useMediaPipeKeypoints] 아직 초기화 안 됨');
           return;
         }
