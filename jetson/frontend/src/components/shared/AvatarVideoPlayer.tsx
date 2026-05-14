@@ -75,6 +75,7 @@ export const AvatarVideoPlayer = ({
       const elapsed =
         accumulatedRef.current + (now - baseTimeRef.current) * speedRef.current;
       const idx = Math.floor(elapsed / frameDurationMs);
+      if (idx <= 1) console.log('[avatar-debug] tick idx', idx, 'elapsed', elapsed.toFixed(1));
 
       if (idx >= totalFrames) {
         setFrameIndex(totalFrames - 1);

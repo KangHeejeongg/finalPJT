@@ -35,6 +35,17 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
   );
   const avatarFrames = avatarPayload.frames;
   const canPlayAvatar = avatarFrames !== undefined && readyKeypointSequence === avatarFrames;
+  console.log(
+    '[avatar-debug] frames', avatarFrames?.length,
+    'canPlay', canPlayAvatar,
+    'rawPayloadFrames', (lastResult?.keypoint_payload as { frames?: unknown[] } | undefined)?.frames?.length,
+    'payloadKeys', lastResult?.keypoint_payload ? Object.keys(lastResult.keypoint_payload) : null,
+    'coverage', lastResult?.coverage,
+    'resolved', lastResult?.resolved_glosses,
+    'missing', lastResult?.missing_glosses,
+    'keypoint_url', lastResult?.keypoint_url,
+    'timings', lastResult?.timings,
+  );
   // 농인 화면에는 korean 평문을 노출하지 않고 글로스만 표시
 
   const handleReplay = () => {
