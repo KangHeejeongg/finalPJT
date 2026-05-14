@@ -13,6 +13,7 @@ import { SignerProvider } from '../contexts/SignerProvider';
 import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
 import { preloadMediaPipeKeypoints } from '../hooks/useMediaPipeKeypoints';
 import { useSignerSession } from '../hooks/useSignerSession';
+import { preloadAvatarModel } from '../lib/avatar-renderer/avatarModelCache';
 
 // 페이지 전체에 깔리는 배경 — StatusBar 영역까지 동일한 코랄 톤으로 이어지게
 const signerPageBackground =
@@ -33,7 +34,7 @@ const SignerPageContent = () => {
   } = useSignerSession();
 
   useEffect(() => {
-    void fetch('/models/model.glb', { cache: 'force-cache' }).catch((error) => {
+    void preloadAvatarModel().catch((error) => {
       console.warn('[SignerPage] Failed to preload avatar model.', error);
     });
     // Jetson 브라우저에서 MediaPipe wasm + landmarker 로딩이 길어 idle 화면 진입 즉시

@@ -5,6 +5,7 @@
     "lib": ["ES2023", "DOM"],
     "module": "esnext",
     "types": ["vite/client"],
+    "allowJs": true,
     "skipLibCheck": true,
 
     /* Path alias */
