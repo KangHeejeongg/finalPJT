@@ -700,15 +700,27 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
   };
 
   let readyFrameRequest: number | null = null;
+  // 느린 환경(Jetson SwiftShader CPU 렌더 + RAM 부족)에서는 GLTF 로드 후 frame 0가
+  // 실제 화면에 paint될 때까지 PC보다 훨씬 오래 걸린다. rAF callback은 디바이스 부하에
+  // 비례해 지연되므로, rAF 카운트를 늘리면 PC에선 거의 인지 안 되고 느린 환경에선
+  // 자연스럽게 더 긴 시간으로 보정된다.
+  const READY_RAF_COUNT = 8;
   const notifyReadyAfterPaint = () => {
-    readyFrameRequest = window.requestAnimationFrame(() => {
-      readyFrameRequest = window.requestAnimationFrame(() => {
+    let remaining = READY_RAF_COUNT;
+    const waitNextFrame = () => {
+      if (disposed) {
         readyFrameRequest = null;
-        if (!disposed) {
-          onReady?.();
-        }
-      });
-    });
+        return;
+      }
+      remaining -= 1;
+      if (remaining <= 0) {
+        readyFrameRequest = null;
+        onReady?.();
+        return;
+      }
+      readyFrameRequest = window.requestAnimationFrame(waitNextFrame);
+    };
+    readyFrameRequest = window.requestAnimationFrame(waitNextFrame);
   };
 
   const applyFrameData = (frame: ViewerFrame, frameIndex: number) => {
