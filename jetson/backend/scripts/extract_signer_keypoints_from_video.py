@@ -79,7 +79,6 @@ def extract_frames(video_path: Path) -> tuple[list[dict], int, int]:
                     "poseLandmarks": [lm_to_dict(lm) for lm in pose_results.pose_landmarks.landmark],
                     "leftHandLandmarks": left,
                     "rightHandLandmarks": right,
-                    "faceLandmarks": [],
                     "videoWidth": width,
                     "videoHeight": height,
                 }
