@@ -1,19 +1,18 @@
-const BAR_COUNT = 20;
-const MIN_HEIGHT = 4;
-const MAX_HEIGHT = 22;
+const FALLBACK_BAR_COUNT = 80;
+const MIN_HEIGHT = 6;
+const MAX_HEIGHT = 64;
 
-const PLACEHOLDER: number[] = Array.from({ length: BAR_COUNT }, () => 0);
+const PLACEHOLDER: number[] = Array.from({ length: FALLBACK_BAR_COUNT }, () => 0);
 
 type WaveformProps = {
   data?: number[];
-  // 오디오 연동 시 data?: Float32Array 추가
 };
 
 export const Waveform = ({ data }: WaveformProps) => {
   const values = data ?? PLACEHOLDER;
 
   return (
-    <div className="bg-hearing-bg flex h-[28px] items-center gap-[2px] overflow-hidden rounded-md px-2">
+    <div className="flex h-20 items-center justify-between overflow-hidden">
       {values.map((v, i) => {
         const h = MIN_HEIGHT + (MAX_HEIGHT - MIN_HEIGHT) * v;
         return (

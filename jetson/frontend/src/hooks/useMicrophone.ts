@@ -14,6 +14,7 @@ type UseMicrophoneResult = {
   status: MicrophoneStatus;
   errorMessage: string | null;
   durationSec: number;
+  stream: MediaStream | null;
   requestPermission: () => Promise<MediaStream | null>;
   startRecording: (maxDurationSec?: number) => Promise<void>;
   stopRecording: () => Promise<RecordingResult | null>;
@@ -39,6 +40,7 @@ export const useMicrophone = (): UseMicrophoneResult => {
   const [status, setStatus] = useState<MicrophoneStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [durationSec, setDurationSec] = useState(0);
+  const [stream, setStream] = useState<MediaStream | null>(null);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -75,6 +77,7 @@ export const useMicrophone = (): UseMicrophoneResult => {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
+    setStream(null);
     setStatus('idle');
     setDurationSec(0);
   }, []);
@@ -88,6 +91,7 @@ export const useMicrophone = (): UseMicrophoneResult => {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       streamRef.current = stream;
+      setStream(stream);
       setStatus('ready');
       return stream;
     } catch (err) {
@@ -232,6 +236,7 @@ export const useMicrophone = (): UseMicrophoneResult => {
     status,
     errorMessage,
     durationSec,
+    stream,
     requestPermission,
     startRecording,
     stopRecording,
