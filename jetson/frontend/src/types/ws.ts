@@ -15,7 +15,6 @@ export type SignerFrame = {
     poseLandmarks: Landmark[];
     leftHandLandmarks: Landmark[];
     rightHandLandmarks: Landmark[];
-    faceLandmarks: Landmark[];
     videoWidth: number;
     videoHeight: number;
 };
