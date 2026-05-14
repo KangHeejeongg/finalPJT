@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 
+import { useAudioLevels } from '@/hooks/useAudioLevels';
 import type { HearingDispatch } from '@/hooks/useHearingFlow';
 import { useHearingSession } from '@/hooks/useHearingSession';
 import { useMicrophone } from '@/hooks/useMicrophone';
@@ -15,6 +16,7 @@ type HearingSpeakingScreenProps = {
 };
 
 const MIC_MAX_DURATION_SEC = 60;
+const WAVEFORM_BAR_COUNT = 80;
 
 const formatTime = (total: number) => {
   const m = String(Math.floor(total / 60)).padStart(2, '0');
@@ -26,6 +28,10 @@ export const HearingSpeakingScreen = ({ dispatch }: HearingSpeakingScreenProps) 
   const { sendAudio } = useHearingSession();
   const mic = useMicrophone();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const levels = useAudioLevels(
+    mic.status === 'recording' ? mic.stream : null,
+    WAVEFORM_BAR_COUNT,
+  );
 
   // 화면 진입 시 자동 녹음 시작, 언마운트 시 cancel
   useEffect(() => {
@@ -73,7 +79,7 @@ export const HearingSpeakingScreen = ({ dispatch }: HearingSpeakingScreenProps) 
             </span>
           </div>
 
-          <Waveform />
+          <Waveform data={levels} />
 
           <div className="text-hearing-action-hover text-2xl leading-relaxed">
             {mic.status === 'recording' ? '음성을 입력해주세요...' : '녹음 준비 중...'}
