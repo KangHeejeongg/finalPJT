@@ -15,4 +15,4 @@ sentencepiece
 transformers==4.44.2
 tokenizers==0.19.1
 accelerate>=0.21.0
-
+gensim>=4.3,<5.0
