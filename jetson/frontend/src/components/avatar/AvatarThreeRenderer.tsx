@@ -2,9 +2,10 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
+import { createAvatarModelInstance } from '@/lib/avatar-renderer/avatarModelCache';
 import type { ViewerFrame } from '@/lib/avatar-renderer/avatarTypes';
+import { computeHeadFaceStrategy, DEFAULT_FACE_MODE } from '@/lib/avatar-viewer/lib/head-face-strategies.js';
 import {
   applyTorsoCollisionCorrection,
   blendDirections,
@@ -18,9 +19,8 @@ import {
   getKeypoint3DConfidence,
   pointDirection,
   solveTwoBoneArmIkDirections,
-} from '@/lib/avatar-renderer/bodyMotion';
-import { computeHeadFaceStrategy, DEFAULT_FACE_MODE } from '@/lib/avatar-renderer/headFaceStrategies';
-import { type AvatarRigState, createRigController, type MorphMesh } from '@/lib/avatar-renderer/rigController';
+} from '@/lib/avatar-viewer/viewer/body-motion.js';
+import { createRigController } from '@/lib/avatar-viewer/viewer/rig-controller.js';
 
 type AvatarThreeRendererProps = {
   frame: ViewerFrame;
@@ -36,6 +36,24 @@ type PendingFrame = {
 type RendererRuntime = {
   applyFrameData: (frame: ViewerFrame, frameIndex: number) => void;
   dispose: () => void;
+};
+
+type MorphMesh = THREE.Mesh & {
+  morphTargetDictionary?: Record<string, number>;
+  morphTargetInfluences?: number[];
+};
+
+type AvatarRigState = {
+  bindMorphValues?: Record<string, number>;
+  bindRotations: Map<string, THREE.Quaternion>;
+  bindWorldPositions?: Map<string, THREE.Vector3>;
+  bindWorldQuaternions?: Map<string, THREE.Quaternion>;
+  boneAliases?: Record<string, string>;
+  bones: Map<string, THREE.Bone>;
+  morphAliases?: Record<string, string>;
+  morphMeshes: MorphMesh[];
+  morphValues: Record<string, number>;
+  supportedMorphNames: Set<string>;
 };
 
 type RuntimeAvatarState = AvatarRigState & {
@@ -60,7 +78,6 @@ type TunableMaterial = THREE.Material & {
   roughness?: number;
 };
 
-const MODEL_URL = '/models/model.glb';
 const ENABLE_TORSO_POSE = false;
 const ENABLE_HEAD_POSE = false;
 const FIXED_SHOULDER_ARM_TARGET_WEIGHT = 0.72;
@@ -372,13 +389,20 @@ const disposeMaterial = (material: THREE.Material | THREE.Material[]) => {
   material.dispose();
 };
 
-const disposeObjectTree = (object: THREE.Object3D) => {
+const disposeObjectTree = (
+  object: THREE.Object3D,
+  options: { disposeGeometry?: boolean } = {},
+) => {
+  const disposeGeometry = options.disposeGeometry ?? true;
+
   object.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) {
       return;
     }
 
-    child.geometry.dispose();
+    if (disposeGeometry) {
+      child.geometry.dispose();
+    }
     disposeMaterial(child.material);
   });
 };
@@ -405,7 +429,6 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
   const camera = new THREE.PerspectiveCamera(28, 1, 0.1, 100);
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   const controls = new OrbitControls(camera, renderer.domElement);
-  const loader = new GLTFLoader();
   const avatarState = createAvatarState();
   const {
     applyBoneQuaternion,
@@ -676,6 +699,18 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
     animationFrame = window.requestAnimationFrame(renderLoop);
   };
 
+  let readyFrameRequest: number | null = null;
+  const notifyReadyAfterPaint = () => {
+    readyFrameRequest = window.requestAnimationFrame(() => {
+      readyFrameRequest = window.requestAnimationFrame(() => {
+        readyFrameRequest = null;
+        if (!disposed) {
+          onReady?.();
+        }
+      });
+    });
+  };
+
   const applyFrameData = (frame: ViewerFrame, frameIndex: number) => {
     if (!modelLoaded) {
       pendingFrame = { frame, frameIndex };
@@ -857,15 +892,13 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
     applyMorphMap(headFaceResult.morphs);
   };
 
-  loader.load(
-    MODEL_URL,
-    (gltf) => {
+  void createAvatarModelInstance()
+    .then((modelRoot) => {
       if (disposed) {
-        disposeObjectTree(gltf.scene);
+        disposeObjectTree(modelRoot, { disposeGeometry: false });
         return;
       }
 
-      const modelRoot = gltf.scene;
       scene.add(modelRoot);
 
       modelRoot.traverse((object) => {
@@ -899,13 +932,11 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
         pendingFrame = null;
       }
 
-      onReady?.();
-    },
-    undefined,
-    (error) => {
+      notifyReadyAfterPaint();
+    })
+    .catch((error: unknown) => {
       console.error('Failed to load avatar model.', error);
-    },
-  );
+    });
 
   animationFrame = window.requestAnimationFrame(renderLoop);
 
@@ -918,9 +949,12 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
       if (animationFrame !== null) {
         window.cancelAnimationFrame(animationFrame);
       }
+      if (readyFrameRequest !== null) {
+        window.cancelAnimationFrame(readyFrameRequest);
+      }
 
       controls.dispose();
-      disposeObjectTree(scene);
+      disposeObjectTree(scene, { disposeGeometry: false });
       roomEnvironmentTexture.dispose();
       renderer.dispose();
       renderer.domElement.remove();
