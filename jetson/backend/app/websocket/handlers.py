@@ -17,7 +17,6 @@ FRAME_REQUIRED_KEYS = (
     "poseLandmarks",
     "leftHandLandmarks",
     "rightHandLandmarks",
-    "faceLandmarks",
     "videoWidth",
     "videoHeight",
 )
@@ -465,7 +464,7 @@ def validate_signer_frame(frame: object, index: int) -> str | None:
         if key not in frame:
             return f"frame[{index}] is missing '{key}'"
 
-    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks"):
         if not isinstance(frame[key], list):
             return f"frame[{index}].{key} must be a list"
 
@@ -474,7 +473,7 @@ def validate_signer_frame(frame: object, index: int) -> str | None:
     if not isinstance(frame["videoHeight"], int) or frame["videoHeight"] <= 0:
         return f"frame[{index}].videoHeight must be a positive integer"
 
-    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks", "faceLandmarks"):
+    for key in ("poseLandmarks", "leftHandLandmarks", "rightHandLandmarks"):
         error = validate_landmarks(frame[key], index, key)
         if error is not None:
             return error

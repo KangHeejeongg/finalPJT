@@ -5,8 +5,6 @@ import type { SignerFrame } from '@/types/ws';
 
 export type SignerDetectionKind =
   | 'preparing'
-  | 'missing-both'
-  | 'missing-face'
   | 'missing-hands'
   | 'good';
 
@@ -21,11 +19,8 @@ const deriveKind = (
   frame: SignerFrame | null,
 ): SignerDetectionKind => {
   if (!isReady || !frame) return 'preparing';
-  const hasFace = frame.faceLandmarks.length > 0;
   const hasHand =
     frame.leftHandLandmarks.length > 0 || frame.rightHandLandmarks.length > 0;
-  if (!hasFace && !hasHand) return 'missing-both';
-  if (!hasFace) return 'missing-face';
   if (!hasHand) return 'missing-hands';
   return 'good';
 };
