@@ -4,15 +4,17 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import {
-  DEFAULT_FACE_MODE,
+  buildSequenceFaceCalibrationFromFrames,
   computeHeadFaceStrategy,
 } from './lib/head-face-strategies.js';
 import { createRigController } from './viewer/rig-controller.js';
 import {
   blendDirections,
+  datasetToWorld,
   getKeypoint3D,
   getKeypoint3DConfidence,
   pointDirection,
+  remapClamped,
 } from './viewer/keypoint-utils.js';
 import {
   applyTorsoCollisionCorrection,
@@ -30,8 +32,8 @@ import {
 
 const WORD_RENDER_LIMIT = 160;
 const DEFAULT_TRANSITION_FRAMES = 12;
-const ENABLE_TORSO_POSE = false;
-const ENABLE_HEAD_POSE = false;
+const ENABLE_TORSO_POSE = true;
+const ENABLE_HEAD_POSE = true;
 const FIXED_SHOULDER_ARM_TARGET_WEIGHT = 0.72;
 const TORSO_FORWARD_TILT_SCALE = 0;
 const SAFE_TORSO_TARGET_WEIGHT = 0.1;
@@ -73,6 +75,82 @@ const FACE_HAND_PROXIMITY_OPTIONS = Object.freeze({
   minForward: 0.12,
   sideRadius: 0.32,
   upRadius: 0.36,
+});
+const DEFAULT_VIEWER_FACE_MODE = 'faithful';
+const DEFAULT_MOTION_MODE = 'faithful';
+const FAITHFUL_TORSO_LIMITS = Object.freeze({
+  Spine1: THREE.MathUtils.degToRad(18),
+  Spine2: THREE.MathUtils.degToRad(18),
+  LeftShoulder: THREE.MathUtils.degToRad(38),
+  RightShoulder: THREE.MathUtils.degToRad(38),
+});
+const FAITHFUL_HEAD_LIMITS = Object.freeze({
+  neckPitch: THREE.MathUtils.degToRad(7),
+  neckYaw: THREE.MathUtils.degToRad(9),
+  neckRoll: THREE.MathUtils.degToRad(7),
+  headPitch: THREE.MathUtils.degToRad(9),
+  headYaw: THREE.MathUtils.degToRad(12),
+  headRoll: THREE.MathUtils.degToRad(9),
+});
+const MOTION_MODE_SETTINGS = Object.freeze({
+  natural: Object.freeze({
+    baseIkWeight: 0,
+    contactShoulderArmTargetWeight: CONTACT_SHOULDER_ARM_TARGET_WEIGHT,
+    faceHandIkWeight: FACE_HAND_IK_WEIGHT,
+    faceHandShoulderArmTargetWeight: FACE_HAND_SHOULDER_ARM_TARGET_WEIGHT,
+    faceRelativeHandCorrection: false,
+    faceRelativeHandCorrectionStrength: 0,
+    faceRelativeHandElbowFollow: 0,
+    faceRelativeHandMaxSideOffset: 0.42,
+    faceRelativeHandMaxUpOffset: 0.5,
+    handOrientationWeight: 0.48,
+    headLimits: SAFE_HEAD_LIMITS,
+    headPose: ENABLE_HEAD_POSE,
+    headPoseWeight: SAFE_HEAD_POSE_WEIGHT,
+    playbackBoneSmoothing: 0.35,
+    playbackMorphSmoothing: 0.18,
+    shoulderArmTargetWeight: FIXED_SHOULDER_ARM_TARGET_WEIGHT,
+    shoulderPose: false,
+    shoulderPoseWeight: SAFE_TORSO_TARGET_WEIGHT,
+    relativeTorsoPose: false,
+    torsoCollision: true,
+    torsoContactIkWeight: TORSO_CONTACT_IK_WEIGHT,
+    torsoForwardTiltScale: TORSO_FORWARD_TILT_SCALE,
+    torsoSideTiltScale: 1.05,
+    torsoLimits: SAFE_TORSO_LIMITS,
+    torsoPose: ENABLE_TORSO_POSE,
+    torsoTargetWeight: SAFE_TORSO_TARGET_WEIGHT,
+    twoHandIkWeight: TWO_HAND_IK_WEIGHT,
+  }),
+  faithful: Object.freeze({
+    baseIkWeight: 1,
+    contactShoulderArmTargetWeight: 1,
+    faceHandIkWeight: 1,
+    faceHandShoulderArmTargetWeight: 1,
+    faceRelativeHandCorrection: true,
+    faceRelativeHandCorrectionStrength: 0.75,
+    faceRelativeHandElbowFollow: 0.45,
+    faceRelativeHandMaxSideOffset: 0.34,
+    faceRelativeHandMaxUpOffset: 0.42,
+    handOrientationWeight: 0.95,
+    headLimits: FAITHFUL_HEAD_LIMITS,
+    headPose: false,
+    headPoseWeight: 0.45,
+    playbackBoneSmoothing: 0.82,
+    playbackMorphSmoothing: 0.28,
+    shoulderArmTargetWeight: 1,
+    shoulderPose: true,
+    shoulderPoseWeight: 0.32,
+    relativeTorsoPose: true,
+    torsoCollision: false,
+    torsoContactIkWeight: 0,
+    torsoForwardTiltScale: 0.65,
+    torsoSideTiltScale: 0.45,
+    torsoLimits: FAITHFUL_TORSO_LIMITS,
+    torsoPose: true,
+    torsoTargetWeight: 0.72,
+    twoHandIkWeight: 1,
+  }),
 });
 const FACE_MORPH_LIMITS = Object.freeze({
   browInnerUp: 0.08,
@@ -177,6 +255,14 @@ const MAN03_BONE_ALIASES = Object.freeze({
   Spine2: 'DEF-spine004',
   Neck: 'DEF-spine005',
   Head: 'DEF-spine006',
+  EyeRigParent: 'MCH-eyes_parent',
+  EyeRig: 'eyes',
+  EyeLeft: 'DEF-eyeL',
+  EyeRight: 'DEF-eyeR',
+  JawMaster: 'jaw_master',
+  Jaw: 'jaw',
+  TeethTop: 'DEF-teethT',
+  TeethBottom: 'DEF-teethB',
 
   LeftShoulder: 'ORG-shoulderL',
   LeftArm: 'DEF-upper_armL',
@@ -262,6 +348,11 @@ const elements = {
   keypointPreviewPanel: document.querySelector('#keypoint-preview-panel'),
   keypointPreview: document.querySelector('#keypoint-preview'),
   keypointPreviewResize: document.querySelector('#keypoint-preview-resize'),
+  referencePanel: document.querySelector('#reference-panel'),
+  referenceVideo: document.querySelector('#reference-video'),
+  referenceEmpty: document.querySelector('#reference-empty'),
+  referenceFrameMeta: document.querySelector('#reference-frame-meta'),
+  toggleReferencePanel: document.querySelector('#toggle-reference-panel'),
   modelStatus: document.querySelector('#model-status'),
   frameStatus: document.querySelector('#frame-status'),
   dictionaryStats: document.querySelector('#dictionary-stats'),
@@ -277,7 +368,6 @@ const elements = {
   speed: document.querySelector('#playback-speed'),
   transitionFrames: document.querySelector('#transition-frames'),
   useInterpolation: document.querySelector('#use-interpolation'),
-  faceMode: document.querySelector('#face-mode'),
   blinkSyncMode: document.querySelector('#blink-sync-mode'),
   blinkSyncThreshold: document.querySelector('#blink-sync-threshold'),
   blinkSyncThresholdValue: document.querySelector('#blink-sync-threshold-value'),
@@ -299,6 +389,8 @@ const elements = {
   renderFitClothLiftValue: document.querySelector('#render-fit-cloth-lift-value'),
   resetRenderFit: document.querySelector('#reset-render-fit'),
   sequenceMeta: document.querySelector('#sequence-meta'),
+  frameDebug: document.querySelector('#frame-debug'),
+  copyFrameDebug: document.querySelector('#copy-frame-debug'),
 };
 
 const initialWords = String(urlParams.get('words') || '')
@@ -309,9 +401,6 @@ const autoplayOnReady = urlParams.get('autoplay') === '1';
 const initialTransitionParam = urlParams.get('transition');
 const initialTransition = Number(initialTransitionParam);
 const initialSpeed = urlParams.get('speed');
-const initialFaceMode = urlParams.get('avatarFace') === 'default'
-  ? 'default'
-  : urlParams.get('faceMode') || DEFAULT_FACE_MODE;
 
 elements.transitionFrames.value = String(DEFAULT_TRANSITION_FRAMES);
 
@@ -321,10 +410,6 @@ if (initialTransitionParam !== null && Number.isFinite(initialTransition)) {
 
 if (initialSpeed && Array.from(elements.speed.options).some((option) => option.value === initialSpeed)) {
   elements.speed.value = initialSpeed;
-}
-
-if (Array.from(elements.faceMode.options).some((option) => option.value === initialFaceMode)) {
-  elements.faceMode.value = initialFaceMode;
 }
 
 const scene = new THREE.Scene();
@@ -379,6 +464,11 @@ const state = {
   currentFrameIndex: 0,
   playbackAnimationFrame: null,
   playbackStartedAt: 0,
+  referenceVideoSrc: null,
+  referenceVideoTime: null,
+  referencePlaybackKey: null,
+  faceCalibrationCache: new Map(),
+  motionMetrics: null,
   loadedOnce: false,
 };
 
@@ -396,11 +486,12 @@ const keypointPreviewResizeState = {
 
 const avatarState = {
   loaded: false,
-  faceMode: initialFaceMode === 'default' ? DEFAULT_FACE_MODE : initialFaceMode,
+  faceMode: DEFAULT_VIEWER_FACE_MODE,
   currentFrameData: null,
   pendingFrameIndex: 0,
   bones: new Map(),
   boneAliases: MAN03_BONE_ALIASES,
+  bindPositions: new Map(),
   bindRotations: new Map(),
   bindWorldPositions: new Map(),
   bindWorldQuaternions: new Map(),
@@ -469,6 +560,7 @@ const {
   rememberMorphMesh,
   reportMissingAliases,
   resetPose,
+  setBonePositionOffset,
   setBoneRotation,
 } = createRigController(avatarState);
 
@@ -514,6 +606,182 @@ function sentenceFps() {
   return Number(state.sentence?.fps) || 30;
 }
 
+function segmentForFrame(frameIndex) {
+  return state.sentence?.segments?.find((segment) =>
+    frameIndex >= segment.start_frame && frameIndex <= segment.end_frame,
+  ) ?? null;
+}
+
+function sourceVideoPathForSegment(segment) {
+  const sourceClip = segment?.source_clip ?? {};
+  const glossVideoRef = segment?.gloss ? `${segment.gloss}.mp4` : null;
+  const directWordVideoRef = sourceClip.reference_video_ref || glossVideoRef;
+  const videoRef = directWordVideoRef
+    || sourceClip.video_ref
+    || (sourceClip.video_id ? `${sourceClip.video_id}.mp4` : null);
+
+  if (!videoRef) {
+    return null;
+  }
+
+  if (directWordVideoRef) {
+    return directWordVideoRef;
+  }
+
+  const sourcePathParts = String(sourceClip.source_path ?? '')
+    .split(/[\\/]+/)
+    .filter(Boolean);
+  const sourceGroup = sourcePathParts.at(-2);
+
+  return /^\d+$/.test(sourceGroup ?? '')
+    ? `${sourceGroup}/${videoRef}`
+    : videoRef;
+}
+
+function sourceFrameContext(frameIndex) {
+  const segment = segmentForFrame(frameIndex);
+
+  if (!segment || segment.is_transition) {
+    return {
+      segment,
+      localFrame: null,
+      sourceFrame: null,
+      sourceSecond: null,
+      videoUrl: null,
+    };
+  }
+
+  const localFrame = frameIndex - segment.start_frame;
+  const sourceSegment = segment.source_segment ?? {};
+  const sourceStartFrame = Number(sourceSegment.source_start_frame);
+  const sourceStartSecond = Number(sourceSegment.source_start_sec);
+  const fps = sentenceFps();
+  const sourceFrame = Number.isFinite(sourceStartFrame)
+    ? sourceStartFrame + localFrame
+    : null;
+  const sourceSecond = sourceFrame !== null
+    ? sourceFrame / fps
+    : (Number.isFinite(sourceStartSecond) ? sourceStartSecond + (localFrame / fps) : null);
+  const videoPath = sourceVideoPathForSegment(segment);
+
+  return {
+    segment,
+    localFrame,
+    sourceFrame,
+    sourceSecond,
+    videoUrl: videoPath
+      ? `/reference-videos/${videoPath.split('/').map((part) => encodeURIComponent(part)).join('/')}`
+      : null,
+  };
+}
+
+function baselineFrameIndexForFrame(frameIndex) {
+  const segment = segmentForFrame(frameIndex);
+
+  if (!segment) {
+    return 0;
+  }
+
+  if (!segment.is_transition) {
+    return segment.start_frame;
+  }
+
+  return Math.max(0, segment.start_frame - 1);
+}
+
+function sourceDatasetForSegment(segment) {
+  return String(segment?.source_clip?.dataset ?? '');
+}
+
+function usesSentenceFaceStabilization(segment) {
+  return sourceDatasetForSegment(segment).includes('real_sen');
+}
+
+function faceCalibrationForFrame(frameIndex) {
+  const segment = segmentForFrame(frameIndex);
+
+  if (!segment || segment.is_transition) {
+    return null;
+  }
+
+  const key = `${segment.start_frame}:${segment.end_frame}:mouth3`;
+  if (state.faceCalibrationCache.has(key)) {
+    return state.faceCalibrationCache.get(key);
+  }
+
+  const frames = sentenceFrames();
+  const sampleEnd = Math.min(segment.end_frame + 1, segment.start_frame + 3);
+  const sampleFrames = frames.slice(segment.start_frame, sampleEnd);
+  const calibration = buildSequenceFaceCalibrationFromFrames(sampleFrames);
+  const mouthCalibration = calibration
+    ? {
+      head: calibration.head,
+      mouth: calibration.mouth,
+    }
+    : null;
+
+  state.faceCalibrationCache.set(key, mouthCalibration);
+  return mouthCalibration;
+}
+
+function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
+  const segment = sourceContext?.segment;
+  if (!usesSentenceFaceStabilization(segment)) {
+    return {
+      morphs,
+      debug: {
+        active: false,
+      },
+    };
+  }
+
+  const next = { ...morphs };
+  const expressiveMouth = Math.max(
+    next.mouthPucker ?? 0,
+    next.mouthFunnel ?? 0,
+    next.mouthClose ?? 0,
+    next.mouthSmileLeft ?? 0,
+    next.mouthSmileRight ?? 0,
+    next.mouthFrownLeft ?? 0,
+    next.mouthFrownRight ?? 0,
+    next.mouthStretchLeft ?? 0,
+    next.mouthStretchRight ?? 0,
+  );
+  const neutralMouthGate = 1 - remapClamped(expressiveMouth, 0.1, 0.28);
+  const capWithGate = (name, cap) => {
+    const value = next[name] ?? 0;
+    next[name] = THREE.MathUtils.lerp(value, Math.min(value, cap), neutralMouthGate);
+  };
+
+  capWithGate('mouthOpen', 0.12);
+  capWithGate('jawOpen', 0.035);
+  capWithGate('mouthLowerDownLeft', 0.035);
+  capWithGate('mouthLowerDownRight', 0.035);
+  next.eyeWideLeft = Math.min(next.eyeWideLeft ?? 0, 0.08);
+  next.eyeWideRight = Math.min(next.eyeWideRight ?? 0, 0.08);
+  next.browInnerUp = Math.min(next.browInnerUp ?? 0, 0.04);
+  next.browOuterUpLeft = Math.min(next.browOuterUpLeft ?? 0, 0.04);
+  next.browOuterUpRight = Math.min(next.browOuterUpRight ?? 0, 0.04);
+
+  return {
+    morphs: next,
+    debug: {
+      active: true,
+      dataset: sourceDatasetForSegment(segment),
+      expressive_mouth: roundDebugValue(expressiveMouth),
+      neutral_mouth_gate: roundDebugValue(neutralMouthGate),
+      mouth_open_before: roundDebugValue(morphs.mouthOpen),
+      mouth_open_after: roundDebugValue(next.mouthOpen),
+      jaw_open_before: roundDebugValue(morphs.jawOpen),
+      jaw_open_after: roundDebugValue(next.jawOpen),
+      eye_wide_left_before: roundDebugValue(morphs.eyeWideLeft),
+      eye_wide_left_after: roundDebugValue(next.eyeWideLeft),
+      eye_wide_right_before: roundDebugValue(morphs.eyeWideRight),
+      eye_wide_right_after: roundDebugValue(next.eyeWideRight),
+    },
+  };
+}
+
 function playbackSpeed() {
   const value = Number(elements.speed.value || 1);
   return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 2);
@@ -528,8 +796,68 @@ function shouldUseInterpolation() {
   return elements.useInterpolation.checked && transitionFrameCount() > 0;
 }
 
+function medianNumber(values) {
+  const sorted = values
+    .filter((value) => Number.isFinite(value))
+    .sort((a, b) => a - b);
+
+  if (!sorted.length) {
+    return null;
+  }
+
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+function datasetShoulderWidthFromPose(pose) {
+  if (!Array.isArray(pose)) {
+    return null;
+  }
+
+  const width = getKeypoint3D(pose, 5).distanceTo(getKeypoint3D(pose, 2));
+  return width > 1e-5 ? width : null;
+}
+
+function limbLengthFromPose(pose, fromIndex, toIndex) {
+  if (!Array.isArray(pose)) {
+    return null;
+  }
+
+  const fromConfidence = getKeypoint3DConfidence(pose, fromIndex);
+  const toConfidence = getKeypoint3DConfidence(pose, toIndex);
+
+  if (fromConfidence < 0.05 || toConfidence < 0.05) {
+    return null;
+  }
+
+  const length = getKeypoint3D(pose, fromIndex).distanceTo(getKeypoint3D(pose, toIndex));
+  return length > 1e-5 ? length : null;
+}
+
+function computeSentenceMotionMetrics(sentence) {
+  const poses = (sentence?.frames ?? [])
+    .map((frame) => frame?.people?.pose_keypoints_3d);
+  const widths = poses.map((pose) => datasetShoulderWidthFromPose(pose));
+  const medianDatasetShoulderWidth = medianNumber(widths);
+
+  return {
+    medianDatasetShoulderWidth,
+    medianLeftUpperArmLength: medianNumber(poses.map((pose) => limbLengthFromPose(pose, 5, 6))),
+    medianLeftForearmLength: medianNumber(poses.map((pose) => limbLengthFromPose(pose, 6, 7))),
+    medianRightUpperArmLength: medianNumber(poses.map((pose) => limbLengthFromPose(pose, 2, 3))),
+    medianRightForearmLength: medianNumber(poses.map((pose) => limbLengthFromPose(pose, 3, 4))),
+  };
+}
+
 function shouldUseModelDefaultFace() {
-  return elements.faceMode.value === 'default';
+  return false;
+}
+
+function readMotionMode() {
+  return DEFAULT_MOTION_MODE;
+}
+
+function readMotionSettings() {
+  return MOTION_MODE_SETTINGS[readMotionMode()] ?? MOTION_MODE_SETTINGS[DEFAULT_MOTION_MODE];
 }
 
 function readBlinkSyncSettings() {
@@ -903,6 +1231,272 @@ function renderKeypointPreview(frameData) {
   });
 }
 
+function setReferenceEmpty(message, hidden = false) {
+  if (!elements.referenceEmpty) {
+    return;
+  }
+
+  elements.referenceEmpty.textContent = message;
+  elements.referenceEmpty.hidden = hidden;
+}
+
+function syncReferenceVideo(frameData, frameIndex, options = {}) {
+  const context = sourceFrameContext(frameIndex);
+  const video = elements.referenceVideo;
+  const playback = Boolean(options.playback);
+
+  if (!video || !elements.referenceFrameMeta) {
+    return context;
+  }
+
+  if (!context.segment || context.segment.is_transition) {
+    state.referenceVideoSrc = null;
+    elements.referenceFrameMeta.textContent = context.segment
+      ? `transition frame ${frameIndex}`
+      : 'No source frame';
+    video.removeAttribute('src');
+    video.load();
+    state.referencePlaybackKey = null;
+    setReferenceEmpty(context.segment ? 'Generated transition' : 'No reference video');
+    return context;
+  }
+
+  elements.referenceFrameMeta.textContent =
+    `${context.segment.gloss} | json ${context.localFrame} | source ${context.sourceFrame ?? '-'} | ${context.sourceSecond?.toFixed(3) ?? '-'}s`;
+
+  const playbackKey = `${context.segment.gloss ?? context.segment.label}:${context.segment.start_frame}:${context.videoUrl}`;
+  const videoChanged = context.videoUrl && state.referenceVideoSrc !== context.videoUrl;
+  const playbackSegmentChanged = playback && state.referencePlaybackKey !== playbackKey;
+
+  if (videoChanged) {
+    state.referenceVideoSrc = context.videoUrl;
+    video.src = context.videoUrl;
+    video.load();
+  }
+
+  if (context.sourceSecond !== null) {
+    state.referenceVideoTime = context.sourceSecond;
+    const seek = (force = false) => {
+      if (Number.isFinite(state.referenceVideoTime) && (force || Math.abs(video.currentTime - state.referenceVideoTime) > 0.16)) {
+        video.currentTime = state.referenceVideoTime;
+      }
+    };
+
+    if (video.readyState >= 1) {
+      seek(!playback || videoChanged || playbackSegmentChanged);
+    } else {
+      video.onloadedmetadata = () => seek(true);
+    }
+  }
+
+  if (playback) {
+    state.referencePlaybackKey = playbackKey;
+    video.playbackRate = playbackSpeed();
+    video.play?.().catch(() => {});
+  } else {
+    state.referencePlaybackKey = null;
+    video.pause();
+  }
+  setReferenceEmpty('', true);
+  return context;
+}
+
+function clearReferenceComparison(message = 'No reference video') {
+  if (elements.referenceVideo) {
+    state.referenceVideoSrc = null;
+    state.referenceVideoTime = null;
+    state.referencePlaybackKey = null;
+    elements.referenceVideo.removeAttribute('src');
+    elements.referenceVideo.load();
+  }
+
+  if (elements.referenceFrameMeta) {
+    elements.referenceFrameMeta.textContent = 'No source frame';
+  }
+
+  setReferenceEmpty(message);
+}
+
+function roundDebugValue(value) {
+  return Number.isFinite(value) ? Number(value.toFixed(4)) : value;
+}
+
+function vectorDebugValue(vector) {
+  if (!vector) {
+    return null;
+  }
+
+  return {
+    x: roundDebugValue(vector.x),
+    y: roundDebugValue(vector.y),
+    z: roundDebugValue(vector.z),
+  };
+}
+
+function worldToDataset(vector) {
+  return new THREE.Vector3(vector.x, -vector.y, -vector.z);
+}
+
+function averageDatasetKeypoints(flatArray, indices, minConfidence = 0.05) {
+  if (!Array.isArray(flatArray)) {
+    return null;
+  }
+
+  const points = indices
+    .filter((index) => getKeypoint3DConfidence(flatArray, index) >= minConfidence)
+    .map((index) => getKeypoint3D(flatArray, index));
+
+  if (!points.length) {
+    return null;
+  }
+
+  return points
+    .reduce((sum, point) => sum.add(point), new THREE.Vector3())
+    .multiplyScalar(1 / points.length);
+}
+
+function localTorsoPoint(point, shoulderCenter, torsoBasis) {
+  const forward = (torsoBasis.horizontalForward ?? torsoBasis.forward).clone().normalize();
+  const side = torsoBasis.side.clone().normalize();
+  const up = torsoBasis.up.clone().normalize();
+  const world = datasetToWorld(point.clone().sub(shoulderCenter));
+
+  return {
+    forward: world.dot(forward),
+    side: world.dot(side),
+    up: world.dot(up),
+  };
+}
+
+function datasetDeltaFromTorsoLocal(delta, torsoBasis) {
+  const forward = (torsoBasis.horizontalForward ?? torsoBasis.forward).clone().normalize();
+  const side = torsoBasis.side.clone().normalize();
+  const up = torsoBasis.up.clone().normalize();
+  const worldDelta = forward
+    .multiplyScalar(delta.forward ?? 0)
+    .add(side.multiplyScalar(delta.side ?? 0))
+    .add(up.multiplyScalar(delta.up ?? 0));
+
+  return worldToDataset(worldDelta);
+}
+
+function identityArmCorrection(armPoints, reason = 'inactive') {
+  return {
+    arm: {
+      elbow: armPoints.elbow.clone(),
+      wrist: armPoints.wrist.clone(),
+    },
+    debug: {
+      active: false,
+      reason,
+      strength: 0,
+      wrist_delta: vectorDebugValue(new THREE.Vector3()),
+    },
+  };
+}
+
+function computeFaceRelativeArmCorrection(armPoints, options = {}) {
+  const settings = options.motionSettings ?? readMotionSettings();
+
+  if (!settings.faceRelativeHandCorrection) {
+    return identityArmCorrection(armPoints, 'disabled');
+  }
+
+  const pose = options.pose;
+  const face = options.face;
+  const hand = options.hand;
+  const torsoBasis = options.torsoBasis;
+
+  if (!Array.isArray(pose) || !torsoBasis) {
+    return identityArmCorrection(armPoints, 'missing_pose');
+  }
+
+  const leftShoulder = getKeypoint3D(pose, 5);
+  const rightShoulder = getKeypoint3D(pose, 2);
+  const shoulderWidth = leftShoulder.distanceTo(rightShoulder);
+
+  if (!Number.isFinite(shoulderWidth) || shoulderWidth <= 1e-5) {
+    return identityArmCorrection(armPoints, 'missing_shoulder_width');
+  }
+
+  const shoulderCenter = leftShoulder.clone().add(rightShoulder).multiplyScalar(0.5);
+  const faceAnchor = averageDatasetKeypoints(
+    face,
+    [27, 28, 29, 30, 31, 33, 36, 39, 42, 45, 48, 54],
+  );
+
+  if (!faceAnchor) {
+    return identityArmCorrection(armPoints, 'missing_face');
+  }
+
+  const handAnchor = averageDatasetKeypoints(hand, [0, 5, 9, 13, 17])
+    ?? averageDatasetKeypoints(hand, [5, 9, 13, 17])
+    ?? armPoints.wrist;
+  const faceLocal = localTorsoPoint(faceAnchor, shoulderCenter, torsoBasis);
+  const handLocal = localTorsoPoint(handAnchor, shoulderCenter, torsoBasis);
+  const sideOffset = handLocal.side - faceLocal.side;
+  const upOffset = handLocal.up - faceLocal.up;
+  const forwardOffset = handLocal.forward - faceLocal.forward;
+  const sideScore = 1 - THREE.MathUtils.clamp(Math.abs(sideOffset) / (shoulderWidth * 0.74), 0, 1);
+  const upScore = 1 - THREE.MathUtils.clamp(Math.abs(upOffset) / (shoulderWidth * 0.82), 0, 1);
+  const forwardScore = 1 - remapClamped(Math.abs(forwardOffset), shoulderWidth * 0.08, shoulderWidth * 0.72);
+  const planarStrength = Math.min(sideScore, upScore) * forwardScore;
+  const proximityStrength = options.proximity?.strength ?? 0;
+  const strength = Math.max(proximityStrength, planarStrength * 0.75);
+
+  if (strength < 0.12) {
+    return identityArmCorrection(armPoints, 'not_near_face');
+  }
+
+  const sideLimit = shoulderWidth * settings.faceRelativeHandMaxSideOffset;
+  const upLimit = shoulderWidth * settings.faceRelativeHandMaxUpOffset;
+  const targetSideOffset = THREE.MathUtils.clamp(sideOffset, -sideLimit, sideLimit);
+  const targetUpOffset = THREE.MathUtils.clamp(upOffset, -upLimit, upLimit);
+  const correctionWeight = THREE.MathUtils.clamp(
+    strength * settings.faceRelativeHandCorrectionStrength,
+    0,
+    1,
+  );
+  const localDelta = {
+    forward: 0,
+    side: (targetSideOffset - sideOffset) * correctionWeight,
+    up: (targetUpOffset - upOffset) * correctionWeight,
+  };
+  const wristDelta = datasetDeltaFromTorsoLocal(localDelta, torsoBasis);
+
+  if (wristDelta.lengthSq() < 1e-10) {
+    return identityArmCorrection(armPoints, 'inside_face_window');
+  }
+
+  return {
+    arm: {
+      elbow: armPoints.elbow.clone().add(
+        wristDelta.clone().multiplyScalar(settings.faceRelativeHandElbowFollow),
+      ),
+      wrist: armPoints.wrist.clone().add(wristDelta),
+    },
+    debug: {
+      active: true,
+      strength: roundDebugValue(strength),
+      applied_weight: roundDebugValue(correctionWeight),
+      side_offset_width: roundDebugValue(sideOffset / shoulderWidth),
+      up_offset_width: roundDebugValue(upOffset / shoulderWidth),
+      forward_offset_width: roundDebugValue(forwardOffset / shoulderWidth),
+      side_limit_width: roundDebugValue(settings.faceRelativeHandMaxSideOffset),
+      up_limit_width: roundDebugValue(settings.faceRelativeHandMaxUpOffset),
+      wrist_delta: vectorDebugValue(wristDelta),
+    },
+  };
+}
+
+function renderFrameDebug(debug) {
+  if (!elements.frameDebug) {
+    return;
+  }
+
+  elements.frameDebug.textContent = debug ? JSON.stringify(debug, null, 2) : 'No frame';
+}
+
 function keypointPreviewSizeLimits() {
   const panel = elements.keypointPreviewPanel;
   const hostRect = panel?.parentElement?.getBoundingClientRect();
@@ -1079,6 +1673,10 @@ async function loadClip(entry) {
   }
 
   const payload = await fetchJson(entry.path);
+  payload.source = {
+    ...(payload.source || {}),
+    reference_video_ref: entry.referenceVideoRef || null,
+  };
   validateClip(payload, entry.gloss);
   state.clipCache.set(entry.gloss, payload);
   return payload;
@@ -1156,16 +1754,22 @@ function renderSelectedWords() {
 
 function renderSentenceMeta() {
   if (!state.sentence) {
+    state.motionMetrics = null;
+    state.faceCalibrationCache = new Map();
     elements.sequenceMeta.textContent = 'No payload';
     elements.frameRange.max = '0';
     elements.frameRange.value = '0';
     elements.frameNumber.value = '0';
     elements.play.disabled = true;
     clearKeypointPreview('No sentence');
+    clearReferenceComparison('No sentence');
+    renderFrameDebug(null);
     return;
   }
 
   const frames = sentenceFrames();
+  state.faceCalibrationCache = new Map();
+  state.motionMetrics = computeSentenceMotionMetrics(state.sentence);
   elements.frameRange.max = String(Math.max(0, frames.length - 1));
   elements.frameNumber.max = String(Math.max(0, frames.length - 1));
   elements.play.disabled = frames.length === 0;
@@ -1175,6 +1779,7 @@ function renderSentenceMeta() {
     glosses: state.sentence.glosses,
     frame_count: frames.length,
     transition_frames: shouldUseInterpolation() ? transitionFrameCount() : 0,
+    motion_metrics: state.motionMetrics,
     segments: state.sentence.segments,
   }, null, 2);
 }
@@ -1259,29 +1864,168 @@ function clampWeightedAngle(value, limit, weight = 1) {
   return THREE.MathUtils.clamp((value ?? 0) * weight, -limit, limit);
 }
 
-function applyHeadPose(headPose, smoothing = 1) {
+function applyHeadPose(headPose, smoothing = 1, options = {}) {
   if (!headPose) {
     return;
   }
 
+  const limits = options.limits ?? SAFE_HEAD_LIMITS;
+  const weight = options.weight ?? SAFE_HEAD_POSE_WEIGHT;
+
   setBoneRotation(
     'Neck',
     new THREE.Euler(
-      clampWeightedAngle(headPose.neckPitch, SAFE_HEAD_LIMITS.neckPitch, SAFE_HEAD_POSE_WEIGHT),
-      clampWeightedAngle(headPose.neckYaw, SAFE_HEAD_LIMITS.neckYaw, SAFE_HEAD_POSE_WEIGHT),
-      clampWeightedAngle(headPose.neckRoll, SAFE_HEAD_LIMITS.neckRoll, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.neckPitch, limits.neckPitch, weight),
+      clampWeightedAngle(headPose.neckYaw, limits.neckYaw, weight),
+      clampWeightedAngle(headPose.neckRoll, limits.neckRoll, weight),
     ),
     smoothing,
   );
   setBoneRotation(
     'Head',
     new THREE.Euler(
-      clampWeightedAngle(headPose.headPitch, SAFE_HEAD_LIMITS.headPitch, SAFE_HEAD_POSE_WEIGHT),
-      clampWeightedAngle(headPose.headYaw, SAFE_HEAD_LIMITS.headYaw, SAFE_HEAD_POSE_WEIGHT),
-      clampWeightedAngle(headPose.headRoll, SAFE_HEAD_LIMITS.headRoll, SAFE_HEAD_POSE_WEIGHT),
+      clampWeightedAngle(headPose.headPitch, limits.headPitch, weight),
+      clampWeightedAngle(headPose.headYaw, limits.headYaw, weight),
+      clampWeightedAngle(headPose.headRoll, limits.headRoll, weight),
     ),
     smoothing,
   );
+}
+
+function applyRigidBoneHeadFollow(name, options = {}) {
+  const headBone = avatarState.bones.get('Head');
+  const bone = avatarState.bones.get(name);
+  const bindHeadPosition = avatarState.bindWorldPositions?.get('Head');
+  const bindHeadQuaternion = avatarState.bindWorldQuaternions?.get('Head');
+  const bindBonePosition = avatarState.bindWorldPositions?.get(name);
+  const bindBoneQuaternion = avatarState.bindWorldQuaternions?.get(name);
+  const bindBoneLocalPosition = avatarState.bindPositions?.get(name);
+  const smoothing = options.smoothing ?? 1;
+
+  if (
+    !headBone
+    || !bone
+    || !bindHeadPosition
+    || !bindHeadQuaternion
+    || !bindBonePosition
+    || !bindBoneQuaternion
+    || !bindBoneLocalPosition
+    || !bone.parent
+  ) {
+    return {
+      active: false,
+      reason: `missing_${name}`,
+    };
+  }
+
+  scene.updateMatrixWorld(true);
+  const currentHeadPosition = headBone.getWorldPosition(new THREE.Vector3());
+  const currentHeadQuaternion = headBone.getWorldQuaternion(new THREE.Quaternion());
+  const headDeltaQuaternion = currentHeadQuaternion
+    .clone()
+    .multiply(bindHeadQuaternion.clone().invert());
+  const extraHeadLocalOffset = options.extraHeadLocalOffset ?? new THREE.Vector3();
+  const extraWorldOffset = extraHeadLocalOffset.clone().applyQuaternion(currentHeadQuaternion);
+  const bindBoneOffset = bindBonePosition.clone().sub(bindHeadPosition);
+  const targetWorldPosition = currentHeadPosition
+    .clone()
+    .add(bindBoneOffset.applyQuaternion(headDeltaQuaternion))
+    .add(extraWorldOffset);
+  const targetWorldQuaternion = headDeltaQuaternion
+    .clone()
+    .multiply(bindBoneQuaternion)
+    .multiply(options.extraLocalRotation ?? new THREE.Quaternion());
+  const targetLocalPosition = bone.parent.worldToLocal(targetWorldPosition.clone());
+  const positionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+  const parentWorldQuaternion = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+  const targetLocalQuaternion = parentWorldQuaternion
+    .invert()
+    .multiply(targetWorldQuaternion);
+
+  setBonePositionOffset(name, positionOffset, smoothing);
+  applyBoneQuaternion(name, targetLocalQuaternion, smoothing);
+
+  return {
+    active: true,
+    name,
+    position_offset: vectorDebugValue(positionOffset),
+  };
+}
+
+function applyJawAttachmentFollow(morphs, smoothing = 1) {
+  const jawOpen = THREE.MathUtils.clamp(
+    Math.max(
+      Number(morphs?.jawOpen) || 0,
+      (Number(morphs?.mouthOpen) || 0) * 0.55,
+    ),
+    0,
+    1,
+  );
+  const jawForward = THREE.MathUtils.clamp(Number(morphs?.jawForward) || 0, 0, 1);
+  const jawLateral = THREE.MathUtils.clamp(
+    (Number(morphs?.jawRight) || 0) - (Number(morphs?.jawLeft) || 0),
+    -1,
+    1,
+  );
+  const jawOffset = new THREE.Vector3(
+    jawLateral * 0.0025,
+    -jawOpen * 0.006,
+    jawForward * 0.003,
+  );
+  const lowerTeethOffset = new THREE.Vector3(
+    jawLateral * 0.002,
+    -jawOpen * 0.022,
+    jawForward * 0.004,
+  );
+  const lowerJawOffset = new THREE.Vector3(
+    jawLateral * 0.0016,
+    -jawOpen * 0.01,
+    jawForward * 0.002,
+  );
+  const jawRotation = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(-jawOpen * 0.18, 0, jawLateral * 0.04),
+  );
+  const followed = [
+    applyRigidBoneHeadFollow('JawMaster', {
+      extraHeadLocalOffset: jawOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    }),
+    applyRigidBoneHeadFollow('Jaw', {
+      extraHeadLocalOffset: lowerJawOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    }),
+    applyRigidBoneHeadFollow('TeethTop', {
+      smoothing,
+    }),
+    applyRigidBoneHeadFollow('TeethBottom', {
+      extraHeadLocalOffset: lowerTeethOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    }),
+  ];
+
+  return {
+    active: followed.some((item) => item.active),
+    jaw_open: roundDebugValue(jawOpen),
+    jaw_forward: roundDebugValue(jawForward),
+    jaw_lateral: roundDebugValue(jawLateral),
+    jaw_offset: vectorDebugValue(jawOffset),
+    lower_jaw_offset: vectorDebugValue(lowerJawOffset),
+    lower_teeth_offset: vectorDebugValue(lowerTeethOffset),
+    followed,
+  };
+}
+
+function applyRigidFaceAttachments(morphs, smoothing = 1) {
+  return {
+    eye_rig: {
+      left: applyRigidBoneHeadFollow('EyeLeft', { smoothing }),
+      right: applyRigidBoneHeadFollow('EyeRight', { smoothing }),
+    },
+    jaw: applyJawAttachmentFollow(morphs, smoothing),
+  };
 }
 
 function getBindParentDirection(boneName, childName) {
@@ -1342,10 +2086,11 @@ function avatarToDatasetScale(pose) {
     return 1;
   }
 
-  const datasetShoulderWidth = getKeypoint3D(pose, 5).distanceTo(getKeypoint3D(pose, 2));
+  const datasetShoulderWidth = state.motionMetrics?.medianDatasetShoulderWidth
+    ?? datasetShoulderWidthFromPose(pose);
   const avatarShoulderWidth = avatarLeftShoulder.distanceTo(avatarRightShoulder);
 
-  return datasetShoulderWidth > 1e-5 && avatarShoulderWidth > 1e-5
+  return datasetShoulderWidth && datasetShoulderWidth > 1e-5 && avatarShoulderWidth > 1e-5
     ? avatarShoulderWidth / datasetShoulderWidth
     : 1;
 }
@@ -1396,6 +2141,83 @@ function limitedBindRelativeDirection(boneName, childName, targetDirectionWorld,
   }
 
   return blendDirections(bindDirection, weightedDirection, maxAngle / angle);
+}
+
+function directionWithBaselineDelta(boneName, childName, currentDirection, baselineDirection) {
+  const bindDirection = getBindWorldDirection(boneName, childName);
+
+  if (!bindDirection || !currentDirection || !baselineDirection) {
+    return currentDirection;
+  }
+
+  const baseline = baselineDirection.clone().normalize();
+  const current = currentDirection.clone().normalize();
+
+  if (baseline.lengthSq() < 1e-8 || current.lengthSq() < 1e-8) {
+    return bindDirection;
+  }
+
+  const delta = new THREE.Quaternion().setFromUnitVectors(baseline, current);
+  return bindDirection.clone().applyQuaternion(delta).normalize();
+}
+
+function computeRelativeTorsoPoseTargets(frameIndex, currentTorsoMotion, motionSettings) {
+  if (!motionSettings.relativeTorsoPose) {
+    return {
+      baselineFrameIndex: null,
+      spine1Direction: currentTorsoMotion.spine1Direction,
+      spine2Direction: currentTorsoMotion.spine2Direction,
+      leftShoulderDirection: currentTorsoMotion.leftShoulderDirection,
+      rightShoulderDirection: currentTorsoMotion.rightShoulderDirection,
+    };
+  }
+
+  const baselineFrameIndex = baselineFrameIndexForFrame(frameIndex);
+  const baselineFrame = sentenceFrames()[baselineFrameIndex];
+  const baselinePose = baselineFrame?.people?.pose_keypoints_3d;
+
+  if (!baselinePose) {
+    return {
+      baselineFrameIndex: null,
+      spine1Direction: currentTorsoMotion.spine1Direction,
+      spine2Direction: currentTorsoMotion.spine2Direction,
+      leftShoulderDirection: currentTorsoMotion.leftShoulderDirection,
+      rightShoulderDirection: currentTorsoMotion.rightShoulderDirection,
+    };
+  }
+
+  const baselineTorsoMotion = computeSharedTorsoMotion(baselinePose, {
+    forwardTiltScale: motionSettings.torsoForwardTiltScale,
+    sideTiltScale: motionSettings.torsoSideTiltScale,
+  });
+
+  return {
+    baselineFrameIndex,
+    spine1Direction: directionWithBaselineDelta(
+      'Spine1',
+      'Spine2',
+      currentTorsoMotion.spine1Direction,
+      baselineTorsoMotion.spine1Direction,
+    ),
+    spine2Direction: directionWithBaselineDelta(
+      'Spine2',
+      'Neck',
+      currentTorsoMotion.spine2Direction,
+      baselineTorsoMotion.spine2Direction,
+    ),
+    leftShoulderDirection: directionWithBaselineDelta(
+      'LeftShoulder',
+      'LeftArm',
+      currentTorsoMotion.leftShoulderDirection,
+      baselineTorsoMotion.leftShoulderDirection,
+    ),
+    rightShoulderDirection: directionWithBaselineDelta(
+      'RightShoulder',
+      'RightArm',
+      currentTorsoMotion.rightShoulderDirection,
+      baselineTorsoMotion.rightShoulderDirection,
+    ),
+  };
 }
 
 function setBoneTowardDirection(boneName, childName, targetDirectionWorld, options = {}) {
@@ -1467,13 +2289,18 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   } = options;
 
   avatarState.currentFrameData = frameData;
-  avatarState.faceMode = elements.faceMode.value === 'faithful' ? 'faithful' : DEFAULT_FACE_MODE;
+  avatarState.faceMode = DEFAULT_VIEWER_FACE_MODE;
+  const motionMode = readMotionMode();
+  const motionSettings = readMotionSettings();
 
   const pose = frameData.people.pose_keypoints_3d;
   const leftHand = frameData.people.hand_left_keypoints_3d;
   const rightHand = frameData.people.hand_right_keypoints_3d;
   const face = frameData.people.face_keypoints_3d;
   renderKeypointPreview(frameData);
+  const sourceContext = syncReferenceVideo(frameData, frameIndex, {
+    playback: options.referencePlayback,
+  });
 
   if (!preserveCurrentPose) {
     resetPose();
@@ -1506,7 +2333,8 @@ function applyFrameData(frameData, frameIndex, options = {}) {
     { sequence: null, correctionProfile: false, correctionMode: null },
   );
   const torsoMotion = computeSharedTorsoMotion(pose, {
-    forwardTiltScale: TORSO_FORWARD_TILT_SCALE,
+    forwardTiltScale: motionSettings.torsoForwardTiltScale,
+    sideTiltScale: motionSettings.torsoSideTiltScale,
   });
   const leftFaceProximity = detectFaceHandProximity(leftHand, face, pose, {
     ...FACE_HAND_PROXIMITY_OPTIONS,
@@ -1518,41 +2346,75 @@ function applyFrameData(frameData, frameIndex, options = {}) {
     state: avatarState.faceHandProximity.right,
     torsoBasis: torsoMotion.torsoBasis,
   });
-  const leftArm = applyTorsoCollisionCorrection(pose, correctedLeftArm, {
-    ...TORSO_COLLISION_OPTIONS,
-    smoothing: preserveCurrentPose ? TORSO_COLLISION_OPTIONS.smoothing : 1,
-    state: avatarState.torsoCollision.left,
+  if (!motionSettings.torsoCollision) {
+    avatarState.torsoCollision.left.active = false;
+    avatarState.torsoCollision.left.pushWorld.set(0, 0, 0);
+    avatarState.torsoCollision.right.active = false;
+    avatarState.torsoCollision.right.pushWorld.set(0, 0, 0);
+  }
+  const leftCollisionArm = motionSettings.torsoCollision
+    ? applyTorsoCollisionCorrection(pose, correctedLeftArm, {
+      ...TORSO_COLLISION_OPTIONS,
+      smoothing: preserveCurrentPose ? TORSO_COLLISION_OPTIONS.smoothing : 1,
+      state: avatarState.torsoCollision.left,
+      torsoBasis: torsoMotion.torsoBasis,
+      handPoints: leftHand,
+    })
+    : correctedLeftArm;
+  const rightCollisionArm = motionSettings.torsoCollision
+    ? applyTorsoCollisionCorrection(pose, correctedRightArm, {
+      ...TORSO_COLLISION_OPTIONS,
+      smoothing: preserveCurrentPose ? TORSO_COLLISION_OPTIONS.smoothing : 1,
+      state: avatarState.torsoCollision.right,
+      torsoBasis: torsoMotion.torsoBasis,
+      handPoints: rightHand,
+    })
+    : correctedRightArm;
+  const leftArmCorrection = computeFaceRelativeArmCorrection(leftCollisionArm, {
+    face,
+    hand: leftHand,
+    motionSettings,
+    pose,
+    proximity: leftFaceProximity,
     torsoBasis: torsoMotion.torsoBasis,
-    handPoints: leftHand,
   });
-  const rightArm = applyTorsoCollisionCorrection(pose, correctedRightArm, {
-    ...TORSO_COLLISION_OPTIONS,
-    smoothing: preserveCurrentPose ? TORSO_COLLISION_OPTIONS.smoothing : 1,
-    state: avatarState.torsoCollision.right,
+  const rightArmCorrection = computeFaceRelativeArmCorrection(rightCollisionArm, {
+    face,
+    hand: rightHand,
+    motionSettings,
+    pose,
+    proximity: rightFaceProximity,
     torsoBasis: torsoMotion.torsoBasis,
-    handPoints: rightHand,
   });
+  const leftArm = leftArmCorrection.arm;
+  const rightArm = rightArmCorrection.arm;
   const headFaceResult = computeHeadFaceStrategy(frameData, {
     mode: avatarState.faceMode,
-    faceCalibration: null,
+    faceCalibration: faceCalibrationForFrame(frameIndex),
     blinkSync: readBlinkSyncSettings(),
   });
-  const torsoSmoothing = preserveCurrentPose ? Math.min(boneSmoothing, 0.08) : boneSmoothing;
+  const stabilizedFace = stabilizeSentenceFaceMorphs(headFaceResult.morphs, sourceContext);
+  const clampedFaceMorphs = clampFaceMorphs(stabilizedFace.morphs);
+  let faceAttachmentDebug = null;
+  const torsoSmoothing = preserveCurrentPose && !motionSettings.torsoPose
+    ? Math.min(boneSmoothing, 0.08)
+    : boneSmoothing;
+  const torsoPoseTargets = computeRelativeTorsoPoseTargets(frameIndex, torsoMotion, motionSettings);
 
-  if (ENABLE_TORSO_POSE) {
+  if (motionSettings.torsoPose) {
     const spine1Direction = limitedBindRelativeDirection(
       'Spine1',
       'Spine2',
-      torsoMotion.spine1Direction,
-      SAFE_TORSO_TARGET_WEIGHT,
-      SAFE_TORSO_LIMITS.Spine1,
+      torsoPoseTargets.spine1Direction,
+      motionSettings.torsoTargetWeight,
+      motionSettings.torsoLimits.Spine1,
     );
     const spine2Direction = limitedBindRelativeDirection(
       'Spine2',
       'Neck',
-      torsoMotion.spine2Direction,
-      SAFE_TORSO_TARGET_WEIGHT,
-      SAFE_TORSO_LIMITS.Spine2,
+      torsoPoseTargets.spine2Direction,
+      motionSettings.torsoTargetWeight,
+      motionSettings.torsoLimits.Spine2,
     );
 
     setBoneTowardDirection('Spine1', 'Spine2', spine1Direction, {
@@ -1568,31 +2430,149 @@ function applyFrameData(frameData, frameIndex, options = {}) {
     scene.updateMatrixWorld(true);
   }
 
-  if (ENABLE_HEAD_POSE) {
-    applyHeadPose(headFaceResult.headPose, torsoSmoothing);
+  if (motionSettings.shoulderPose) {
+    const leftShoulderDirection = limitedBindRelativeDirection(
+      'LeftShoulder',
+      'LeftArm',
+      torsoPoseTargets.leftShoulderDirection,
+      motionSettings.shoulderPoseWeight,
+      motionSettings.torsoLimits.LeftShoulder,
+    );
+    const rightShoulderDirection = limitedBindRelativeDirection(
+      'RightShoulder',
+      'RightArm',
+      torsoPoseTargets.rightShoulderDirection,
+      motionSettings.shoulderPoseWeight,
+      motionSettings.torsoLimits.RightShoulder,
+    );
+
+    setBoneTowardDirection('LeftShoulder', 'LeftArm', leftShoulderDirection, {
+      smoothing: torsoSmoothing,
+      bindBlend: torsoMotion.shoulderBindBlend * 0.25,
+    });
+    setBoneTowardDirection('RightShoulder', 'RightArm', rightShoulderDirection, {
+      smoothing: torsoSmoothing,
+      bindBlend: torsoMotion.shoulderBindBlend * 0.25,
+    });
+    scene.updateMatrixWorld(true);
+  }
+
+  if (motionSettings.headPose) {
+    applyHeadPose(headFaceResult.headPose, torsoSmoothing, {
+      limits: motionSettings.headLimits,
+      weight: motionSettings.headPoseWeight,
+    });
   }
   scene.updateMatrixWorld(true);
+
+  if (!shouldUseModelDefaultFace()) {
+    applyMorphMap(clampedFaceMorphs, morphSmoothing);
+    faceAttachmentDebug = applyRigidFaceAttachments(clampedFaceMorphs, morphSmoothing);
+    scene.updateMatrixWorld(true);
+  }
 
   const leftIkDirections = solveAvatarArmIkDirections('Left', leftShoulder, leftArm.elbow, leftArm.wrist, pose);
   const rightIkDirections = solveAvatarArmIkDirections('Right', rightShoulder, rightArm.elbow, rightArm.wrist, pose);
   const leftIkWeight = Math.max(
-    twoHandContact.strength * TWO_HAND_IK_WEIGHT,
-    leftFaceProximity.strength * FACE_HAND_IK_WEIGHT,
-    avatarState.torsoCollision.left.active ? TORSO_CONTACT_IK_WEIGHT : 0,
+    motionSettings.baseIkWeight,
+    twoHandContact.strength * motionSettings.twoHandIkWeight,
+    leftFaceProximity.strength * motionSettings.faceHandIkWeight,
+    avatarState.torsoCollision.left.active ? motionSettings.torsoContactIkWeight : 0,
   );
   const rightIkWeight = Math.max(
-    twoHandContact.strength * TWO_HAND_IK_WEIGHT,
-    rightFaceProximity.strength * FACE_HAND_IK_WEIGHT,
-    avatarState.torsoCollision.right.active ? TORSO_CONTACT_IK_WEIGHT : 0,
+    motionSettings.baseIkWeight,
+    twoHandContact.strength * motionSettings.twoHandIkWeight,
+    rightFaceProximity.strength * motionSettings.faceHandIkWeight,
+    avatarState.torsoCollision.right.active ? motionSettings.torsoContactIkWeight : 0,
   );
   const leftShoulderArmTargetWeight = Math.max(
-    THREE.MathUtils.lerp(FIXED_SHOULDER_ARM_TARGET_WEIGHT, CONTACT_SHOULDER_ARM_TARGET_WEIGHT, twoHandContact.strength),
-    THREE.MathUtils.lerp(FIXED_SHOULDER_ARM_TARGET_WEIGHT, FACE_HAND_SHOULDER_ARM_TARGET_WEIGHT, leftFaceProximity.strength),
+    THREE.MathUtils.lerp(motionSettings.shoulderArmTargetWeight, motionSettings.contactShoulderArmTargetWeight, twoHandContact.strength),
+    THREE.MathUtils.lerp(motionSettings.shoulderArmTargetWeight, motionSettings.faceHandShoulderArmTargetWeight, leftFaceProximity.strength),
   );
   const rightShoulderArmTargetWeight = Math.max(
-    THREE.MathUtils.lerp(FIXED_SHOULDER_ARM_TARGET_WEIGHT, CONTACT_SHOULDER_ARM_TARGET_WEIGHT, twoHandContact.strength),
-    THREE.MathUtils.lerp(FIXED_SHOULDER_ARM_TARGET_WEIGHT, FACE_HAND_SHOULDER_ARM_TARGET_WEIGHT, rightFaceProximity.strength),
+    THREE.MathUtils.lerp(motionSettings.shoulderArmTargetWeight, motionSettings.contactShoulderArmTargetWeight, twoHandContact.strength),
+    THREE.MathUtils.lerp(motionSettings.shoulderArmTargetWeight, motionSettings.faceHandShoulderArmTargetWeight, rightFaceProximity.strength),
   );
+  renderFrameDebug({
+    frame: {
+      json_frame: frameIndex,
+      segment_kind: sourceContext.segment?.kind ?? null,
+      gloss: sourceContext.segment?.gloss ?? null,
+      local_frame: sourceContext.localFrame,
+      source_frame: sourceContext.sourceFrame,
+      source_second: roundDebugValue(sourceContext.sourceSecond),
+      fps: sentenceFps(),
+    },
+    rig_weights: {
+      motion_mode: motionMode,
+      left_ik: roundDebugValue(leftIkWeight),
+      right_ik: roundDebugValue(rightIkWeight),
+      left_shoulder_target: roundDebugValue(leftShoulderArmTargetWeight),
+      right_shoulder_target: roundDebugValue(rightShoulderArmTargetWeight),
+      hand_orientation_weight: roundDebugValue(motionSettings.handOrientationWeight),
+      torso_collision_enabled: motionSettings.torsoCollision,
+      torso_pose_enabled: motionSettings.torsoPose,
+      shoulder_pose_enabled: motionSettings.shoulderPose,
+      head_pose_enabled: motionSettings.headPose,
+      relative_torso_pose: motionSettings.relativeTorsoPose,
+      torso_baseline_frame: torsoPoseTargets.baselineFrameIndex,
+      torso_target_weight: roundDebugValue(motionSettings.torsoTargetWeight),
+      torso_side_tilt_scale: roundDebugValue(motionSettings.torsoSideTiltScale),
+      shoulder_pose_weight: roundDebugValue(motionSettings.shoulderPoseWeight),
+      motion_scale: roundDebugValue(avatarToDatasetScale(pose)),
+      median_dataset_shoulder_width: roundDebugValue(state.motionMetrics?.medianDatasetShoulderWidth),
+    },
+    motion_metrics: {
+      median_dataset_shoulder_width: roundDebugValue(state.motionMetrics?.medianDatasetShoulderWidth),
+      left_upper_arm: roundDebugValue(state.motionMetrics?.medianLeftUpperArmLength),
+      left_forearm: roundDebugValue(state.motionMetrics?.medianLeftForearmLength),
+      right_upper_arm: roundDebugValue(state.motionMetrics?.medianRightUpperArmLength),
+      right_forearm: roundDebugValue(state.motionMetrics?.medianRightForearmLength),
+    },
+    contacts: {
+      two_hand: {
+        active: twoHandContact.active,
+        strength: roundDebugValue(twoHandContact.strength),
+        min_distance: roundDebugValue(twoHandContact.minDistance),
+      },
+      face_hand_left: {
+        active: leftFaceProximity.active,
+        strength: roundDebugValue(leftFaceProximity.strength),
+        forward_delta: roundDebugValue(leftFaceProximity.forwardDelta),
+      },
+      face_hand_right: {
+        active: rightFaceProximity.active,
+        strength: roundDebugValue(rightFaceProximity.strength),
+        forward_delta: roundDebugValue(rightFaceProximity.forwardDelta),
+      },
+      torso_collision_left: {
+        active: avatarState.torsoCollision.left.active,
+        push: vectorDebugValue(avatarState.torsoCollision.left.pushWorld),
+      },
+      torso_collision_right: {
+        active: avatarState.torsoCollision.right.active,
+        push: vectorDebugValue(avatarState.torsoCollision.right.pushWorld),
+      },
+    },
+    arm_correction: {
+      left: leftArmCorrection.debug,
+      right: rightArmCorrection.debug,
+    },
+    torso_pose: {
+      raw_spine1_direction: vectorDebugValue(torsoMotion.spine1Direction),
+      raw_spine2_direction: vectorDebugValue(torsoMotion.spine2Direction),
+      target_spine1_direction: vectorDebugValue(torsoPoseTargets.spine1Direction),
+      target_spine2_direction: vectorDebugValue(torsoPoseTargets.spine2Direction),
+      target_left_shoulder_direction: vectorDebugValue(torsoPoseTargets.leftShoulderDirection),
+      target_right_shoulder_direction: vectorDebugValue(torsoPoseTargets.rightShoulderDirection),
+    },
+    head_pose: Object.fromEntries(
+      Object.entries(headFaceResult.headPose ?? {}).map(([key, value]) => [key, roundDebugValue(value)]),
+    ),
+    face_stabilization: stabilizedFace.debug,
+    face_attachments: faceAttachmentDebug,
+    face_signals: headFaceResult.debug?.faceSignals ?? null,
+  });
   const leftUpperDirection = blendIkDirection(fixedShoulderArmDirection(
     'LeftArm',
     'LeftForeArm',
@@ -1641,7 +2621,10 @@ function applyFrameData(frameData, frameIndex, options = {}) {
       getKeypoint3D(leftHand, 5),
       getKeypoint3D(leftHand, 9),
       getKeypoint3D(leftHand, 13),
-      { smoothing: boneSmoothing },
+      {
+        orientationWeight: motionSettings.handOrientationWeight,
+        smoothing: boneSmoothing,
+      },
     );
   }
   if (hasReliableHandBasis(rightHand)) {
@@ -1651,16 +2634,16 @@ function applyFrameData(frameData, frameIndex, options = {}) {
       getKeypoint3D(rightHand, 5),
       getKeypoint3D(rightHand, 9),
       getKeypoint3D(rightHand, 13),
-      { smoothing: boneSmoothing },
+      {
+        orientationWeight: motionSettings.handOrientationWeight,
+        smoothing: boneSmoothing,
+      },
     );
   }
   scene.updateMatrixWorld(true);
 
   applyFingerChainsFromFrame('Left', leftHand, { smoothing: boneSmoothing });
   applyFingerChainsFromFrame('Right', rightHand, { smoothing: boneSmoothing });
-  if (!shouldUseModelDefaultFace()) {
-    applyMorphMap(clampFaceMorphs(headFaceResult.morphs), morphSmoothing);
-  }
 
   state.currentFrameIndex = frameIndex;
   elements.frameRange.value = String(frameIndex);
@@ -1683,6 +2666,8 @@ function stopPlayback() {
     window.cancelAnimationFrame(state.playbackAnimationFrame);
     state.playbackAnimationFrame = null;
   }
+  elements.referenceVideo?.pause();
+  state.referencePlaybackKey = null;
 }
 
 function showBindPose() {
@@ -1694,6 +2679,8 @@ function showBindPose() {
   elements.frameRange.value = '0';
   elements.frameNumber.value = '0';
   clearKeypointPreview('T pose');
+  clearReferenceComparison('T pose');
+  renderFrameDebug(null);
   setStatus('T pose');
 }
 
@@ -1704,6 +2691,7 @@ function playSentence() {
   }
 
   stopPlayback();
+  const motionSettings = readMotionSettings();
   state.playbackStartedAt = performance.now();
 
   const tick = () => {
@@ -1713,8 +2701,9 @@ function playSentence() {
     if (nextFrame >= frames.length) {
       showFrame(frames.length - 1, {
         preserveCurrentPose: true,
-        boneSmoothing: 0.35,
-        morphSmoothing: 0.18,
+        boneSmoothing: motionSettings.playbackBoneSmoothing,
+        morphSmoothing: motionSettings.playbackMorphSmoothing,
+        referencePlayback: false,
       });
       stopPlayback();
       return;
@@ -1722,13 +2711,16 @@ function playSentence() {
 
     showFrame(nextFrame, {
       preserveCurrentPose: true,
-      boneSmoothing: 0.35,
-      morphSmoothing: 0.18,
+      boneSmoothing: motionSettings.playbackBoneSmoothing,
+      morphSmoothing: motionSettings.playbackMorphSmoothing,
+      referencePlayback: true,
     });
     state.playbackAnimationFrame = window.requestAnimationFrame(tick);
   };
 
-  showFrame(0);
+  showFrame(0, {
+    referencePlayback: true,
+  });
   state.playbackAnimationFrame = window.requestAnimationFrame(tick);
 }
 
@@ -1749,7 +2741,6 @@ function setupEvents() {
   elements.resetPose.addEventListener('click', showBindPose);
   elements.transitionFrames.addEventListener('change', () => rebuildSentence().catch((error) => setStatus(error.message)));
   elements.useInterpolation.addEventListener('change', () => rebuildSentence().catch((error) => setStatus(error.message)));
-  elements.faceMode.addEventListener('change', () => showFrame(state.currentFrameIndex));
   elements.blinkSyncMode.addEventListener('change', applyBlinkSyncSettings);
   elements.blinkSyncThreshold.addEventListener('input', applyBlinkSyncSettings);
   elements.frameRange.addEventListener('input', () => {
@@ -1778,6 +2769,16 @@ function setupEvents() {
     input.addEventListener('change', () => applyRenderFitSettings());
   });
   elements.resetRenderFit.addEventListener('click', resetRenderFitSettings);
+  elements.toggleReferencePanel?.addEventListener('click', () => {
+    const collapsed = elements.referencePanel?.classList.toggle('is-collapsed');
+    elements.toggleReferencePanel.textContent = collapsed ? 'Show' : 'Hide';
+  });
+  elements.copyFrameDebug?.addEventListener('click', () => {
+    navigator.clipboard?.writeText(elements.frameDebug?.textContent ?? '');
+  });
+  elements.referenceVideo?.addEventListener('loadeddata', () => {
+    setReferenceEmpty('', true);
+  });
   setupKeypointPreviewResizing();
   elements.wordSearch.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
@@ -1994,6 +2995,10 @@ function onResize() {
     const rect = elements.keypointPreviewPanel.getBoundingClientRect();
     setKeypointPreviewPanelSize(rect.width, rect.height);
   }
+  const frame = sentenceFrames()[state.currentFrameIndex];
+  if (!frame) {
+    setReferenceEmpty('No reference video');
+  }
 }
 
 window.addEventListener('resize', onResize);
@@ -2010,6 +3015,8 @@ setRenderFitControls(lookState.renderFit);
 applyRenderFitSettings({ updateMaterials: false });
 applyCameraView(DEFAULT_CAMERA_VIEW);
 clearKeypointPreview('No sentence');
+clearReferenceComparison('No sentence');
+renderFrameDebug(null);
 renderSelectedWords();
 renderSentenceMeta();
 loadDictionary().catch((error) => {
