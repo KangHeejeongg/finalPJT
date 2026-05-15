@@ -3,6 +3,7 @@ import test from 'node:test';
 import * as THREE from 'three';
 import {
   applyTorsoCollisionCorrection,
+  computeSharedTorsoMotion,
   computeCanonicalWristTarget,
   detectFaceHandProximity,
   detectTwoHandContact,
@@ -155,6 +156,34 @@ test('torso collision does not push a hand outside chest side bounds', () => {
   );
 
   assert.deepEqual(corrected.wrist.toArray(), [2, 0, 0]);
+});
+
+test('torso side tilt scale damps lateral sway while keeping forward tilt', () => {
+  const pose = flatKeypoints(18);
+  setPoint(pose, 1, 0, -1, 0);
+  setPoint(pose, 2, -0.5, 0, 0);
+  setPoint(pose, 5, 0.5, 0, 0);
+  setPoint(pose, 8, 0, 0, 0);
+  const tiltedBasis = {
+    forward: new THREE.Vector3(0, 0, 1),
+    horizontalForward: new THREE.Vector3(0, 0, 1),
+    side: new THREE.Vector3(1, 0, 0),
+    up: new THREE.Vector3(0.16, 0.98, 0.08).normalize(),
+  };
+
+  const full = computeSharedTorsoMotion(pose, {
+    buildTorsoBasisFromPose3D: () => tiltedBasis,
+    forwardTiltScale: 0.65,
+    sideTiltScale: 1.05,
+  });
+  const damped = computeSharedTorsoMotion(pose, {
+    buildTorsoBasisFromPose3D: () => tiltedBasis,
+    forwardTiltScale: 0.65,
+    sideTiltScale: 0.45,
+  });
+
+  assert.ok(Math.abs(damped.controlledHorizontalTilt.x) < Math.abs(full.controlledHorizontalTilt.x) * 0.5);
+  assert.equal(damped.controlledHorizontalTilt.z, full.controlledHorizontalTilt.z);
 });
 
 test('two-bone IK produces directions that reach the target with avatar limb lengths', () => {
