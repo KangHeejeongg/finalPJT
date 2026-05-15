@@ -5,6 +5,8 @@ import { Fragment, useCallback, useMemo, useState } from 'react';
 import { ActionBar } from '@/components/action/ActionBar';
 import { ActionButton } from '@/components/action/ActionButton';
 import { AvatarThreeRenderer } from '@/components/avatar/AvatarThreeRenderer';
+import { PageLayout } from '@/components/layout/PageLayout';
+import { StatusBar } from '@/components/layout/StatusBar';
 import { AvatarVideoPlayer } from '@/components/shared/AvatarVideoPlayer';
 import { SignerAvatarStage } from '@/components/signer/SignerAvatarStage';
 import {
@@ -12,8 +14,6 @@ import {
   SignerSpeedPills,
 } from '@/components/signer/SignerSpeedPills';
 import { SignerStateBadge } from '@/components/signer/SignerStateBadge';
-import { PageLayout } from '@/components/layout/PageLayout';
-import { StatusBar } from '@/components/layout/StatusBar';
 import { useFlow } from '@/hooks/useFlow';
 import type { ViewerFrame } from '@/lib/avatar-renderer/avatarTypes';
 import { normalizeAvatarPayload } from '@/lib/avatar-renderer/normalizeAvatarPayload';

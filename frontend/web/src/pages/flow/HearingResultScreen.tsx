@@ -3,11 +3,8 @@ import { Fragment, useState } from 'react';
 
 import { ActionBar } from '@/components/action/ActionBar';
 import { ActionButton } from '@/components/action/ActionButton';
+import { type PlaybackSpeed, SpeedPills } from '@/components/hearing/SpeedPills';
 import { StateBadge } from '@/components/hearing/StateBadge';
-import {
-  type PlaybackSpeed,
-  SpeedPills,
-} from '@/components/hearing/SpeedPills';
 import { VoicePlayer } from '@/components/hearing/VoicePlayer';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBar } from '@/components/layout/StatusBar';
