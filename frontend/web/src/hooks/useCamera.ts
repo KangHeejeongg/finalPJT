@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+// jetson `useCamera` 의 web 어댑테이션.
+// 변경: videoRef 를 인자로 받음 (이전엔 hook 이 자체 ref 를 만들어 리턴). 이유는 두 가지:
+//   1) useMediaPipeKeypoints 와 동일한 video element 를 공유하기 위해 외부에서 ref 를 주입받는 패턴이 더 자연스러움.
+//   2) hook 리턴 객체에 RefObject 를 두면 eslint-plugin-react-hooks v7 의 `react-hooks/refs` 룰이
+//      "ref-tainted object" 로 판정해 render 중 모든 property 접근을 막아버림.
+import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 
 export type CameraStatus = 'idle' | 'requesting' | 'ready' | 'denied' | 'error';
 
 type UseCameraResult = {
   status: CameraStatus;
   errorMessage: string | null;
-  videoRef: React.RefObject<HTMLVideoElement | null>;
   requestStream: () => Promise<MediaStream | null>;
   releaseStream: () => void;
 };
@@ -16,10 +20,9 @@ const VIDEO_CONSTRAINTS: MediaTrackConstraints = {
   frameRate: { ideal: 30 },
 };
 
-export const useCamera = (): UseCameraResult => {
+export const useCamera = (videoRef: RefObject<HTMLVideoElement | null>): UseCameraResult => {
   const [status, setStatus] = useState<CameraStatus>('idle');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   const releaseStream = useCallback(() => {
@@ -31,7 +34,7 @@ export const useCamera = (): UseCameraResult => {
       videoRef.current.srcObject = null;
     }
     setStatus('idle');
-  }, []);
+  }, [videoRef]);
 
   const requestStream = useCallback(async (): Promise<MediaStream | null> => {
     if (streamRef.current) {
@@ -71,7 +74,7 @@ export const useCamera = (): UseCameraResult => {
       }
       return null;
     }
-  }, []);
+  }, [videoRef]);
 
   useEffect(() => {
     return () => {
@@ -82,5 +85,5 @@ export const useCamera = (): UseCameraResult => {
     };
   }, []);
 
-  return { status, errorMessage, videoRef, requestStream, releaseStream };
+  return { status, errorMessage, requestStream, releaseStream };
 };

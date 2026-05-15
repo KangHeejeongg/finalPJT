@@ -12,8 +12,8 @@ import { StateBadge } from '@/components/hearing/StateBadge';
 import { Waveform } from '@/components/hearing/Waveform';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBar } from '@/components/layout/StatusBar';
-import { useFlow } from '@/hooks/useFlow';
 import { useAudioLevels } from '@/hooks/useAudioLevels';
+import { useFlow } from '@/hooks/useFlow';
 import { useMicrophone } from '@/hooks/useMicrophone';
 
 const MIC_MAX_DURATION_SEC = 60;
@@ -87,9 +87,9 @@ export const HearingInputScreen = () => {
 
   // mic.status === 'denied' → 권한 거부. fallback 모달 띄움.
   useEffect(() => {
-    if (mic.status === 'denied' || mic.status === 'error') {
-      setPermissionFallback(true);
-    }
+    // mic.status 변경에 따라 fallback 모달 노출 — 외부 hook state 변화를 trigger 로 받는 의도된 패턴.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (mic.status === 'denied' || mic.status === 'error') setPermissionFallback(true);
   }, [mic.status]);
 
   return (
