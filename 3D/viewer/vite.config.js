@@ -11,10 +11,15 @@ export default defineConfig(({ mode }) => {
     env.VITE_WORD_DATA_ROOT ??
     env.THREE_D_WORDS_ROOT ??
     resolve(__dirname, '../../../word_dic');
+  const referenceVideoRoot =
+    env.VITE_REFERENCE_VIDEO_ROOT ??
+    env.THREE_D_REFERENCE_VIDEO_ROOT ??
+    resolve(__dirname, '../../../수어 영상/1.Training/[원천]01_real_word_video/word');
 
   return {
     plugins: [
       externalStaticPlugin('/words', wordRoot),
+      externalStaticPlugin('/reference-videos', referenceVideoRoot),
       wordIndexPlugin('/words-index.json', wordRoot),
     ],
     server: {
@@ -22,6 +27,7 @@ export default defineConfig(({ mode }) => {
         allow: [
           __dirname,
           wordRoot,
+          referenceVideoRoot,
         ],
       },
     },
@@ -67,7 +73,39 @@ function externalStaticPlugin(urlPrefix, rootDir) {
             return;
           }
 
+          res.setHeader('Accept-Ranges', 'bytes');
           res.setHeader('Content-Type', contentTypeFor(filePath));
+
+          const range = req.headers.range;
+          if (range) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+
+            if (!match) {
+              res.statusCode = 416;
+              res.setHeader('Content-Range', `bytes */${stats.size}`);
+              res.end();
+              return;
+            }
+
+            const start = match[1] ? Number(match[1]) : 0;
+            const end = match[2] ? Number(match[2]) : stats.size - 1;
+            const boundedEnd = Math.min(end, stats.size - 1);
+
+            if (!Number.isFinite(start) || start > boundedEnd || start >= stats.size) {
+              res.statusCode = 416;
+              res.setHeader('Content-Range', `bytes */${stats.size}`);
+              res.end();
+              return;
+            }
+
+            res.statusCode = 206;
+            res.setHeader('Content-Range', `bytes ${start}-${boundedEnd}/${stats.size}`);
+            res.setHeader('Content-Length', String(boundedEnd - start + 1));
+            fs.createReadStream(filePath, { start, end: boundedEnd }).pipe(res);
+            return;
+          }
+
+          res.setHeader('Content-Length', String(stats.size));
           fs.createReadStream(filePath).pipe(res);
         });
       });
@@ -127,6 +165,7 @@ function buildWordIndex(rootDir) {
           gloss,
           file: entry.name,
           path: `/words/${encodeURIComponent(entry.name)}`,
+          referenceVideoRef: `${entry.name.slice(0, -'.json'.length)}.mp4`,
           fps: Number(payload.fps) || 30,
           frameCount: payload.frames.length,
           dataset: payload.source?.dataset ?? null,
@@ -186,6 +225,10 @@ function contentTypeFor(filePath) {
 
   if (extension === '.glb') {
     return 'model/gltf-binary';
+  }
+
+  if (extension === '.mp4') {
+    return 'video/mp4';
   }
 
   return 'application/octet-stream';
