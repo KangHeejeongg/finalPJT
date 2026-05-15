@@ -6,8 +6,8 @@ import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
 import { NetworkErrorToast } from '@/components/feedback/NetworkErrorToast';
 import { RecognitionErrorModal } from '@/components/feedback/RecognitionErrorModal';
 import { DeviceFrame } from '@/components/layout/DeviceFrame';
-import { FlowProvider } from '@/contexts/FlowProvider';
 import type { FlowEntry } from '@/contexts/FlowMachine';
+import { FlowProvider } from '@/contexts/FlowProvider';
 import { useFlow } from '@/hooks/useFlow';
 import { useFlowSystemPolicy } from '@/hooks/useFlowSystemPolicy';
 

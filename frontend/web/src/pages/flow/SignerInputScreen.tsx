@@ -36,8 +36,12 @@ export const SignerInputScreen = () => {
   const { state, dispatch, setPendingSignFrames } = useFlow();
   const isRecording = state === 'signer_recording';
 
-  const camera = useCamera();
-  const mp = useMediaPipeKeypoints(camera.videoRef);
+  // video element 의 ref 를 우리가 소유하고 useCamera/useMediaPipeKeypoints 양쪽에 주입.
+  // (useCamera 가 RefObject 를 리턴하면 ref-tainted 객체가 되어 lint react-hooks/refs 룰이
+  // 모든 property 접근을 막아버리는 문제를 우회 — useCamera 시그니처 자체를 인자형으로 바꿈)
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const camera = useCamera(videoRef);
+  const mp = useMediaPipeKeypoints(videoRef);
   const detection = useSignerDetectionState(
     mp.isDetecting && camera.status === 'ready',
     mp.latestFrameRef,
@@ -57,9 +61,9 @@ export const SignerInputScreen = () => {
 
   // 권한 거부/실패 시 fallback 모달
   useEffect(() => {
-    if (camera.status === 'denied' || camera.status === 'error') {
-      setPermissionFallback(true);
-    }
+    // camera.status 변경에 따라 fallback 모달 노출 — 외부 hook state 변화를 trigger 로 받는 의도된 패턴.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (camera.status === 'denied' || camera.status === 'error') setPermissionFallback(true);
   }, [camera.status]);
 
   // recording 진입 시 <video> 가 새로 마운트됨 — useCamera 가 들고있는 stream 을
@@ -94,9 +98,10 @@ export const SignerInputScreen = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detection.isStable, isRecording]);
 
-  // REC 타이머 — extraction 중일 때만
+  // REC 타이머 — extraction 중일 때만. mp.isExtracting 변화 동기화이므로 의도된 set.
   useEffect(() => {
     if (!mp.isExtracting) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setRecSeconds(0);
       return;
     }
@@ -239,7 +244,7 @@ export const SignerInputScreen = () => {
 
             <div className="relative flex flex-1 items-center justify-center overflow-hidden bg-[#1a1a18]">
               <video
-                ref={camera.videoRef}
+                ref={videoRef}
                 autoPlay
                 playsInline
                 muted
@@ -296,8 +301,7 @@ export const SignerInputScreen = () => {
         tone="signer"
         title={'카메라를 사용할 수 없어요'}
         description={
-          camera.errorMessage ??
-          '브라우저 주소창의 잠금 아이콘에서\n카메라 권한을 허용한 뒤 다시 시도해주세요.'
+          error ?? '브라우저 주소창의 잠금 아이콘에서\n카메라 권한을 허용한 뒤 다시 시도해주세요.'
         }
         onRetry={() => {
           setPermissionFallback(false);
