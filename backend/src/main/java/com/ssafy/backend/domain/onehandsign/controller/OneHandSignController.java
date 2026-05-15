@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
-@RequestMapping("/api/one-hand-signs")
+@RequestMapping("/one-hand-signs")
 @RequiredArgsConstructor
 @Slf4j
 public class OneHandSignController {
