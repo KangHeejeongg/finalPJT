@@ -52,8 +52,12 @@ export const useFlowSystemPolicy = () => {
   const { state } = useFlow();
   const [confirmVisible, setConfirmVisible] = useState(false);
 
+  // popstate 핸들러가 항상 최신 state 를 읽을 수 있도록 ref 로 보관.
+  // render 중 ref 변형 금지 룰(react-hooks/refs) 회피를 위해 useEffect 동기화.
   const stateRef = useRef(state);
-  stateRef.current = state;
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
 
   // 브라우저 뒤로가기(popstate). needsConfirm 상태면 history.pushState로 한 번 더 막고 모달 띄움.
   useEffect(() => {
