@@ -39,6 +39,7 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Speech-to-text transcription failed."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress("speech_to_sign.audio", "stt", timer, audio_path=str(audio_path))
         result = self._run_pipeline(korean, timer)
         result["source_audio"] = str(audio_path)
         return result
@@ -67,6 +68,13 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to translate Korean text into glosses."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.video",
+            "korean_to_gloss",
+            timer,
+            text_length=len(korean),
+            gloss_count=len(glosses),
+        )
 
         if not glosses:
             raise PipelineStageError(
@@ -91,6 +99,14 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to resolve gloss clips."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.video",
+            "clip_planning",
+            timer,
+            resolved=len(plan["resolved_glosses"]),
+            missing=len(plan["missing_glosses"]),
+            clip_count=len(plan["clip_paths"]),
+        )
 
         if not plan["clip_paths"]:
             raise PipelineStageError(
@@ -118,6 +134,12 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to compose the output sign video."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.video",
+            "video_compose",
+            timer,
+            output_path=str(output_path),
+        )
 
         if video_path is None or not video_path.exists():
             raise PipelineStageError(
@@ -138,6 +160,18 @@ class SpeechToSignService:
             logger.warning(f"[speech_to_sign.video] Missing glosses in Word DB: {missing}")
         logger.debug(f"[speech_to_sign.video] Resolved glosses: {resolved}")
 
+        timings = timer.finish()
+        logger.info(
+            "[speech_to_sign.video] summary | total=%0.3fs | korean_to_gloss=%0.3fs | clip_planning=%0.3fs | video_compose=%0.3fs | glosses=%d | resolved=%d | missing=%d",
+            timings.get("total", 0.0),
+            timings.get("korean_to_gloss", 0.0),
+            timings.get("clip_planning", 0.0),
+            timings.get("video_compose", 0.0),
+            len(glosses),
+            len(resolved),
+            len(missing),
+        )
+
         return {
             "korean": korean,
             "glosses": glosses,
@@ -147,7 +181,7 @@ class SpeechToSignService:
             "resolved_glosses": resolved,
             "missing_glosses": missing,
             "coverage": coverage,
-            "timings": timer.finish(),
+            "timings": timings,
         }
 
     def _run_keypoint_pipeline(self, korean: str, timer: PipelineTimer) -> dict:
@@ -174,6 +208,13 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to translate Korean text into glosses."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.keypoints",
+            "korean_to_gloss",
+            timer,
+            text_length=len(korean),
+            gloss_count=len(glosses),
+        )
 
         if not glosses:
             raise PipelineStageError(
@@ -196,6 +237,14 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to generate keypoint payload."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.keypoints",
+            "keypoint_payload",
+            timer,
+            resolved=len(keypoint_result["resolved_glosses"]),
+            missing=len(keypoint_result["missing_glosses"]),
+            frame_count=len(keypoint_payload.get("frames", [])),
+        )
 
         keypoint_path = self.container.new_json_path()
         with timer.step("keypoint_save"):
@@ -211,6 +260,12 @@ class SpeechToSignService:
                     message=_describe_exception(exc, "Failed to save keypoint payload."),
                     status_code=500,
                 ) from exc
+        _log_pipeline_progress(
+            "speech_to_sign.keypoints",
+            "keypoint_save",
+            timer,
+            output_path=str(keypoint_path),
+        )
 
         resolved = keypoint_result["resolved_glosses"]
         missing = keypoint_result["missing_glosses"]
@@ -223,6 +278,19 @@ class SpeechToSignService:
             logger.warning(f"[speech_to_sign.keypoints] Missing glosses in Word Dic: {missing}")
         logger.debug(f"[speech_to_sign.keypoints] Resolved glosses: {resolved}")
 
+        timings = timer.finish()
+        logger.info(
+            "[speech_to_sign.keypoints] summary | total=%0.3fs | korean_to_gloss=%0.3fs | keypoint_payload=%0.3fs | keypoint_save=%0.3fs | glosses=%d | resolved=%d | missing=%d | frames=%d",
+            timings.get("total", 0.0),
+            timings.get("korean_to_gloss", 0.0),
+            timings.get("keypoint_payload", 0.0),
+            timings.get("keypoint_save", 0.0),
+            len(glosses),
+            len(resolved),
+            len(missing),
+            len(keypoint_payload.get("frames", [])),
+        )
+
         return {
             "korean": korean,
             "glosses": glosses,
@@ -233,7 +301,7 @@ class SpeechToSignService:
             "resolved_glosses": resolved,
             "missing_glosses": missing,
             "coverage": coverage,
-            "timings": timer.finish(),
+            "timings": timings,
         }
 
 
@@ -247,3 +315,25 @@ def _describe_exception(exc: Exception, default_message: str) -> str:
         return message
 
     return default_message
+
+
+def _log_pipeline_progress(
+    pipeline_name: str,
+    step_name: str,
+    timer: PipelineTimer,
+    **metadata: object,
+) -> None:
+    timings = timer.snapshot()
+    step_time = timings.get(step_name)
+    elapsed = timings.get("elapsed", 0.0)
+    meta = ""
+    if metadata:
+        meta = " | " + " ".join(f"{key}={value}" for key, value in metadata.items())
+    logger.info(
+        "[%s] step=%s | took=%0.3fs | elapsed=%0.3fs%s",
+        pipeline_name,
+        step_name,
+        step_time if step_time is not None else 0.0,
+        elapsed,
+        meta,
+    )

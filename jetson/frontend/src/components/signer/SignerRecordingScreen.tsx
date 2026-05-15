@@ -172,7 +172,7 @@ export const SignerRecordingScreen = ({ dispatch }: Props) => {
         </div>
       </div>
 
-      <ActionBar layout="split-1-2">
+      <ActionBar layout="split">
         <ActionButton
           variant="neutral"
           className="w-full"

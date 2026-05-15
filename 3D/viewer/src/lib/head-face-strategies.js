@@ -69,11 +69,13 @@ const STRATEGY_CONFIG = {
       squintDeadzone: 0.14,
       squintScale: 0.35,
       wideDeadzone: 0.16,
-      wideScale: 0.4,
-      browDeadzone: 0.16,
-      browScale: 0.72,
+      wideScale: 0.2,
+      browDeadzone: 0.58,
+      browScale: 0.34,
+      browUpMax: 0.08,
+      browDownMax: 0.12,
       mouthOpenDeadzone: 0.16,
-      mouthOpenScale: 0.42,
+      mouthOpenScale: 0.3,
       jawOpenDeadzone: 0.22,
       jawOpenScale: 0.28,
       puckerDeadzone: 0.14,
@@ -127,8 +129,10 @@ const STRATEGY_CONFIG = {
       squintScale: 0.62,
       wideDeadzone: 0.1,
       wideScale: 0.68,
-      browDeadzone: 0.1,
-      browScale: 0.95,
+      browDeadzone: 0.38,
+      browScale: 0.48,
+      browUpMax: 0.12,
+      browDownMax: 0.16,
       mouthOpenDeadzone: 0.12,
       mouthOpenScale: 0.6,
       jawOpenDeadzone: 0.18,
@@ -869,18 +873,42 @@ function solveHeadPose(headFeatures, mode) {
   };
 }
 
-function solveFaceMorphs(faceSignals, mode) {
+function syncBlinkMorphs(left, right, options = {}) {
+  const mode = options.mode ?? 'off';
+
+  if (mode === 'average') {
+    const synced = (left + right) * 0.5;
+    return { left: synced, right: synced };
+  }
+
+  if (mode === 'threshold') {
+    const threshold = Number.isFinite(options.threshold) ? Math.max(0, options.threshold) : 0.12;
+
+    if (Math.abs(left - right) > threshold) {
+      const synced = (left + right) * 0.5;
+      return { left: synced, right: synced };
+    }
+  }
+
+  return { left, right };
+}
+
+function solveFaceMorphs(faceSignals, mode, options = {}) {
   const config = STRATEGY_CONFIG[mode].morph;
-  const blinkLeft = styleSignal(faceSignals.blinkLeftRaw, {
+  let blinkLeft = styleSignal(faceSignals.blinkLeftRaw, {
     deadzone: config.blinkDeadzone,
     exponent: config.blinkExponent,
     scale: config.blinkScale,
   });
-  const blinkRight = styleSignal(faceSignals.blinkRightRaw, {
+  let blinkRight = styleSignal(faceSignals.blinkRightRaw, {
     deadzone: config.blinkDeadzone,
     exponent: config.blinkExponent,
     scale: config.blinkScale,
   });
+  const syncedBlink = syncBlinkMorphs(blinkLeft, blinkRight, options.blinkSync);
+  blinkLeft = syncedBlink.left;
+  blinkRight = syncedBlink.right;
+
   const eyeSquintLeft = Math.max(
     0,
     styleSignal(faceSignals.squintLeftRaw, {
@@ -933,6 +961,8 @@ function solveFaceMorphs(faceSignals, mode) {
   const mouthLowerDownRawRight = clamp01(faceSignals.lowerLipPullRightRaw * largeOpenGate);
   const mouthUpperUpRawLeft = clamp01(faceSignals.upperLipRaiseLeftRaw * largeOpenGate);
   const mouthUpperUpRawRight = clamp01(faceSignals.upperLipRaiseRightRaw * largeOpenGate);
+  const browUpMax = config.browUpMax ?? config.browScale;
+  const browDownMax = config.browDownMax ?? config.browScale * 0.8;
 
   return {
     mouthOpen: styleSignal(mouthOpenRaw, {
@@ -986,31 +1016,31 @@ function solveFaceMorphs(faceSignals, mode) {
     eyeSquintRight,
     eyeWideLeft,
     eyeWideRight,
-    browInnerUp: styleSignal(faceSignals.browInnerUpRaw, {
+    browInnerUp: Math.min(browUpMax, styleSignal(faceSignals.browInnerUpRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browOuterUpLeft: styleSignal(faceSignals.browOuterUpLeftRaw, {
+    })),
+    browOuterUpLeft: Math.min(browUpMax, styleSignal(faceSignals.browOuterUpLeftRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browOuterUpRight: styleSignal(faceSignals.browOuterUpRightRaw, {
+    })),
+    browOuterUpRight: Math.min(browUpMax, styleSignal(faceSignals.browOuterUpRightRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.2,
       scale: config.browScale,
-    }),
-    browDownLeft: styleSignal(faceSignals.browDownLeftRaw, {
+    })),
+    browDownLeft: Math.min(browDownMax, styleSignal(faceSignals.browDownLeftRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.15,
       scale: config.browScale * 0.8,
-    }),
-    browDownRight: styleSignal(faceSignals.browDownRightRaw, {
+    })),
+    browDownRight: Math.min(browDownMax, styleSignal(faceSignals.browDownRightRaw, {
       deadzone: config.browDeadzone,
       exponent: 1.15,
       scale: config.browScale * 0.8,
-    }),
+    })),
     mouthSmileLeft: styleSignal(faceSignals.smileLeftRaw, {
       deadzone: config.smileDeadzone,
       exponent: 1.18,
@@ -1127,7 +1157,9 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
   const calibratedHead = headFeatures ? applyHeadCalibration(headFeatures, calibration) : null;
   const calibratedFace = faceFeatures ? applyFaceCalibration(faceFeatures, calibration) : null;
   const headPose = calibratedHead ? solveHeadPose(calibratedHead, mode) : zeroHeadPose();
-  const morphs = calibratedFace ? solveFaceMorphs(calibratedFace, mode) : zeroMorphMap();
+  const morphs = calibratedFace ? solveFaceMorphs(calibratedFace, mode, {
+    blinkSync: options.blinkSync,
+  }) : zeroMorphMap();
 
   return {
     headPose,
@@ -1154,6 +1186,8 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
         faceVerticalTilt: headFeatures.faceVerticalTilt,
       } : null,
       faceSignals: calibratedFace ? {
+        blinkLeftRaw: calibratedFace.blinkLeftRaw,
+        blinkRightRaw: calibratedFace.blinkRightRaw,
         lipSeparationRaw: calibratedFace.lipSeparationRaw,
         slightOpenRaw: calibratedFace.slightOpenRaw,
         jawDropRaw: calibratedFace.jawDropRaw,

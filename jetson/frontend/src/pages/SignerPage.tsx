@@ -7,12 +7,13 @@ import { RecognitionErrorModal } from '../components/feedback/RecognitionErrorMo
 import { DeviceFrame } from '../components/layout/DeviceFrame';
 import { PageLayout } from '../components/layout/PageLayout';
 import { StatusBar } from '../components/layout/StatusBar';
-import { SignerDemoPanel } from '../components/signer/SignerDemoPanel';
 import { SignerScreenSwitch } from '../components/signer/SignerScreenSwitch';
 import { SignerStateBadge } from '../components/signer/SignerStateBadge';
 import { SignerProvider } from '../contexts/SignerProvider';
 import { SignerSessionProvider } from '../contexts/SignerSessionProvider';
+import { preloadMediaPipeKeypoints } from '../hooks/useMediaPipeKeypoints';
 import { useSignerSession } from '../hooks/useSignerSession';
+import { preloadAvatarModel } from '../lib/avatar-renderer/avatarModelCache';
 
 // 페이지 전체에 깔리는 배경 — StatusBar 영역까지 동일한 코랄 톤으로 이어지게
 const signerPageBackground =
@@ -30,23 +31,19 @@ const SignerPageContent = () => {
     clearError,
     recognitionError,
     clearRecognitionError,
-    timeoutError,
-    clearTimeoutError,
   } = useSignerSession();
 
   useEffect(() => {
-    void fetch('/models/model.glb', { cache: 'force-cache' }).catch((error) => {
+    void preloadAvatarModel().catch((error) => {
       console.warn('[SignerPage] Failed to preload avatar model.', error);
     });
+    // Jetson 브라우저에서 MediaPipe wasm + landmarker 로딩이 길어 idle 화면 진입 즉시
+    // 백그라운드로 모델을 띄워둔다. 녹화 화면 진입 시 캐시된 인스턴스가 곧바로 사용됨.
+    preloadMediaPipeKeypoints();
   }, []);
 
   const handleRecognitionRetry = () => {
     clearRecognitionError();
-    dispatch({ type: 'START_RECORDING' });
-  };
-
-  const handleTimeoutRetry = () => {
-    clearTimeoutError();
     dispatch({ type: 'START_RECORDING' });
   };
 
@@ -74,25 +71,15 @@ const SignerPageContent = () => {
           />
         }
         notification={notification}
-        footer={<SignerDemoPanel state={state} dispatch={dispatch} />}
       >
         <SignerScreenSwitch state={state} dispatch={dispatch} />
       </PageLayout>
 
       {/* 농인 가독성을 위해 모달 카피는 글로스 형태로 작성.
           평문 원본 ↔ 글로스 매핑:
-            - 타임아웃 title: '응답이 늦어지고 있어요.' → '응답 늦음'
-            - 타임아웃 desc:  '잠시 후 다시 시도해 주세요.' → '잠시 후 / 다시 시도'
             - 인식실패 title: '수어를 인식하지 못했어요.' → '수어 인식 못함'
             - 인식실패 desc:  '화면 안에 상체가 잘 보이도록\n다시 시도해 주세요.' → '화면 / 상체 보이게\n다시 시도' */}
-      {timeoutError ? (
-        <RecognitionErrorModal
-          title="응답 늦음"
-          description={'잠시 후 / 다시 시도'}
-          tone="signer"
-          onConfirm={handleTimeoutRetry}
-        />
-      ) : recognitionError ? (
+      {recognitionError ? (
         <RecognitionErrorModal
           title="수어 인식 못함"
           description={'화면 / 상체 보이게\n다시 시도'}
