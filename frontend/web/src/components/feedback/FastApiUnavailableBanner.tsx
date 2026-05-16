@@ -43,15 +43,15 @@ export const FastApiUnavailableBanner = ({ visible, onDismiss }: FastApiUnavaila
             이는 서비스 오류가 아닌 외부 연산 환경 종료 상태입니다.
           </p>
           <p className="text-text-secondary text-2xl leading-relaxed">
-            자세한 사항은 관리자에게 문의해 주세요.
+            자세한 사항은{' '}
+            <a
+              href={`mailto:${CONTACT_EMAIL}`}
+              className="text-text-primary hover:text-text-primary/80 underline underline-offset-4 transition-colors"
+            >
+              {CONTACT_EMAIL}
+            </a>
+            으로 문의해 주세요.
           </p>
-          <a
-            href={`mailto:${CONTACT_EMAIL}`}
-            className="text-text-primary hover:text-text-primary/80 mt-1 inline-flex items-center gap-2 self-start text-xl underline underline-offset-4 transition-colors"
-          >
-            <span aria-hidden="true">✉</span>
-            {CONTACT_EMAIL}
-          </a>
         </div>
         <button
           type="button"
