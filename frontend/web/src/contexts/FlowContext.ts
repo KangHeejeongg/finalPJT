@@ -23,6 +23,10 @@ export type FlowContextValue = {
   // 네트워크/서버 에러 메시지 — NetworkErrorToast.
   networkErrorMessage: string | null;
   setNetworkErrorMessage: (m: string | null) => void;
+  // 에러 표시 형태 분기 — generic은 기존 Toast, fastapi_unavailable은 하단 카드 배너.
+  // null이면 에러 없음.
+  networkErrorVariant: 'generic' | 'fastapi_unavailable' | null;
+  setNetworkErrorVariant: (v: 'generic' | 'fastapi_unavailable' | null) => void;
   // 인식 실패(빈 결과 등) — ErrorModal.
   recognitionErrorTone: 'hearing' | 'signer' | null;
   setRecognitionErrorTone: (t: 'hearing' | 'signer' | null) => void;
