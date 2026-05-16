@@ -783,6 +783,8 @@ function applyFaceCalibration(features, calibration) {
   const centerSmileRightRaw = mouth?.cornerRight
     ? positiveRelative(features.mouthCornerLiftRightRatio, mouth.cornerRight.neutral, mouth.cornerRight.high, 0.02)
     : remapClamped(features.mouthCornerLiftRightRatio, 0.02, 0.08);
+  const absoluteSmileLeftGate = remapClamped(features.mouthCornerLiftLeftRatio, 0.006, 0.035);
+  const absoluteSmileRightGate = remapClamped(features.mouthCornerLiftRightRatio, 0.006, 0.035);
   const centerFrownLeftRaw = mouth?.cornerLeft
     ? negativeRelative(features.mouthCornerLiftLeftRatio, mouth.cornerLeft.low, mouth.cornerLeft.neutral, 0.02)
     : remapClamped(0.01 - features.mouthCornerLiftLeftRatio, 0, 0.05);
@@ -799,8 +801,22 @@ function applyFaceCalibration(features, calibration) {
   const cornerDownRightEvidence = cornerDownRightRaw * (1 - mouthWidthWideRaw * 0.65);
   const smileDownSuppressLeft = remapClamped(cornerDownLeftEvidence, 0.16, 0.46);
   const smileDownSuppressRight = remapClamped(cornerDownRightEvidence, 0.16, 0.46);
-  const smileLeftRaw = centerSmileLeftRaw * (1 - smileDownSuppressLeft * 0.96);
-  const smileRightRaw = centerSmileRightRaw * (1 - smileDownSuppressRight * 0.96);
+  const oppositeCornerDropSuppressLeft = Math.max(
+    centerFrownRightRaw,
+    remapClamped(-features.mouthCornerLiftRightRatio, 0.018, 0.06),
+  );
+  const oppositeCornerDropSuppressRight = Math.max(
+    centerFrownLeftRaw,
+    remapClamped(-features.mouthCornerLiftLeftRatio, 0.018, 0.06),
+  );
+  const smileLeftRaw = centerSmileLeftRaw
+    * absoluteSmileLeftGate
+    * (1 - smileDownSuppressLeft * 0.96)
+    * (1 - oppositeCornerDropSuppressLeft * 0.95);
+  const smileRightRaw = centerSmileRightRaw
+    * absoluteSmileRightGate
+    * (1 - smileDownSuppressRight * 0.96)
+    * (1 - oppositeCornerDropSuppressRight * 0.95);
   const frownLeftRaw = Math.max(centerFrownLeftRaw, cornerDownLeftEvidence * 0.78);
   const frownRightRaw = Math.max(centerFrownRightRaw, cornerDownRightEvidence * 0.78);
 
@@ -877,6 +893,10 @@ function applyFaceCalibration(features, calibration) {
     cornerDownRightEvidence: clamp01(cornerDownRightEvidence),
     centerSmileLeftRaw: clamp01(centerSmileLeftRaw),
     centerSmileRightRaw: clamp01(centerSmileRightRaw),
+    absoluteSmileLeftGate: clamp01(absoluteSmileLeftGate),
+    absoluteSmileRightGate: clamp01(absoluteSmileRightGate),
+    oppositeCornerDropSuppressLeft: clamp01(oppositeCornerDropSuppressLeft),
+    oppositeCornerDropSuppressRight: clamp01(oppositeCornerDropSuppressRight),
     mouthLeftRaw: clamp01(mouthLeftRaw * asymmetryGate),
     mouthRightRaw: clamp01(mouthRightRaw * asymmetryGate),
     upperLipRaiseLeftRaw: clamp01(upperLipRaiseLeftRaw * upperLipGate),
@@ -1256,6 +1276,10 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
         cornerDownRightEvidence: calibratedFace.cornerDownRightEvidence,
         centerSmileLeftRaw: calibratedFace.centerSmileLeftRaw,
         centerSmileRightRaw: calibratedFace.centerSmileRightRaw,
+        absoluteSmileLeftGate: calibratedFace.absoluteSmileLeftGate,
+        absoluteSmileRightGate: calibratedFace.absoluteSmileRightGate,
+        oppositeCornerDropSuppressLeft: calibratedFace.oppositeCornerDropSuppressLeft,
+        oppositeCornerDropSuppressRight: calibratedFace.oppositeCornerDropSuppressRight,
       } : null,
     },
   };

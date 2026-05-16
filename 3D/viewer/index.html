@@ -58,10 +58,18 @@
         <section class="panel-section">
           <div class="section-title-row">
             <h2>Sentence</h2>
-            <button id="clear-sentence" type="button" class="text-button">Clear</button>
+            <div class="section-actions">
+              <button id="save-sentence" type="button" class="text-button">Save</button>
+              <button id="clear-sentence" type="button" class="text-button">Clear</button>
+            </div>
           </div>
           <div id="selected-words" class="selected-words"></div>
           <p id="selected-empty" class="muted">Select words to build a sentence.</p>
+          <div class="sentence-favorites">
+            <div class="favorites-title">Favorites</div>
+            <div id="favorite-sentences" class="favorite-sentences"></div>
+            <p id="favorites-empty" class="muted">No saved sentences.</p>
+          </div>
         </section>
 
         <section class="panel-section">
@@ -70,8 +78,8 @@
               Speed
               <select id="playback-speed">
                 <option value="0.5">0.5x</option>
-                <option value="1" selected>1x</option>
-                <option value="1.5">1.5x</option>
+                <option value="1">1x</option>
+                <option value="1.5" selected>1.5x</option>
               </select>
             </label>
             <label>
