@@ -115,6 +115,8 @@ export function composeSentenceFromClips(payloads, options = {}) {
       frame_count: sourceFrameCount,
       is_transition: false,
       source: sourceForClip(clip),
+      source_clip: clip.meta?.source ?? null,
+      source_segment: clip.meta?.segment ?? null,
     });
     cursor += sourceFrameCount;
   });
