@@ -20,6 +20,19 @@
             tabindex="0"
           ></div>
         </div>
+        <div id="reference-panel" class="reference-panel" aria-label="Reference video comparison">
+          <div class="reference-header">
+            <div>
+              <div class="reference-title">reference</div>
+              <div id="reference-frame-meta" class="reference-meta">No source frame</div>
+            </div>
+            <button id="toggle-reference-panel" type="button" class="reference-toggle">Hide</button>
+          </div>
+          <div class="reference-media">
+            <video id="reference-video" muted playsinline preload="metadata"></video>
+            <div id="reference-empty" class="reference-empty">No reference video</div>
+          </div>
+        </div>
         <div class="viewer-status">
           <span id="model-status">Model loading</span>
           <span id="frame-status">No sentence</span>
@@ -45,10 +58,18 @@
         <section class="panel-section">
           <div class="section-title-row">
             <h2>Sentence</h2>
-            <button id="clear-sentence" type="button" class="text-button">Clear</button>
+            <div class="section-actions">
+              <button id="save-sentence" type="button" class="text-button">Save</button>
+              <button id="clear-sentence" type="button" class="text-button">Clear</button>
+            </div>
           </div>
           <div id="selected-words" class="selected-words"></div>
           <p id="selected-empty" class="muted">Select words to build a sentence.</p>
+          <div class="sentence-favorites">
+            <div class="favorites-title">Favorites</div>
+            <div id="favorite-sentences" class="favorite-sentences"></div>
+            <p id="favorites-empty" class="muted">No saved sentences.</p>
+          </div>
         </section>
 
         <section class="panel-section">
@@ -57,21 +78,13 @@
               Speed
               <select id="playback-speed">
                 <option value="0.5">0.5x</option>
-                <option value="1" selected>1x</option>
-                <option value="1.5">1.5x</option>
+                <option value="1">1x</option>
+                <option value="1.5" selected>1.5x</option>
               </select>
             </label>
             <label>
               Transition
               <input id="transition-frames" type="number" min="0" max="45" step="1" value="12" />
-            </label>
-            <label>
-              Face
-              <select id="face-mode">
-                <option value="natural" selected>natural</option>
-                <option value="faithful">faithful</option>
-                <option value="default">model default</option>
-              </select>
             </label>
             <label>
               Blink Sync
@@ -150,6 +163,14 @@
             <input id="frame-number" type="number" min="0" value="0" />
           </div>
           <pre id="sequence-meta" class="sequence-meta">No payload</pre>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-title-row">
+            <h2>Debug</h2>
+            <button id="copy-frame-debug" type="button" class="text-button">Copy</button>
+          </div>
+          <pre id="frame-debug" class="sequence-meta">No frame</pre>
         </section>
       </aside>
     </main>

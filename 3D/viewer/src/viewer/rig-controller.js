@@ -7,10 +7,12 @@ export function createRigController(avatarState) {
 
   function rememberBone(bone) {
     avatarState.bones.set(bone.name, bone);
+    avatarState.bindPositions.set(bone.name, bone.position.clone());
     avatarState.bindRotations.set(bone.name, bone.quaternion.clone());
 
     aliasEntriesForActual(avatarState.boneAliases, bone.name).forEach(([aliasName]) => {
       avatarState.bones.set(aliasName, bone);
+      avatarState.bindPositions.set(aliasName, bone.position.clone());
       avatarState.bindRotations.set(aliasName, bone.quaternion.clone());
     });
   }
@@ -79,6 +81,24 @@ export function createRigController(avatarState) {
     applyBoneQuaternion(name, targetQuaternion, smoothing);
   }
 
+  function setBonePositionOffset(name, offset, smoothing = 1) {
+    const bone = avatarState.bones.get(name);
+    const bindPosition = avatarState.bindPositions.get(name);
+
+    if (!bone || !bindPosition) {
+      return;
+    }
+
+    const targetPosition = bindPosition.clone().add(offset);
+
+    if (smoothing < 1) {
+      bone.position.lerp(targetPosition, smoothing);
+      return;
+    }
+
+    bone.position.copy(targetPosition);
+  }
+
   function setMorphValue(name, value, smoothing = 1) {
     const targetName = resolveMorphName(name);
     const currentValue = avatarState.morphValues[name] ?? 0;
@@ -129,6 +149,13 @@ export function createRigController(avatarState) {
         bone.quaternion.copy(quaternion);
       }
     });
+    avatarState.bindPositions.forEach((position, name) => {
+      const bone = avatarState.bones.get(name);
+
+      if (bone) {
+        bone.position.copy(position);
+      }
+    });
 
     Object.keys(avatarState.morphValues).forEach((name) => {
       setMorphValue(name, avatarState.bindMorphValues?.[name] ?? 0);
@@ -162,6 +189,7 @@ export function createRigController(avatarState) {
     rememberMorphMesh,
     reportMissingAliases,
     resetPose,
+    setBonePositionOffset,
     setBoneRotation,
     setMorphValue,
   };
