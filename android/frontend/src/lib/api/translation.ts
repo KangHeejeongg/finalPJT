@@ -64,6 +64,18 @@ export function recommendGlosses(category: string, sequence: string[]) {
   });
 }
 
+// 추천 상위 카테고리 목록 — BE `/api/glosses/categories` 호출.
+// 실패 시 호출자가 mock-data.ts 의 `recommendCategories` 로 fallback.
+export type RecommendCategoriesResponse = {
+  categories: string[];
+};
+
+export function fetchRecommendCategories() {
+  return requestJson<RecommendCategoriesResponse>(ENDPOINTS.glossCategories, {
+    method: 'GET',
+  });
+}
+
 // 글로스 시퀀스 → 음성
 export type GlossesToSpeechResponse = {
   type: 'sign_to_speech_result';

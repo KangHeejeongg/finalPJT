@@ -155,19 +155,22 @@ export const fetchMockSignToSpeech = async (
   return pickScenario(scenarioIndex).signerToHearing;
 };
 
-// 추천 화면 mock — 백엔드 endpoint 부재 시 fallback (chunk 3).
+// 추천 화면 mock — BE `/api/glosses/categories` 호출 실패 시 fallback.
+// BE 가 살아있을 땐 클라이언트가 서버 응답을 우선 사용.
 export const recommendCategories: readonly string[] = [
   '병원',
-  '식당',
+  '은행',
   '관공서',
   '교통',
+  '기타',
 ];
 
 const candidatesByCategory: Record<string, readonly string[]> = {
   병원: ['아프다', '가다', '도움', '부탁', '감사', '질문', '주사', '약'],
-  식당: ['먹다', '주문', '계산', '맛있다', '추천', '메뉴', '물', '감사'],
+  은행: ['입금', '출금', '통장', '카드', '송금', '도움', '부탁', '감사'],
   관공서: ['신청', '서류', '확인', '도움', '부탁', '감사', '질문', '주민'],
   교통: ['가다', '오다', '버스', '지하철', '도착', '출발', '느리다', '빠르다'],
+  기타: ['도움', '부탁', '감사', '질문', '알다', '모르다', '좋다', '싫다'],
 };
 
 export const fetchMockRecommendations = async (

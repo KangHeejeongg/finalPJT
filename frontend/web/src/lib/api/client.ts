@@ -3,6 +3,20 @@
 
 import type { ApiResponse } from './types';
 
+// Spring 응답의 code/status를 보존해서 호출 측에서 분기할 수 있게 해주는 에러.
+// 예: FastAPI 다운 시 code='FASTAPI_UNAVAILABLE' 같이 문자열 code로 식별.
+export class ApiError extends Error {
+  readonly code: string;
+  readonly status: number;
+
+  constructor(code: string, status: number, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.code = code;
+    this.status = status;
+  }
+}
+
 // 빈 문자열이면 상대경로(/api/...) 호출 -> vite dev proxy 또는 same-origin으로
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/+$/, '');
 
@@ -34,7 +48,11 @@ export async function requestJson<T>(path: string, options?: RequestOptions): Pr
     const json = (await response.json()) as ApiResponse<T>;
 
     if (!response.ok || json.code !== 'SUCCESS' || json.data == null) {
-      throw new Error(json.message || `API request failed: ${response.status}`);
+      throw new ApiError(
+        json.code ?? 'UNKNOWN',
+        response.status,
+        json.message || `API request failed: ${response.status}`,
+      );
     }
 
     return json.data;
