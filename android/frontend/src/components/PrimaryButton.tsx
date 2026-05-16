@@ -71,7 +71,11 @@ export const PrimaryButton = ({
         },
       ]}
     >
-      <Text style={[styles.label, { color: tone.fg, fontSize: labelSizeBy[size] }]}>
+      <Text
+        style={[styles.label, { color: tone.fg, fontSize: labelSizeBy[size] }]}
+        numberOfLines={1}
+        ellipsizeMode="tail"
+      >
         {label}
       </Text>
     </Pressable>
