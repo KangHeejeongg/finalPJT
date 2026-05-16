@@ -9,6 +9,7 @@ import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBar } from '@/components/layout/StatusBar';
 import { SignerStateBadge } from '@/components/signer/SignerStateBadge';
 import { useFlow } from '@/hooks/useFlow';
+import { ApiError } from '@/lib/api/client';
 import { signToSpeech } from '@/lib/api/translation';
 
 const messageFromError = (e: unknown): string => {
@@ -28,6 +29,7 @@ export const SignerLoadingScreen = () => {
     setPendingSignFrames,
     setLastSignToSpeech,
     setNetworkErrorMessage,
+    setNetworkErrorVariant,
     setRecognitionErrorTone,
   } = useFlow();
 
@@ -61,7 +63,11 @@ export const SignerLoadingScreen = () => {
         if (cancelled) return;
         console.warn('[SignerLoading] signToSpeech failed', e);
         setPendingSignFrames(null);
-        setNetworkErrorMessage(messageFromError(e));
+        if (e instanceof ApiError && e.code.startsWith('FASTAPI_')) {
+          setNetworkErrorVariant('fastapi_unavailable');
+        } else {
+          setNetworkErrorMessage(messageFromError(e));
+        }
         dispatch({ type: 'JUMP_TO', target: 'signer_idle' });
       }
     })();

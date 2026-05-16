@@ -9,6 +9,7 @@ import { StateBadge } from '@/components/hearing/StateBadge';
 import { PageLayout } from '@/components/layout/PageLayout';
 import { StatusBar } from '@/components/layout/StatusBar';
 import { useFlow } from '@/hooks/useFlow';
+import { ApiError } from '@/lib/api/client';
 import { speechToSign } from '@/lib/api/translation';
 
 const messageFromError = (e: unknown): string => {
@@ -28,6 +29,7 @@ export const HearingLoadingScreen = () => {
     setPendingAudioFile,
     setLastSpeechToSign,
     setNetworkErrorMessage,
+    setNetworkErrorVariant,
     setRecognitionErrorTone,
   } = useFlow();
 
@@ -63,7 +65,11 @@ export const HearingLoadingScreen = () => {
         if (cancelled) return;
         console.warn('[HearingLoading] speechToSign failed', e);
         setPendingAudioFile(null);
-        setNetworkErrorMessage(messageFromError(e));
+        if (e instanceof ApiError && e.code.startsWith('FASTAPI_')) {
+          setNetworkErrorVariant('fastapi_unavailable');
+        } else {
+          setNetworkErrorMessage(messageFromError(e));
+        }
         dispatch({ type: 'JUMP_TO', target: 'hearing_idle' });
       }
     })();
