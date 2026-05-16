@@ -44,6 +44,18 @@ _Avoid_: neutral mouth, open mouth
 A **Morph Expression** state where eye aperture is wider than calibrated neutral after accounting for head orientation.
 _Avoid_: head tilt, gaze direction
 
+**Avatar Renderer**:
+The user-facing avatar playback surface that presents sign keypoint sequences as a rigged 3D avatar.
+_Avoid_: placeholder player, video player, model file only
+
+**Faithful Motion**:
+An avatar motion quality target that prioritizes reproducing source sign keypoints over conservative smoothing.
+_Avoid_: safe motion, placeholder motion, naturalized motion
+
+**Avatar Keypoint Payload**:
+The sentence-level sign motion data consumed by the **Avatar Renderer**, including body, hand, and face keypoints.
+_Avoid_: pose-only frames, hand-only payload, simplified mobile frames
+
 ## Relationships
 
 - **Face Expression Rigging** is the current focus for avatar rigging improvements.
@@ -55,6 +67,9 @@ _Avoid_: head tilt, gaze direction
 - **Pressed Mouth** is distinct from neutral mouth because it carries tense or closed-lip expression.
 - **Eye Wide** should not be inferred from head roll, head pitch, or gaze direction alone.
 - **Face Calibration** is a second-phase improvement after the first **Mouth State** solver is in place.
+- **Avatar Renderer** depends on avatar model data, rig aliases, and keypoint-to-rig motion behavior.
+- **Faithful Motion** is the preferred target for the mobile **Avatar Renderer**.
+- **Avatar Keypoint Payload** preserves face keypoints so **Morph Expression** can be rendered on mobile.
 
 ## Example dialogue
 
@@ -76,6 +91,12 @@ _Avoid_: head tilt, gaze direction
 > **Domain expert:** "No, **Eye Wide** requires real eye aperture after head-orientation compensation."
 > **Dev:** "Should **Face Calibration** be implemented before **Mouth State**?"
 > **Domain expert:** "No, add **Mouth State** first and use **Face Calibration** as a second phase."
+> **Dev:** "Can mobile just use the placeholder player once the model file is copied?"
+> **Domain expert:** "No, mobile needs the **Avatar Renderer** so the rigged avatar is what users see."
+> **Dev:** "Should mobile smooth away difficult arm and shoulder motion?"
+> **Domain expert:** "No, mobile should prefer **Faithful Motion** for sign playback."
+> **Dev:** "Can mobile simplify the payload to body and hand points?"
+> **Domain expert:** "No, the **Avatar Keypoint Payload** should preserve face points for expression."
 
 ## Flagged ambiguities
 
@@ -88,3 +109,6 @@ _Avoid_: head tilt, gaze direction
 - "closed mouth" can mean neutral or tense; resolved that tense closed-lip expression is **Pressed Mouth**.
 - "eye wide" was confused with head tilt or gaze; resolved that **Eye Wide** requires real aperture after head-orientation compensation.
 - "calibration first" would mix normalization with state-solving; resolved that **Face Calibration** follows the first **Mouth State** solver.
+- "avatar player" can mean a timing-only placeholder or the rendered 3D surface; resolved as **Avatar Renderer** when the rigged avatar is visible to the user.
+- "faithful mode" is an implementation label; resolved in domain language as **Faithful Motion**.
+- "mobile frames" previously meant simplified pose and hand arrays; resolved that mobile should consume the full **Avatar Keypoint Payload** when rendering the avatar.
