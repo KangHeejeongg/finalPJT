@@ -17,6 +17,7 @@ import {
 import { useHaptic } from '@/hooks/useHaptic';
 import {
   absoluteAudioUrl,
+  fetchRecommendCategories,
   glossesToSpeech,
   recommendGlosses,
 } from '@/lib/api/translation';
@@ -38,6 +39,27 @@ export const RecommendScreen = () => {
   const [sequence, setSequence] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<string[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
+  // 카테고리 목록 — BE `/api/glosses/categories` 응답으로 갱신. 실패 시 mock fallback (초기값).
+  const [categories, setCategories] = useState<readonly string[]>(recommendCategories);
+
+  // mount 시 1회 BE 카테고리 fetch. 실패하면 초기값(mock) 그대로 유지.
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const result = await fetchRecommendCategories();
+        if (cancelled) return;
+        if (result.categories && result.categories.length > 0) {
+          setCategories(result.categories);
+        }
+      } catch {
+        // BE 안 닿거나 endpoint 미배포 시 — fallback 유지
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 빈 player로 시작 — handleSpeak에서 replace + play 호출 (동일 URL 재호출 대응)
   const player = useAudioPlayer();
@@ -162,7 +184,7 @@ export const RecommendScreen = () => {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.categoryRow}
           >
-            {recommendCategories.map((cat) => {
+            {categories.map((cat) => {
               const selected = cat === category;
               return (
                 <Pressable
@@ -283,12 +305,12 @@ const styles = StyleSheet.create({
     color: colors.text.muted,
   },
   categoryRow: {
-    gap: spacing[2],
-    paddingRight: spacing[5],
+    gap: spacing[1],
+    paddingRight: spacing[4],
   },
   categoryChip: {
-    paddingVertical: spacing[3],
-    paddingHorizontal: spacing[4],
+    paddingVertical: spacing[2],
+    paddingHorizontal: spacing[3],
     borderRadius: radius.full,
     borderWidth: 1,
     borderColor: colors.border.default,
@@ -300,7 +322,7 @@ const styles = StyleSheet.create({
   },
   categoryChipLabel: {
     fontFamily: fontFamily.pretendard,
-    fontSize: fontSize.lg,
+    fontSize: fontSize.base,
     color: colors.text.primary,
   },
   categoryChipLabelSelected: {
