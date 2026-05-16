@@ -19,6 +19,9 @@ export const FlowProvider = ({ entry, children }: Props) => {
   const [pendingAudioFile, setPendingAudioFile] = useState<Blob | null>(null);
   const [pendingSignFrames, setPendingSignFrames] = useState<SignerFrame[] | null>(null);
   const [networkErrorMessage, setNetworkErrorMessage] = useState<string | null>(null);
+  const [networkErrorVariant, setNetworkErrorVariant] = useState<
+    'generic' | 'fastapi_unavailable' | null
+  >(null);
   const [recognitionErrorTone, setRecognitionErrorTone] = useState<'hearing' | 'signer' | null>(
     null,
   );
@@ -37,6 +40,8 @@ export const FlowProvider = ({ entry, children }: Props) => {
       setPendingSignFrames,
       networkErrorMessage,
       setNetworkErrorMessage,
+      networkErrorVariant,
+      setNetworkErrorVariant,
       recognitionErrorTone,
       setRecognitionErrorTone,
     }),
@@ -47,6 +52,7 @@ export const FlowProvider = ({ entry, children }: Props) => {
       pendingAudioFile,
       pendingSignFrames,
       networkErrorMessage,
+      networkErrorVariant,
       recognitionErrorTone,
     ],
   );

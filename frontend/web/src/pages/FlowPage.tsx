@@ -3,6 +3,7 @@
 import { Navigate, useSearchParams } from 'react-router-dom';
 
 import { ConfirmDialog } from '@/components/feedback/ConfirmDialog';
+import { FastApiUnavailableBanner } from '@/components/feedback/FastApiUnavailableBanner';
 import { NetworkErrorToast } from '@/components/feedback/NetworkErrorToast';
 import { RecognitionErrorModal } from '@/components/feedback/RecognitionErrorModal';
 import { DeviceFrame } from '@/components/layout/DeviceFrame';
@@ -29,12 +30,28 @@ const FlowSystemBoundary = () => {
 };
 
 const FlowNetworkErrorBoundary = () => {
-  const { networkErrorMessage, setNetworkErrorMessage } = useFlow();
+  const {
+    networkErrorMessage,
+    setNetworkErrorMessage,
+    networkErrorVariant,
+    setNetworkErrorVariant,
+  } = useFlow();
+
+  // FastAPI 다운 케이스는 하단 큰 카드 배너 (수동 dismiss) — 일반 네트워크 에러용 상단 토스트와 분리.
+  if (networkErrorVariant === 'fastapi_unavailable') {
+    return (
+      <FastApiUnavailableBanner visible onDismiss={() => setNetworkErrorVariant(null)} />
+    );
+  }
+
   return (
     <NetworkErrorToast
       visible={networkErrorMessage !== null}
       message={networkErrorMessage ?? ''}
-      onDismiss={() => setNetworkErrorMessage(null)}
+      onDismiss={() => {
+        setNetworkErrorMessage(null);
+        setNetworkErrorVariant(null);
+      }}
     />
   );
 };
