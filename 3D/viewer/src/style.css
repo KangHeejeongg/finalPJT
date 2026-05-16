@@ -298,6 +298,11 @@ input[type="range"] {
   gap: 8px;
 }
 
+.section-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .button-row {
   margin-top: 16px;
 }
@@ -357,7 +362,8 @@ input[type="range"] {
 }
 
 .word-list button,
-.selected-words button {
+.selected-words button,
+.favorite-load {
   overflow: hidden;
   color: #dbeafe;
   background: #172033;
@@ -367,7 +373,8 @@ input[type="range"] {
 }
 
 .word-list button:hover,
-.selected-words button:hover {
+.selected-words button:hover,
+.favorite-load:hover {
   background: #233049;
 }
 
@@ -392,6 +399,47 @@ input[type="range"] {
 .remove-word {
   color: #fca5a5;
   font-size: 12px;
+}
+
+.sentence-favorites {
+  margin-top: 16px;
+}
+
+.favorites-title {
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.favorite-sentences {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.favorite-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 34px;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.favorite-load {
+  min-width: 0;
+}
+
+.favorite-delete {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-width: 34px;
+  padding: 0;
+  color: #fecaca;
+  background: #2a1720;
+}
+
+.favorite-delete:hover {
+  background: #3b1d2a;
 }
 
 .controls-grid {

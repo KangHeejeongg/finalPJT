@@ -29,9 +29,17 @@ import {
 import {
   composeSentenceFromClips,
 } from './interpolator/sequence-composer.js';
+import {
+  loadFavoriteSentences,
+  removeFavoriteSentence,
+  saveFavoriteSentence,
+} from './viewer/sentence-favorites.js';
+import { clampFaceMorphs } from './viewer/face-morph-safety.js';
+import { createTypedWordSubmitGuard } from './viewer/typed-word-submit.js';
 
 const WORD_RENDER_LIMIT = 160;
 const DEFAULT_TRANSITION_FRAMES = 12;
+const DEFAULT_PLAYBACK_SPEED = '1.5';
 const ENABLE_TORSO_POSE = true;
 const ENABLE_HEAD_POSE = true;
 const FIXED_SHOULDER_ARM_TARGET_WEIGHT = 0.72;
@@ -152,13 +160,6 @@ const MOTION_MODE_SETTINGS = Object.freeze({
     twoHandIkWeight: 1,
   }),
 });
-const FACE_MORPH_LIMITS = Object.freeze({
-  browInnerUp: 0.08,
-  browOuterUpLeft: 0.08,
-  browOuterUpRight: 0.08,
-  browDownLeft: 0.12,
-  browDownRight: 0.12,
-});
 const VIEWER_BACKGROUND_COLOR = '#fbf7f5';
 const BASE_RENDER_SETTINGS = Object.freeze({
   ambient: 1.45,
@@ -200,6 +201,7 @@ const MATERIAL_TUNING = Object.freeze({
   skinEnvIntensity: 0.18,
   skinRoughness: 0.68,
   clothEnvIntensity: 0.12,
+  clothNormalOffset: 0.008,
   clothRoughness: 0.86,
   hairEnvIntensity: 0.18,
   hairRoughness: 0.72,
@@ -257,8 +259,8 @@ const MAN03_BONE_ALIASES = Object.freeze({
   Head: 'DEF-spine006',
   EyeRigParent: 'MCH-eyes_parent',
   EyeRig: 'eyes',
-  EyeLeft: 'DEF-eyeL',
-  EyeRight: 'DEF-eyeR',
+  EyeLeft: 'master_eyeL',
+  EyeRight: 'master_eyeR',
   JawMaster: 'jaw_master',
   Jaw: 'jaw',
   TeethTop: 'DEF-teethT',
@@ -360,6 +362,9 @@ const elements = {
   wordList: document.querySelector('#word-list'),
   selectedWords: document.querySelector('#selected-words'),
   selectedEmpty: document.querySelector('#selected-empty'),
+  saveSentence: document.querySelector('#save-sentence'),
+  favoriteSentences: document.querySelector('#favorite-sentences'),
+  favoritesEmpty: document.querySelector('#favorites-empty'),
   addTypedWord: document.querySelector('#add-typed-word'),
   clearSentence: document.querySelector('#clear-sentence'),
   play: document.querySelector('#play-sentence'),
@@ -403,6 +408,7 @@ const initialTransition = Number(initialTransitionParam);
 const initialSpeed = urlParams.get('speed');
 
 elements.transitionFrames.value = String(DEFAULT_TRANSITION_FRAMES);
+elements.speed.value = DEFAULT_PLAYBACK_SPEED;
 
 if (initialTransitionParam !== null && Number.isFinite(initialTransition)) {
   elements.transitionFrames.value = String(Math.max(0, Math.floor(initialTransition)));
@@ -459,6 +465,7 @@ const state = {
   dictionary: [],
   dictionaryByGloss: new Map(),
   selectedGlosses: [],
+  favoriteSentences: [],
   clipCache: new Map(),
   sentence: null,
   currentFrameIndex: 0,
@@ -472,10 +479,13 @@ const state = {
   loadedOnce: false,
 };
 
+const shouldAcceptTypedWordSubmit = createTypedWordSubmitGuard();
+
 const lookState = {
   renderFit: { ...DEFAULT_RENDER_FIT_SETTINGS },
 };
 const originalMaterialSettings = new WeakMap();
+const clothInflatedGeometries = new WeakSet();
 const keypointPreviewResizeState = {
   active: false,
   startX: 0,
@@ -694,7 +704,8 @@ function sourceDatasetForSegment(segment) {
 }
 
 function usesSentenceFaceStabilization(segment) {
-  return sourceDatasetForSegment(segment).includes('real_sen');
+  const dataset = sourceDatasetForSegment(segment);
+  return dataset.includes('real_sen') || dataset.includes('raw_out_sentence');
 }
 
 function faceCalibrationForFrame(frameIndex) {
@@ -783,7 +794,7 @@ function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
 }
 
 function playbackSpeed() {
-  const value = Number(elements.speed.value || 1);
+  const value = Number(elements.speed.value || DEFAULT_PLAYBACK_SPEED);
   return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 2);
 }
 
@@ -885,21 +896,6 @@ function renderBlinkSyncControls(settings = readBlinkSyncSettings()) {
 function applyBlinkSyncSettings() {
   renderBlinkSyncControls();
   showFrame(state.currentFrameIndex);
-}
-
-function clampFaceMorphs(morphs) {
-  if (!morphs) {
-    return morphs;
-  }
-
-  const clampedMorphs = { ...morphs };
-  Object.entries(FACE_MORPH_LIMITS).forEach(([name, limit]) => {
-    if (clampedMorphs[name] !== undefined) {
-      clampedMorphs[name] = THREE.MathUtils.clamp(clampedMorphs[name], 0, limit);
-    }
-  });
-
-  return clampedMorphs;
 }
 
 function setInputValue(input, value) {
@@ -1734,6 +1730,7 @@ function renderDictionaryList() {
 function renderSelectedWords() {
   elements.selectedWords.innerHTML = '';
   elements.selectedEmpty.hidden = state.selectedGlosses.length > 0;
+  elements.saveSentence.disabled = state.selectedGlosses.length === 0;
 
   state.selectedGlosses.forEach((gloss, index) => {
     const button = document.createElement('button');
@@ -1749,6 +1746,33 @@ function renderSelectedWords() {
     button.append(number, label, remove);
     button.addEventListener('click', () => removeGloss(index));
     elements.selectedWords.append(button);
+  });
+}
+
+function renderFavoriteSentences() {
+  elements.favoriteSentences.innerHTML = '';
+  elements.favoritesEmpty.hidden = state.favoriteSentences.length > 0;
+
+  state.favoriteSentences.forEach((favorite) => {
+    const row = document.createElement('div');
+    row.className = 'favorite-row';
+
+    const load = document.createElement('button');
+    load.type = 'button';
+    load.className = 'favorite-load';
+    load.textContent = favorite.label;
+    load.title = favorite.glosses.join(' ');
+    load.addEventListener('click', () => loadFavoriteSentence(favorite));
+
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'favorite-delete';
+    remove.textContent = 'x';
+    remove.title = `Remove ${favorite.label}`;
+    remove.addEventListener('click', () => deleteFavoriteSentence(favorite.id));
+
+    row.append(load, remove);
+    elements.favoriteSentences.append(row);
   });
 }
 
@@ -1820,6 +1844,40 @@ function addGloss(gloss) {
   });
 }
 
+function saveCurrentSentence() {
+  const result = saveFavoriteSentence(state.selectedGlosses);
+
+  if (!result.saved) {
+    setStatus('No sentence to save');
+    return;
+  }
+
+  state.favoriteSentences = result.favorites;
+  renderFavoriteSentences();
+  setStatus(`Saved favorite: ${result.favorite.label}`);
+}
+
+function loadFavoriteSentence(favorite) {
+  const glosses = favorite.glosses.filter((gloss) => state.dictionaryByGloss.has(gloss));
+
+  if (!glosses.length) {
+    setStatus(`Favorite has no available words: ${favorite.label}`);
+    return;
+  }
+
+  state.selectedGlosses = glosses;
+  renderSelectedWords();
+  rebuildSentence().catch((error) => {
+    console.error(error);
+    setStatus(error.message);
+  });
+}
+
+function deleteFavoriteSentence(id) {
+  state.favoriteSentences = removeFavoriteSentence(id);
+  renderFavoriteSentences();
+}
+
 function removeGloss(index) {
   state.selectedGlosses.splice(index, 1);
   renderSelectedWords();
@@ -1842,10 +1900,12 @@ async function loadDictionary() {
   const payload = await fetchJson('/words-index.json');
   state.dictionary = Array.isArray(payload.words) ? payload.words : [];
   state.dictionaryByGloss = new Map(state.dictionary.map((entry) => [entry.gloss, entry]));
+  state.favoriteSentences = loadFavoriteSentences();
 
   elements.dictionaryStats.textContent =
     `${state.dictionary.length} valid words, ${payload.invalidCount || 0} invalid files`;
   renderDictionaryList();
+  renderFavoriteSentences();
 
   if (initialWords.length) {
     state.selectedGlosses = initialWords.filter((word) => state.dictionaryByGloss.has(word));
@@ -2724,9 +2784,9 @@ function playSentence() {
   state.playbackAnimationFrame = window.requestAnimationFrame(tick);
 }
 
-function addTypedWord() {
+function addTypedWord(event = null) {
   const gloss = elements.wordSearch.value.trim();
-  if (!gloss) {
+  if (!shouldAcceptTypedWordSubmit(gloss, event)) {
     return;
   }
   addGloss(gloss);
@@ -2735,6 +2795,7 @@ function addTypedWord() {
 function setupEvents() {
   elements.wordSearch.addEventListener('input', renderDictionaryList);
   elements.addTypedWord.addEventListener('click', addTypedWord);
+  elements.saveSentence.addEventListener('click', saveCurrentSentence);
   elements.clearSentence.addEventListener('click', clearSentence);
   elements.play.addEventListener('click', playSentence);
   elements.stop.addEventListener('click', stopPlayback);
@@ -2782,7 +2843,8 @@ function setupEvents() {
   setupKeypointPreviewResizing();
   elements.wordSearch.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
-      addTypedWord();
+      event.preventDefault();
+      addTypedWord(event);
     }
   });
 }
@@ -2830,6 +2892,45 @@ function materialKind(material, mesh) {
   }
 
   return 'avatar';
+}
+
+function isClothMesh(mesh) {
+  const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+
+  return materials.some((material) => materialKind(material, mesh) === 'cloth');
+}
+
+function inflateClothGeometry(mesh, offset = MATERIAL_TUNING.clothNormalOffset) {
+  const geometry = mesh?.geometry;
+  const position = geometry?.attributes?.position;
+  const normal = geometry?.attributes?.normal;
+
+  if (
+    !geometry
+    || !position
+    || !normal
+    || !Number.isFinite(offset)
+    || offset <= 0
+    || clothInflatedGeometries.has(geometry)
+    || !isClothMesh(mesh)
+  ) {
+    return false;
+  }
+
+  for (let index = 0; index < position.count; index += 1) {
+    position.setXYZ(
+      index,
+      position.getX(index) + normal.getX(index) * offset,
+      position.getY(index) + normal.getY(index) * offset,
+      position.getZ(index) + normal.getZ(index) * offset,
+    );
+  }
+
+  position.needsUpdate = true;
+  geometry.computeBoundingBox();
+  geometry.computeBoundingSphere();
+  clothInflatedGeometries.add(geometry);
+  return true;
 }
 
 function suppressUnmappedEmissive(material) {
@@ -2959,6 +3060,7 @@ new GLTFLoader().load(
         if (child.morphTargetDictionary && rememberMorphMesh) {
           rememberMorphMesh(child);
         }
+        inflateClothGeometry(child);
         applyViewerMaterialSettings(child);
       }
     });

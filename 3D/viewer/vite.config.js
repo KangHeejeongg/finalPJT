@@ -7,14 +7,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, __dirname, '');
+  const viewerDataRoot =
+    env.VITE_VIEWER_DATA_ROOT ??
+    env.THREE_D_VIEWER_DATA_ROOT ??
+    resolve(__dirname, '../../..');
   const wordRoot =
     env.VITE_WORD_DATA_ROOT ??
     env.THREE_D_WORDS_ROOT ??
-    resolve(__dirname, '../../../word_dic');
+    resolve(viewerDataRoot, 'word_dic');
   const referenceVideoRoot =
     env.VITE_REFERENCE_VIDEO_ROOT ??
     env.THREE_D_REFERENCE_VIDEO_ROOT ??
-    resolve(__dirname, '../../../수어 영상/1.Training/[원천]01_real_word_video/word');
+    resolveFirstExistingChild(viewerDataRoot, [
+      '[원천]01_real_word_video/word',
+      '수어 영상/1.Training/[원천]01_real_word_video/word',
+    ]);
 
   return {
     plugins: [
@@ -26,6 +33,7 @@ export default defineConfig(({ mode }) => {
       fs: {
         allow: [
           __dirname,
+          viewerDataRoot,
           wordRoot,
           referenceVideoRoot,
         ],
@@ -42,6 +50,22 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
+
+function resolveFirstExistingChild(rootDir, relativePaths) {
+  for (const relativePath of relativePaths) {
+    const candidates = [
+      resolve(rootDir, relativePath),
+      resolve(rootDir, relativePath.normalize('NFD')),
+    ];
+    const existingPath = candidates.find((candidate) => fs.existsSync(candidate));
+
+    if (existingPath) {
+      return existingPath;
+    }
+  }
+
+  return resolve(rootDir, relativePaths[0]);
+}
 
 function externalStaticPlugin(urlPrefix, rootDir) {
   return {
@@ -153,7 +177,11 @@ function buildWordIndex(rootDir) {
   const invalidFiles = [];
 
   entries
-    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.json'))
+    .filter((entry) => (
+      entry.isFile()
+      && entry.name.toLowerCase().endsWith('.json')
+      && !entry.name.startsWith('_')
+    ))
     .forEach((entry) => {
       const filePath = path.join(rootDir, entry.name);
 
