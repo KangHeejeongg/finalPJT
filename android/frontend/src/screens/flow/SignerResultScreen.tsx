@@ -1,8 +1,9 @@
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AvatarThreeRenderer } from '@/components/AvatarThreeRenderer';
 import { AvatarVideoPlayer } from '@/components/AvatarVideoPlayer';
 import { GlossPill } from '@/components/GlossPill';
 import { PageLayout } from '@/components/PageLayout';
@@ -11,6 +12,8 @@ import { RoleHeader } from '@/components/RoleHeader';
 import { fetchMockSpeechToSign } from '@/dev/mock-data';
 import { useFlow } from '@/hooks/useFlow';
 import { useHaptic } from '@/hooks/useHaptic';
+import type { ViewerFrame } from '@/lib/avatar-renderer/avatarTypes';
+import { normalizeAvatarPayload } from '@/lib/avatar-renderer/normalizeAvatarPayload';
 import { spacing } from '@/lib/theme';
 import { RootStackParamList } from '@/navigation/RootStack';
 
@@ -25,6 +28,7 @@ export const SignerResultScreen = () => {
   const { dispatch, lastSpeechToSign, setLastSpeechToSign } = useFlow();
   const haptic = useHaptic();
   const [replayNonce, setReplayNonce] = useState(0);
+  const [readyKeypointSequence, setReadyKeypointSequence] = useState<readonly ViewerFrame[] | undefined>(undefined);
 
   useEffect(() => {
     if (lastSpeechToSign) return;
@@ -53,6 +57,15 @@ export const SignerResultScreen = () => {
     haptic.medium();
     dispatch({ type: 'NEXT_TURN' });
   };
+  const avatarPayload = useMemo(
+    () => normalizeAvatarPayload(lastSpeechToSign?.keypoint_payload),
+    [lastSpeechToSign?.keypoint_payload],
+  );
+  const avatarFrames = avatarPayload.frames;
+  const canPlayAvatar = avatarFrames !== undefined && readyKeypointSequence === avatarFrames;
+  const handleAvatarReady = useCallback(() => {
+    setReadyKeypointSequence(avatarFrames);
+  }, [avatarFrames]);
 
   return (
     <PageLayout
@@ -71,9 +84,18 @@ export const SignerResultScreen = () => {
       <View style={styles.body}>
         <View style={styles.avatarStage}>
           <AvatarVideoPlayer
-            keypointSequence={lastSpeechToSign?.keypoint_payload?.frames}
+            keypointSequence={avatarFrames}
             replayNonce={replayNonce}
-            fps={30}
+            fps={avatarPayload.fps}
+            canPlay={canPlayAvatar}
+            renderFrame={(frame, currentFrameIndex) => (
+              <AvatarThreeRenderer
+                frame={frame as ViewerFrame}
+                frameIndex={currentFrameIndex}
+                frames={avatarFrames}
+                onReady={handleAvatarReady}
+              />
+            )}
           />
         </View>
 
