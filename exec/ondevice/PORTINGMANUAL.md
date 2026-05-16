@@ -312,7 +312,21 @@ npm run dev
 - 따라서 개발 서버 기본 접속 주소는 다음과 같다.
   - `http://localhost:5173`
 
-### 5.5 빌드 방법
+### 5.5 환경 파일 생성
+
+- `frontend` 실행 및 빌드 전에 `.env.development` 파일을 생성하고 아래 값을 설정한다.
+
+```bash
+cd ~/S14P31E104/jetson/frontend
+cat <<'EOF' > .env.development
+VITE_WS_BASE=ws://localhost:8000
+EOF
+```
+
+- `backend` 와 동일 장비에서 실행하는 경우 위 값을 그대로 사용한다.
+- 다른 장비에서 프론트엔드를 접속하는 경우, 필요 시 `localhost` 를 Jetson 장비의 실제 IP 주소로 변경한다.
+
+### 5.6 빌드 방법
 
 - 배포용 정적 파일을 생성하려면 아래 명령을 실행한다.
 
@@ -323,18 +337,10 @@ npm run build
 
 - 빌드 결과물은 Vite 기본 출력 디렉토리인 `dist/` 에 생성된다.
 
-### 5.6 동작 확인 방법
+### 5.7 동작 확인 방법
 
 - 프론트엔드 실행 전 `backend` 가 먼저 실행되어 있어야 한다.
 - 프론트엔드는 `.env.development` 파일의 `VITE_WS_BASE` 값을 사용하여 백엔드 WebSocket 서버에 연결한다.
-- 현재 개발 환경 기준 설정값은 다음과 같다.
-
-```env
-VITE_WS_BASE=ws://localhost:8000
-```
-
-- `backend` 와 동일 장비에서 실행하는 경우 위 값을 그대로 사용한다.
-- 다른 장비에서 프론트엔드를 접속하는 경우, 필요 시 `localhost` 를 Jetson 장비의 실제 IP 주소로 변경한다.
 - 프론트엔드 실행 후 브라우저에서 `http://localhost:5173` 로 접속하여 UI가 정상적으로 열리는지 확인한다.
 - 백엔드와 연결되지 않으면 WebSocket 연결 실패가 발생하므로, `backend` 서버가 `8000` 포트에서 정상 실행 중인지 먼저 확인한다.
 
