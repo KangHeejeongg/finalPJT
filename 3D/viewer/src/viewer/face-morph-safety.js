@@ -8,6 +8,12 @@ export const FACE_MORPH_LIMITS = Object.freeze({
   eyeWideRight: 0,
 });
 
+export const SENTENCE_EYE_CONTAINMENT = Object.freeze({
+  minBlink: 0.14,
+  minSquint: 0.02,
+  maxWide: 0,
+});
+
 function clamp01(value) {
   const number = Number(value) || 0;
   return Math.min(Math.max(number, 0), 1);
@@ -78,4 +84,24 @@ export function stabilizeEyeMorphs(morphs, previousMorphs = {}, options = {}) {
   });
 
   return stabilizedMorphs;
+}
+
+export function containSentenceEyeMorphs(morphs, options = SENTENCE_EYE_CONTAINMENT) {
+  if (!morphs) {
+    return morphs;
+  }
+
+  const containedMorphs = { ...morphs };
+  const minBlink = clamp01(options.minBlink ?? SENTENCE_EYE_CONTAINMENT.minBlink);
+  const minSquint = clamp01(options.minSquint ?? SENTENCE_EYE_CONTAINMENT.minSquint);
+  const maxWide = clamp01(options.maxWide ?? SENTENCE_EYE_CONTAINMENT.maxWide);
+
+  containedMorphs.eyeBlinkLeft = Math.max(containedMorphs.eyeBlinkLeft ?? 0, minBlink);
+  containedMorphs.eyeBlinkRight = Math.max(containedMorphs.eyeBlinkRight ?? 0, minBlink);
+  containedMorphs.eyeSquintLeft = Math.max(containedMorphs.eyeSquintLeft ?? 0, minSquint);
+  containedMorphs.eyeSquintRight = Math.max(containedMorphs.eyeSquintRight ?? 0, minSquint);
+  containedMorphs.eyeWideLeft = Math.min(containedMorphs.eyeWideLeft ?? 0, maxWide);
+  containedMorphs.eyeWideRight = Math.min(containedMorphs.eyeWideRight ?? 0, maxWide);
+
+  return containedMorphs;
 }
