@@ -32,3 +32,50 @@ export function clampFaceMorphs(morphs, limits = FACE_MORPH_LIMITS) {
 
   return clampedMorphs;
 }
+
+function blendMorphValue(currentValue, targetValue, blend) {
+  const amount = clamp01(blend);
+  return currentValue + ((targetValue - currentValue) * amount);
+}
+
+export function stabilizeEyeMorphs(morphs, previousMorphs = {}, options = {}) {
+  if (!morphs) {
+    return morphs;
+  }
+
+  const blinkCloseBlend = Number.isFinite(options.blinkCloseBlend)
+    ? options.blinkCloseBlend
+    : 0.85;
+  const blinkReleaseBlend = Number.isFinite(options.blinkReleaseBlend)
+    ? options.blinkReleaseBlend
+    : 0.42;
+  const squintBlend = Number.isFinite(options.squintBlend)
+    ? options.squintBlend
+    : 0.55;
+  const stabilizedMorphs = { ...morphs };
+
+  ['eyeBlinkLeft', 'eyeBlinkRight'].forEach((name) => {
+    if (stabilizedMorphs[name] === undefined) {
+      return;
+    }
+
+    const currentValue = clamp01(previousMorphs?.[name]);
+    const targetValue = clamp01(stabilizedMorphs[name]);
+    const blend = targetValue > currentValue ? blinkCloseBlend : blinkReleaseBlend;
+    stabilizedMorphs[name] = blendMorphValue(currentValue, targetValue, blend);
+  });
+
+  ['eyeSquintLeft', 'eyeSquintRight'].forEach((name) => {
+    if (stabilizedMorphs[name] === undefined) {
+      return;
+    }
+
+    stabilizedMorphs[name] = blendMorphValue(
+      clamp01(previousMorphs?.[name]),
+      clamp01(stabilizedMorphs[name]),
+      squintBlend,
+    );
+  });
+
+  return stabilizedMorphs;
+}

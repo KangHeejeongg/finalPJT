@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { clampFaceMorphs } from './face-morph-safety.js';
+import {
+  clampFaceMorphs,
+  stabilizeEyeMorphs,
+} from './face-morph-safety.js';
 
 test('face morph safety disables eye-wide morphs', () => {
   assert.deepEqual(
@@ -27,6 +30,35 @@ test('face morph safety clamps invalid morph values to the valid range', () => {
     {
       mouthOpen: 1,
       mouthPucker: 0,
+    },
+  );
+});
+
+test('eye morph stabilization keeps closure responsive and release smooth', () => {
+  assert.deepEqual(
+    stabilizeEyeMorphs(
+      {
+        eyeBlinkLeft: 1,
+        eyeBlinkRight: 0,
+        eyeSquintLeft: 1,
+        mouthOpen: 0.2,
+      },
+      {
+        eyeBlinkLeft: 0,
+        eyeBlinkRight: 1,
+        eyeSquintLeft: 0,
+      },
+      {
+        blinkCloseBlend: 0.8,
+        blinkReleaseBlend: 0.4,
+        squintBlend: 0.5,
+      },
+    ),
+    {
+      eyeBlinkLeft: 0.8,
+      eyeBlinkRight: 0.6,
+      eyeSquintLeft: 0.5,
+      mouthOpen: 0.2,
     },
   );
 });
