@@ -545,6 +545,21 @@ cd ~/S14P31E104/backend
 
 ### 6.3 Web 프론트엔드 실행
 
+- Web 프론트엔드는 아래 명령으로 실행한다.
+
+```bash
+cd ~/S14P31E104/frontend/web
+npm install
+npm run dev
+```
+
+- 기본 개발 서버 주소는 다음과 같다.
+  - `http://localhost:5173`
+- 실행 전 `.env.local` 파일이 현재 환경과 맞는지 확인한다.
+  - 개발 프록시 사용: `VITE_DEV_PROXY_TARGET=http://localhost:8080`
+  - 운영 API 절대 URL 사용: `VITE_API_BASE_URL=https://.../api`
+- `VITE_API_BASE_URL` 이 비어 있으면 브라우저는 상대경로 `/api/...` 로 호출하고, `vite.config.ts` 의 dev proxy가 이를 Spring 서버로 전달한다.
+
 ### 6.4 연동 확인
 
 - FastAPI 서버 확인
@@ -632,3 +647,17 @@ cd ~/S14P31E104/backend
 | `~/S14P31E104/backend/gradlew` | Gradle wrapper 실행 파일 | 별도 Gradle 설치 없이 사용 |
 
 ### 8.3 Web 프론트엔드 설정 파일
+
+| 파일 경로 | 용도 | 비고 |
+|---|---|---|
+| `~/S14P31E104/frontend/web/package.json` | Web 스크립트 및 의존성 정의 | `dev`, `build`, `preview`, `lint` 포함 |
+| `~/S14P31E104/frontend/web/.env.example` | Web 환경변수 예시 | `VITE_API_BASE_URL`, `VITE_DEV_PROXY_TARGET` 설명 포함 |
+| `~/S14P31E104/frontend/web/vite.config.ts` | Vite 개발 서버 및 `/api` proxy 설정 | `host: true`, `port: 5173`, `strictPort: true` |
+| `~/S14P31E104/frontend/web/src/main.tsx` | React 앱 진입점 | 렌더링 엔트리 |
+| `~/S14P31E104/frontend/web/src/App.tsx` | 앱 루트 컴포넌트 | Router/전역 구조 시작점 |
+| `~/S14P31E104/frontend/web/src/app/Router.tsx` | Web 라우터 설정 | 메인/플로우 라우트 분기 |
+| `~/S14P31E104/frontend/web/src/constants/api.ts` | Spring API endpoint 상수 | `/api/translation/*`, `/api/glosses/*` 정의 |
+| `~/S14P31E104/frontend/web/src/lib/api/client.ts` | 브라우저 fetch wrapper | `VITE_API_BASE_URL` 사용, timeout 및 ApiError 처리 |
+| `~/S14P31E104/frontend/web/src/contexts/FlowMachine.ts` | 화면 상태 전이 reducer | hearing/signer 턴제 상태 관리 |
+| `~/S14P31E104/frontend/web/src/styles/global.css` | 전역 스타일 및 테마 | TailwindCSS v4 theme 포함 |
+| `~/S14P31E104/frontend/web/nginx.conf` | 정적 배포용 Nginx 설정 | 운영 정적 파일 서빙 시 참고 |
