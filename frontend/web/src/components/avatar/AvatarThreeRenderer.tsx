@@ -60,6 +60,7 @@ type MorphMesh = THREE.Mesh & {
 
 type AvatarRigState = {
   bindMorphValues?: Record<string, number>;
+  bindPositions: Map<string, THREE.Vector3>;
   bindRotations: Map<string, THREE.Quaternion>;
   bindWorldPositions?: Map<string, THREE.Vector3>;
   bindWorldQuaternions?: Map<string, THREE.Quaternion>;
@@ -365,6 +366,7 @@ const createMorphValues = (): Record<string, number> => ({
 
 const createAvatarState = (): RuntimeAvatarState => ({
   bindMorphValues: {},
+  bindPositions: new Map(),
   bindRotations: new Map(),
   bindWorldPositions: new Map(),
   bindWorldQuaternions: new Map(),
