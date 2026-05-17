@@ -52,16 +52,30 @@ export type ViewerFrame = {
     people: ViewerFramePeople;
 };
 
+export type ViewerSegment = {
+    gloss: string;
+    start_frame: number;
+    end_frame: number;
+    is_transition?: boolean;
+    source?: string;
+    source_clip?: {
+        dataset?: string;
+        reference_video_ref?: string;
+        source_path?: string;
+        video_id?: string;
+        video_ref?: string;
+    };
+    source_segment?: {
+        source_start_frame?: number;
+        source_start_sec?: number;
+    };
+};
+
 export type SignSentenceKeypointPayload = {
     schema_version: 'sign-sentence-keypoints/v1';
     fps: number;
     glosses: string[];
-    segments: {
-        gloss: string;
-        start_frame: number;
-        end_frame: number;
-        source?: string;
-    }[];
+    segments: ViewerSegment[];
     frames: ViewerFrame[];
 };
 
