@@ -1,8 +1,10 @@
+import { normalizeGlossKey } from './gloss-normalization.js';
+
 export const SENTENCE_FAVORITES_STORAGE_KEY = 'word-dictionary-avatar-viewer.favoriteSentences.v1';
 
 function normalizeGlosses(glosses) {
   return (Array.isArray(glosses) ? glosses : [])
-    .map((gloss) => String(gloss ?? '').trim())
+    .map(normalizeGlossKey)
     .filter(Boolean);
 }
 
