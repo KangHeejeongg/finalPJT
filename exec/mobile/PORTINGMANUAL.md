@@ -349,17 +349,148 @@ java -jar build/libs/backend-0.0.1-SNAPSHOT.jar
 
 ### 4.1 대상 경로
 
+- Mobile 프론트엔드 소스 경로는 `android/frontend` 이다.
+- 실행 기준 경로는 다음과 같다.
+  - `~/S14P31E104/android/frontend`
+
+- 본 프로젝트의 Mobile 앱은 `Expo SDK 54` 기반 React Native 앱이며, 진입점은 아래 파일들이다.
+  - `~/S14P31E104/android/frontend/index.ts`
+  - `~/S14P31E104/android/frontend/App.tsx`
+
 ### 4.2 Node.js 및 npm 버전
+
+- Mobile 프론트엔드는 `Node.js` 와 `npm` 환경이 필요하다.
+- 저장소에 `engines` 필드는 따로 선언되어 있지 않으므로, 실행 전 아래 명령으로 설치 여부를 먼저 확인한다.
+
+```bash
+node -v
+npm -v
+```
+
+- 패키지 매니저는 `npm` 을 기준으로 한다.
+- 주요 Mobile 런타임/빌드 패키지는 다음과 같다.
+
+| 패키지 | 버전 |
+|---|---|
+| `expo` | `~54.0.33` |
+| `react` | `19.1.0` |
+| `react-native` | `0.81.5` |
+| `expo-camera` | `~17.0.10` |
+| `expo-audio` | `~1.1.1` |
+| `expo-video` | `~3.0.16` |
+| `react-native-vision-camera` | `^4.7.3` |
+| `react-native-mediapipe` | `^0.6.0` |
+| `@mediapipe/tasks-vision` | `^0.10.35` |
 
 ### 4.3 의존성 설치
 
+- 최초 실행 시 아래 명령으로 의존성을 설치한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm install
+```
+
+- `postinstall` 스크립트로 `patch-package` 가 자동 실행되며, `react-native-mediapipe` 패치가 함께 적용된다.
+- Mobile 앱은 아래 자산/패치에 의존한다.
+  - `~/S14P31E104/android/frontend/patches/react-native-mediapipe+0.6.0.patch`
+  - `~/S14P31E104/android/frontend/assets/mediapipe/*.task`
+
 ### 4.4 환경 파일 생성
+
+- Mobile 프론트엔드는 `.env.example` 을 참고하여 `.env.local` 파일을 생성해 사용한다.
+- 로컬 개발 기준 예시는 다음과 같다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+cat <<'EOF' > .env.local
+EXPO_PUBLIC_API_URL=http://10.0.2.2:8080
+EOF
+```
+
+| 환경변수 | 예시 값 | 의미 |
+|---|---|---|
+| `EXPO_PUBLIC_API_URL` | `http://10.0.2.2:8080` | Android Emulator에서 호스트 PC의 Spring 서버에 접근할 때 사용 |
+
+- `.env.example` 에 명시된 환경별 기준은 다음과 같다.
+  - Android Emulator: `http://10.0.2.2:8080`
+  - Android 실기기 + 같은 LAN/핫스팟: `http://<PC LAN IP>:8080`
+- Mobile 앱은 FastAPI를 직접 호출하지 않고, `EXPO_PUBLIC_API_URL` 로 지정한 Spring 서버만 호출한다.
 
 ### 4.5 개발 서버 실행
 
+- Mobile 앱은 `Expo` 개발 서버로 실행한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm start
+```
+
+- Android 네이티브 개발 빌드가 필요한 경우 다음 명령을 사용한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm run android
+```
+
+- 주요 스크립트는 다음과 같다.
+
+| 스크립트 | 명령 | 설명 |
+|---|---|---|
+| `start` | `expo start` | Expo 개발 서버 실행 |
+| `android` | `expo run:android` | Android 네이티브 실행/빌드 |
+| `ios` | `expo run:ios` | iOS 네이티브 실행/빌드 |
+| `web` | `expo start --web` | Expo 웹 미리보기 |
+
+- `app.json` 기준 주요 Mobile 실행 설정은 다음과 같다.
+
+| 항목 | 값 | 의미 |
+|---|---|---|
+| `newArchEnabled` | `true` | Expo/RN New Architecture 사용 |
+| `orientation` | `portrait` | 세로 화면 고정 |
+| Android package | `com.devchaezerojj.frontend` | 앱 패키지명 |
+| Android permissions | `CAMERA`, `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS` | 수어/음성 입력 기능에 필요 |
+
+- Mobile 앱은 `expo-camera`, `react-native-vision-camera`, `react-native-mediapipe` 를 함께 사용하므로, 일반 `Expo Go` 보다 개발용 네이티브 빌드 기반 실행이 더 안정적이다.
+
 ### 4.6 빌드 방법
 
+- 로컬 Android 네이티브 빌드는 아래 명령으로 수행한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm run android
+```
+
+- `EAS Build` 구성을 사용할 경우 `eas.json` 기준 프로파일은 다음과 같다.
+
+| 프로파일 | 설정 | 의미 |
+|---|---|---|
+| `development` | `developmentClient: true`, `distribution: internal` | 개발용 Dev Client 빌드 |
+| `preview` | `distribution: internal` | 내부 테스트 배포 |
+| `production` | `autoIncrement: true` | 운영 빌드 |
+
+- 원격 빌드를 사용할 경우 예시는 다음과 같다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+eas build -p android --profile development
+```
+
+- Mobile 프로젝트는 `plugins/withMediaPipeAssets.js` 를 통해 prebuild 시점에 `assets/mediapipe/*.task` 파일을 `android/app/src/main/assets` 로 복사한다.
+- 따라서 MediaPipe 모델 자산이 누락되면 네이티브 카메라/수어 인식 기능이 동작하지 않는다.
+
 ### 4.7 동작 확인 방법
+
+- Mobile 프론트엔드 실행 전 Spring 서버가 먼저 실행되어 있어야 한다.
+- Spring 서버가 `http://localhost:8080` 에서 실행 중이라면, Android Emulator에서는 `.env.local` 에 `EXPO_PUBLIC_API_URL=http://10.0.2.2:8080` 을 사용한다.
+- 실기기 테스트 시에는 PC와 단말이 같은 네트워크에 있어야 하며, `EXPO_PUBLIC_API_URL=http://<PC LAN IP>:8080` 형식으로 맞춘다.
+- 앱 실행 후 아래 항목을 순서대로 확인한다.
+  - 권한 화면에서 `카메라`, `마이크` 권한 요청이 정상 노출되는지
+  - 청인 모드에서 음성 녹음 후 수어 아바타 응답이 정상 재생되는지
+  - 농인 모드에서 카메라 입력 후 한국어 텍스트/음성 결과가 정상 표시되는지
+  - 추천 화면에서 카테고리/글로스 선택 흐름이 정상 동작하는지
+  - 네트워크 차단 시 에러 토스트 또는 fallback UI가 노출되는지
 
 ## 5. 실행에 필요한 데이터 및 자산
 
@@ -457,6 +588,25 @@ cd ~/S14P31E104/backend
 
 ### 6.3 Mobile 실행
 
+- Mobile 프론트엔드는 아래 명령으로 실행한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm install
+npm start
+```
+
+- Android Emulator에서 바로 네이티브 실행까지 포함하려면 다음 명령을 사용한다.
+
+```bash
+cd ~/S14P31E104/android/frontend
+npm run android
+```
+
+- 실행 전 `.env.local` 의 `EXPO_PUBLIC_API_URL` 값이 현재 테스트 환경과 일치해야 한다.
+  - Emulator: `http://10.0.2.2:8080`
+  - 실기기: `http://<PC LAN IP>:8080`
+
 ### 6.4 연동 확인
 
 - FastAPI 서버 확인
@@ -544,3 +694,17 @@ cd ~/S14P31E104/backend
 | `~/S14P31E104/backend/gradlew` | Gradle wrapper 실행 파일 | 별도 Gradle 설치 없이 사용 |
 
 ### 8.3 Mobile 설정 파일
+
+| 파일 경로 | 용도 | 비고 |
+|---|---|---|
+| `~/S14P31E104/android/frontend/package.json` | Expo 스크립트 및 Mobile 의존성 정의 | `start`, `android`, `ios`, `postinstall` 포함 |
+| `~/S14P31E104/android/frontend/app.json` | Expo 앱 설정 | 권한, 패키지명, plugins 정의 |
+| `~/S14P31E104/android/frontend/.env.example` | Mobile API 환경변수 예시 | `EXPO_PUBLIC_API_URL` 설명 포함 |
+| `~/S14P31E104/android/frontend/index.ts` | Expo 루트 등록 진입점 | `registerRootComponent(App)` |
+| `~/S14P31E104/android/frontend/App.tsx` | 앱 최상위 컴포넌트 | NavigationContainer, SafeAreaProvider 구성 |
+| `~/S14P31E104/android/frontend/eas.json` | EAS Build 프로파일 정의 | `development`, `preview`, `production` |
+| `~/S14P31E104/android/frontend/babel.config.js` | Babel 설정 | `module-resolver`, `react-native-reanimated/plugin` 포함 |
+| `~/S14P31E104/android/frontend/metro.config.js` | Metro 번들러 설정 | `glb`, `gltf`, `bin` asset 확장자 허용 |
+| `~/S14P31E104/android/frontend/plugins/withMediaPipeAssets.js` | Android prebuild 시 MediaPipe `.task` 파일 복사 | 네이티브 MediaPipe 로딩에 필수 |
+| `~/S14P31E104/android/frontend/src/constants/api.ts` | Spring API endpoint 상수 | FastAPI 직접 호출 금지 정책 반영 |
+| `~/S14P31E104/android/frontend/src/lib/api/client.ts` | Mobile fetch wrapper | `EXPO_PUBLIC_API_URL` 사용, timeout 처리 포함 |
