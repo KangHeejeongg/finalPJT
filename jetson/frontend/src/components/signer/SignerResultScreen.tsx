@@ -78,6 +78,8 @@ export const SignerResultScreen = ({ dispatch }: Props) => {
                 <AvatarThreeRenderer
                   frame={frame as ViewerFrame}
                   frameIndex={frameIndex}
+                  frames={avatarFrames}
+                  segments={avatarPayload.segments}
                   onReady={handleAvatarReady}
                 />
               )}
