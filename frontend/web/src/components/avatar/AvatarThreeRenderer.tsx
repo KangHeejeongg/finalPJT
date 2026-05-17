@@ -25,7 +25,11 @@ import {
   remapClamped,
   solveTwoBoneArmIkDirections,
 } from '@/lib/avatar-viewer/viewer/body-motion.js';
-import { clampFaceMorphs } from '@/lib/avatar-viewer/viewer/face-morph-safety.js';
+import {
+  clampFaceMorphs,
+  containSentenceEyeMorphs,
+  stabilizeEyeMorphs,
+} from '@/lib/avatar-viewer/viewer/face-morph-safety.js';
 import { createRigController } from '@/lib/avatar-viewer/viewer/rig-controller.js';
 
 type AvatarThreeRendererProps = {
@@ -72,6 +76,18 @@ type AvatarRigState = {
   supportedMorphNames: Set<string>;
 };
 
+type RigidBoneHeadFollowOptions = {
+  extraHeadLocalOffset?: THREE.Vector3;
+  extraLocalRotation?: THREE.Quaternion;
+  maxLocalOffset?: THREE.Vector3;
+  smoothing?: number;
+};
+
+type RigidFaceAttachmentOptions = {
+  eye?: RigidBoneHeadFollowOptions;
+  jawSmoothing?: number;
+};
+
 type RuntimeAvatarState = AvatarRigState & {
   faceHandProximity: {
     left: { active: boolean; forwardDelta: null | number; strength: number };
@@ -111,6 +127,10 @@ const SAFE_HEAD_LIMITS = Object.freeze({
   neckPitch: THREE.MathUtils.degToRad(2.2),
   neckRoll: THREE.MathUtils.degToRad(2.2),
   neckYaw: THREE.MathUtils.degToRad(3.2),
+});
+const EYE_ATTACHMENT_OPTIONS = Object.freeze({
+  maxLocalOffset: new THREE.Vector3(0.08, 0.08, 0.08),
+  smoothing: 1,
 });
 const TORSO_COLLISION_OPTIONS = Object.freeze({
   elbowRatio: 0.35,
@@ -248,6 +268,14 @@ const MAN03_BONE_ALIASES = Object.freeze({
   Spine2: 'DEF-spine004',
   Neck: 'DEF-spine005',
   Head: 'DEF-spine006',
+  EyeRigParent: 'MCH-eyes_parent',
+  EyeRig: 'eyes',
+  EyeLeft: 'master_eyeL',
+  EyeRight: 'master_eyeR',
+  JawMaster: 'jaw_master',
+  Jaw: 'jaw',
+  TeethTop: 'DEF-teethT',
+  TeethBottom: 'DEF-teethB',
   LeftShoulder: 'ORG-shoulderL',
   LeftArm: 'DEF-upper_armL',
   LeftForeArm: 'DEF-forearmL',
@@ -546,6 +574,7 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
     rememberMorphMesh,
     reportMissingAliases,
     resetPose,
+    setBonePositionOffset,
   } = createRigController(avatarState);
   const pmremGenerator = new THREE.PMREMGenerator(renderer);
   const roomEnvironmentTexture = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -713,13 +742,148 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
     capWithGate('jawOpen', 0.035);
     capWithGate('mouthLowerDownLeft', 0.035);
     capWithGate('mouthLowerDownRight', 0.035);
-    next.eyeWideLeft = Math.min(next.eyeWideLeft ?? 0, 0.08);
-    next.eyeWideRight = Math.min(next.eyeWideRight ?? 0, 0.08);
+    const eyeContained = containSentenceEyeMorphs(next);
+    next.eyeBlinkLeft = eyeContained.eyeBlinkLeft;
+    next.eyeBlinkRight = eyeContained.eyeBlinkRight;
+    next.eyeSquintLeft = eyeContained.eyeSquintLeft;
+    next.eyeSquintRight = eyeContained.eyeSquintRight;
+    next.eyeWideLeft = eyeContained.eyeWideLeft;
+    next.eyeWideRight = eyeContained.eyeWideRight;
     next.browInnerUp = Math.min(next.browInnerUp ?? 0, 0.04);
     next.browOuterUpLeft = Math.min(next.browOuterUpLeft ?? 0, 0.04);
     next.browOuterUpRight = Math.min(next.browOuterUpRight ?? 0, 0.04);
 
     return next;
+  };
+
+  const applyRigidBoneHeadFollow = (
+    name: string,
+    options: RigidBoneHeadFollowOptions = {},
+  ) => {
+    const headBone = avatarState.bones.get('Head');
+    const bone = avatarState.bones.get(name);
+    const bindHeadPosition = avatarState.bindWorldPositions?.get('Head');
+    const bindHeadQuaternion = avatarState.bindWorldQuaternions?.get('Head');
+    const bindBonePosition = avatarState.bindWorldPositions?.get(name);
+    const bindBoneQuaternion = avatarState.bindWorldQuaternions?.get(name);
+    const bindBoneLocalPosition = avatarState.bindPositions.get(name);
+    const smoothing = options.smoothing ?? 1;
+
+    if (
+      !headBone ||
+      !bone ||
+      !bindHeadPosition ||
+      !bindHeadQuaternion ||
+      !bindBonePosition ||
+      !bindBoneQuaternion ||
+      !bindBoneLocalPosition ||
+      !bone.parent
+    ) {
+      return;
+    }
+
+    scene.updateMatrixWorld(true);
+    const currentHeadPosition = headBone.getWorldPosition(new THREE.Vector3());
+    const currentHeadQuaternion = headBone.getWorldQuaternion(new THREE.Quaternion());
+    const headDeltaQuaternion = currentHeadQuaternion
+      .clone()
+      .multiply(bindHeadQuaternion.clone().invert());
+    const extraHeadLocalOffset = options.extraHeadLocalOffset ?? new THREE.Vector3();
+    const extraWorldOffset = extraHeadLocalOffset.clone().applyQuaternion(currentHeadQuaternion);
+    const bindBoneOffset = bindBonePosition.clone().sub(bindHeadPosition);
+    const targetWorldPosition = currentHeadPosition
+      .clone()
+      .add(bindBoneOffset.applyQuaternion(headDeltaQuaternion))
+      .add(extraWorldOffset);
+    const targetWorldQuaternion = headDeltaQuaternion
+      .clone()
+      .multiply(bindBoneQuaternion)
+      .multiply(options.extraLocalRotation ?? new THREE.Quaternion());
+    const targetLocalPosition = bone.parent.worldToLocal(targetWorldPosition.clone());
+    const positionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+    const maxLocalOffset = options.maxLocalOffset;
+
+    if (maxLocalOffset) {
+      positionOffset.set(
+        THREE.MathUtils.clamp(positionOffset.x, -maxLocalOffset.x, maxLocalOffset.x),
+        THREE.MathUtils.clamp(positionOffset.y, -maxLocalOffset.y, maxLocalOffset.y),
+        THREE.MathUtils.clamp(positionOffset.z, -maxLocalOffset.z, maxLocalOffset.z),
+      );
+    }
+
+    const parentWorldQuaternion = bone.parent.getWorldQuaternion(new THREE.Quaternion());
+    const targetLocalQuaternion = parentWorldQuaternion
+      .invert()
+      .multiply(targetWorldQuaternion);
+
+    setBonePositionOffset(name, positionOffset, smoothing);
+    applyBoneQuaternion(name, targetLocalQuaternion, smoothing);
+  };
+
+  const applyJawAttachmentFollow = (morphs: Record<string, number>, smoothing = 1) => {
+    const jawOpen = THREE.MathUtils.clamp(
+      Math.max(
+        Number(morphs.jawOpen) || 0,
+        (Number(morphs.mouthOpen) || 0) * 0.55,
+      ),
+      0,
+      1,
+    );
+    const jawForward = THREE.MathUtils.clamp(Number(morphs.jawForward) || 0, 0, 1);
+    const jawLateral = THREE.MathUtils.clamp(
+      (Number(morphs.jawRight) || 0) - (Number(morphs.jawLeft) || 0),
+      -1,
+      1,
+    );
+    const jawOffset = new THREE.Vector3(
+      jawLateral * 0.0025,
+      -jawOpen * 0.006,
+      jawForward * 0.003,
+    );
+    const lowerTeethOffset = new THREE.Vector3(
+      jawLateral * 0.002,
+      -jawOpen * 0.022,
+      jawForward * 0.004,
+    );
+    const lowerJawOffset = new THREE.Vector3(
+      jawLateral * 0.0016,
+      -jawOpen * 0.01,
+      jawForward * 0.002,
+    );
+    const jawRotation = new THREE.Quaternion().setFromEuler(
+      new THREE.Euler(-jawOpen * 0.18, 0, jawLateral * 0.04),
+    );
+
+    applyRigidBoneHeadFollow('JawMaster', {
+      extraHeadLocalOffset: jawOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    });
+    applyRigidBoneHeadFollow('Jaw', {
+      extraHeadLocalOffset: lowerJawOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    });
+    applyRigidBoneHeadFollow('TeethTop', { smoothing });
+    applyRigidBoneHeadFollow('TeethBottom', {
+      extraHeadLocalOffset: lowerTeethOffset,
+      extraLocalRotation: jawRotation,
+      smoothing,
+    });
+  };
+
+  const applyRigidFaceAttachments = (
+    morphs: Record<string, number>,
+    options: RigidFaceAttachmentOptions = {},
+  ) => {
+    const eyeOptions = {
+      ...EYE_ATTACHMENT_OPTIONS,
+      ...(options.eye ?? {}),
+    };
+
+    applyRigidBoneHeadFollow('EyeLeft', eyeOptions);
+    applyRigidBoneHeadFollow('EyeRight', eyeOptions);
+    applyJawAttachmentFollow(morphs, options.jawSmoothing ?? 1);
   };
 
   const getBindParentDirection = (boneName: string, childName: string) => {
@@ -1307,9 +1471,24 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
       > | null,
       mode: DEFAULT_VIEWER_FACE_MODE,
     });
-    const faceMorphs = clampFaceMorphs(
-      stabilizeSentenceFaceMorphs(headFaceResult.morphs, segment),
-    );
+    const stabilizedFaceMorphs = stabilizeSentenceFaceMorphs(headFaceResult.morphs, segment);
+    const clampedFaceMorphs = clampFaceMorphs(stabilizedFaceMorphs);
+    const safeFaceMorphs = preserveCurrentPose
+      ? stabilizeEyeMorphs(clampedFaceMorphs, avatarState.morphValues)
+      : clampedFaceMorphs;
+    const {
+      eyeBlinkLeft,
+      eyeBlinkRight,
+      eyeSquintLeft,
+      eyeSquintRight,
+      ...baseFaceMorphs
+    } = safeFaceMorphs;
+    const stabilizedEyeMorphs = {
+      eyeBlinkLeft,
+      eyeBlinkRight,
+      eyeSquintLeft,
+      eyeSquintRight,
+    };
     const torsoSmoothing = preserveCurrentPose && !motionSettings.torsoPose
       ? Math.min(boneSmoothing, 0.08)
       : boneSmoothing;
@@ -1370,6 +1549,14 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
       scene.updateMatrixWorld(true);
     }
 
+    scene.updateMatrixWorld(true);
+
+    applyMorphMap(baseFaceMorphs, morphSmoothing);
+    applyMorphMap(stabilizedEyeMorphs, 1);
+    applyRigidFaceAttachments(safeFaceMorphs, {
+      eye: EYE_ATTACHMENT_OPTIONS,
+      jawSmoothing: morphSmoothing,
+    });
     scene.updateMatrixWorld(true);
 
     const leftIkDirections = solveAvatarArmIkDirections('Left', leftShoulder, leftArm.elbow, leftArm.wrist, pose);
@@ -1471,7 +1658,6 @@ const createThreeRuntime = (container: HTMLDivElement, onReady?: () => void): Re
 
     applyFingerChainsFromFrame('Left', leftHand, { smoothing: boneSmoothing });
     applyFingerChainsFromFrame('Right', rightHand, { smoothing: boneSmoothing });
-    applyMorphMap(faceMorphs, morphSmoothing);
   };
 
   void createAvatarModelInstance()
