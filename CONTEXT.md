@@ -56,6 +56,10 @@ _Avoid_: safe motion, placeholder motion, naturalized motion
 The sentence-level sign motion data consumed by the **Avatar Renderer**, including body, hand, and face keypoints.
 _Avoid_: pose-only frames, hand-only payload, simplified mobile frames
 
+**Web Avatar Renderer**:
+The `frontend/web` playback implementation of the **Avatar Renderer**, ported from the latest `3D/viewer` avatar behavior.
+_Avoid_: Jetson clone, stale viewer port, video-only result
+
 ## Relationships
 
 - **Face Expression Rigging** is the current focus for avatar rigging improvements.
@@ -70,6 +74,7 @@ _Avoid_: pose-only frames, hand-only payload, simplified mobile frames
 - **Avatar Renderer** depends on avatar model data, rig aliases, and keypoint-to-rig motion behavior.
 - **Faithful Motion** is the preferred target for the mobile **Avatar Renderer**.
 - **Avatar Keypoint Payload** preserves face keypoints so **Morph Expression** can be rendered on mobile.
+- **Web Avatar Renderer** follows latest `3D/viewer` **Faithful Motion** behavior; `jetson/frontend` is a reference for integration shape only.
 
 ## Example dialogue
 
@@ -97,6 +102,8 @@ _Avoid_: pose-only frames, hand-only payload, simplified mobile frames
 > **Domain expert:** "No, mobile should prefer **Faithful Motion** for sign playback."
 > **Dev:** "Can mobile simplify the payload to body and hand points?"
 > **Domain expert:** "No, the **Avatar Keypoint Payload** should preserve face points for expression."
+> **Dev:** "Should the web port copy Jetson behavior exactly?"
+> **Domain expert:** "No, the **Web Avatar Renderer** should use latest `3D/viewer` behavior and only use Jetson as an integration reference."
 
 ## Flagged ambiguities
 
@@ -112,3 +119,4 @@ _Avoid_: pose-only frames, hand-only payload, simplified mobile frames
 - "avatar player" can mean a timing-only placeholder or the rendered 3D surface; resolved as **Avatar Renderer** when the rigged avatar is visible to the user.
 - "faithful mode" is an implementation label; resolved in domain language as **Faithful Motion**.
 - "mobile frames" previously meant simplified pose and hand arrays; resolved that mobile should consume the full **Avatar Keypoint Payload** when rendering the avatar.
+- "web avatar port" can mean copying old `jetson/frontend` behavior; resolved that **Web Avatar Renderer** follows latest `3D/viewer` behavior.
