@@ -34,7 +34,10 @@ import {
   removeFavoriteSentence,
   saveFavoriteSentence,
 } from './viewer/sentence-favorites.js';
-import { clampFaceMorphs } from './viewer/face-morph-safety.js';
+import {
+  clampFaceMorphs,
+  stabilizeEyeMorphs,
+} from './viewer/face-morph-safety.js';
 import { createTypedWordSubmitGuard } from './viewer/typed-word-submit.js';
 
 const WORD_RENDER_LIMIT = 160;
@@ -57,6 +60,10 @@ const SAFE_HEAD_LIMITS = Object.freeze({
   headPitch: THREE.MathUtils.degToRad(2.8),
   headYaw: THREE.MathUtils.degToRad(4.2),
   headRoll: THREE.MathUtils.degToRad(2.8),
+});
+const EYE_ATTACHMENT_OPTIONS = Object.freeze({
+  maxLocalOffset: new THREE.Vector3(0.08, 0.08, 0.08),
+  smoothing: 1,
 });
 const TORSO_COLLISION_OPTIONS = Object.freeze({
   elbowRatio: 0.35,
@@ -1996,7 +2003,18 @@ function applyRigidBoneHeadFollow(name, options = {}) {
     .multiply(bindBoneQuaternion)
     .multiply(options.extraLocalRotation ?? new THREE.Quaternion());
   const targetLocalPosition = bone.parent.worldToLocal(targetWorldPosition.clone());
-  const positionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+  const rawPositionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+  const positionOffset = rawPositionOffset.clone();
+  const maxLocalOffset = options.maxLocalOffset;
+
+  if (maxLocalOffset) {
+    positionOffset.set(
+      THREE.MathUtils.clamp(positionOffset.x, -maxLocalOffset.x, maxLocalOffset.x),
+      THREE.MathUtils.clamp(positionOffset.y, -maxLocalOffset.y, maxLocalOffset.y),
+      THREE.MathUtils.clamp(positionOffset.z, -maxLocalOffset.z, maxLocalOffset.z),
+    );
+  }
+
   const parentWorldQuaternion = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   const targetLocalQuaternion = parentWorldQuaternion
     .invert()
@@ -2008,6 +2026,7 @@ function applyRigidBoneHeadFollow(name, options = {}) {
   return {
     active: true,
     name,
+    raw_position_offset: vectorDebugValue(rawPositionOffset),
     position_offset: vectorDebugValue(positionOffset),
   };
 }
@@ -2078,13 +2097,19 @@ function applyJawAttachmentFollow(morphs, smoothing = 1) {
   };
 }
 
-function applyRigidFaceAttachments(morphs, smoothing = 1) {
+function applyRigidFaceAttachments(morphs, options = {}) {
+  const eyeOptions = {
+    ...EYE_ATTACHMENT_OPTIONS,
+    ...(options.eye ?? {}),
+  };
+  const jawSmoothing = options.jawSmoothing ?? 1;
+
   return {
     eye_rig: {
-      left: applyRigidBoneHeadFollow('EyeLeft', { smoothing }),
-      right: applyRigidBoneHeadFollow('EyeRight', { smoothing }),
+      left: applyRigidBoneHeadFollow('EyeLeft', eyeOptions),
+      right: applyRigidBoneHeadFollow('EyeRight', eyeOptions),
     },
-    jaw: applyJawAttachmentFollow(morphs, smoothing),
+    jaw: applyJawAttachmentFollow(morphs, jawSmoothing),
   };
 }
 
@@ -2455,6 +2480,22 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   });
   const stabilizedFace = stabilizeSentenceFaceMorphs(headFaceResult.morphs, sourceContext);
   const clampedFaceMorphs = clampFaceMorphs(stabilizedFace.morphs);
+  const safeFaceMorphs = preserveCurrentPose
+    ? stabilizeEyeMorphs(clampedFaceMorphs, avatarState.morphValues)
+    : clampedFaceMorphs;
+  const {
+    eyeBlinkLeft,
+    eyeBlinkRight,
+    eyeSquintLeft,
+    eyeSquintRight,
+    ...baseFaceMorphs
+  } = safeFaceMorphs;
+  const stabilizedEyeMorphs = {
+    eyeBlinkLeft,
+    eyeBlinkRight,
+    eyeSquintLeft,
+    eyeSquintRight,
+  };
   let faceAttachmentDebug = null;
   const torsoSmoothing = preserveCurrentPose && !motionSettings.torsoPose
     ? Math.min(boneSmoothing, 0.08)
@@ -2526,8 +2567,12 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   scene.updateMatrixWorld(true);
 
   if (!shouldUseModelDefaultFace()) {
-    applyMorphMap(clampedFaceMorphs, morphSmoothing);
-    faceAttachmentDebug = applyRigidFaceAttachments(clampedFaceMorphs, morphSmoothing);
+    applyMorphMap(baseFaceMorphs, morphSmoothing);
+    applyMorphMap(stabilizedEyeMorphs, 1);
+    faceAttachmentDebug = applyRigidFaceAttachments(safeFaceMorphs, {
+      eye: EYE_ATTACHMENT_OPTIONS,
+      jawSmoothing: morphSmoothing,
+    });
     scene.updateMatrixWorld(true);
   }
 
