@@ -34,7 +34,15 @@ import {
   removeFavoriteSentence,
   saveFavoriteSentence,
 } from './viewer/sentence-favorites.js';
-import { clampFaceMorphs } from './viewer/face-morph-safety.js';
+import {
+  clampFaceMorphs,
+  containSentenceEyeMorphs,
+  stabilizeEyeMorphs,
+} from './viewer/face-morph-safety.js';
+import {
+  normalizeGlossKey,
+  normalizeGlossSearch,
+} from './viewer/gloss-normalization.js';
 import { createTypedWordSubmitGuard } from './viewer/typed-word-submit.js';
 
 const WORD_RENDER_LIMIT = 160;
@@ -57,6 +65,10 @@ const SAFE_HEAD_LIMITS = Object.freeze({
   headPitch: THREE.MathUtils.degToRad(2.8),
   headYaw: THREE.MathUtils.degToRad(4.2),
   headRoll: THREE.MathUtils.degToRad(2.8),
+});
+const EYE_ATTACHMENT_OPTIONS = Object.freeze({
+  maxLocalOffset: new THREE.Vector3(0.08, 0.08, 0.08),
+  smoothing: 1,
 });
 const TORSO_COLLISION_OPTIONS = Object.freeze({
   elbowRatio: 0.35,
@@ -400,7 +412,7 @@ const elements = {
 
 const initialWords = String(urlParams.get('words') || '')
   .split(',')
-  .map((word) => word.trim())
+  .map(normalizeGlossKey)
   .filter(Boolean);
 const autoplayOnReady = urlParams.get('autoplay') === '1';
 const initialTransitionParam = urlParams.get('transition');
@@ -715,7 +727,7 @@ function faceCalibrationForFrame(frameIndex) {
     return null;
   }
 
-  const key = `${segment.start_frame}:${segment.end_frame}:mouth3`;
+  const key = `${segment.start_frame}:${segment.end_frame}:mouth3-eye-segment`;
   if (state.faceCalibrationCache.has(key)) {
     return state.faceCalibrationCache.get(key);
   }
@@ -723,16 +735,21 @@ function faceCalibrationForFrame(frameIndex) {
   const frames = sentenceFrames();
   const sampleEnd = Math.min(segment.end_frame + 1, segment.start_frame + 3);
   const sampleFrames = frames.slice(segment.start_frame, sampleEnd);
-  const calibration = buildSequenceFaceCalibrationFromFrames(sampleFrames);
-  const mouthCalibration = calibration
+  const mouthCalibration = buildSequenceFaceCalibrationFromFrames(sampleFrames);
+  const segmentCalibration = buildSequenceFaceCalibrationFromFrames(
+    frames.slice(segment.start_frame, segment.end_frame + 1),
+  );
+  const calibration = mouthCalibration || segmentCalibration
     ? {
-      head: calibration.head,
-      mouth: calibration.mouth,
+      head: mouthCalibration?.head ?? segmentCalibration?.head,
+      leftEye: segmentCalibration?.leftEye,
+      rightEye: segmentCalibration?.rightEye,
+      mouth: mouthCalibration?.mouth ?? segmentCalibration?.mouth,
     }
     : null;
 
-  state.faceCalibrationCache.set(key, mouthCalibration);
-  return mouthCalibration;
+  state.faceCalibrationCache.set(key, calibration);
+  return calibration;
 }
 
 function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
@@ -768,8 +785,13 @@ function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
   capWithGate('jawOpen', 0.035);
   capWithGate('mouthLowerDownLeft', 0.035);
   capWithGate('mouthLowerDownRight', 0.035);
-  next.eyeWideLeft = Math.min(next.eyeWideLeft ?? 0, 0.08);
-  next.eyeWideRight = Math.min(next.eyeWideRight ?? 0, 0.08);
+  const eyeContained = containSentenceEyeMorphs(next);
+  next.eyeBlinkLeft = eyeContained.eyeBlinkLeft;
+  next.eyeBlinkRight = eyeContained.eyeBlinkRight;
+  next.eyeSquintLeft = eyeContained.eyeSquintLeft;
+  next.eyeSquintRight = eyeContained.eyeSquintRight;
+  next.eyeWideLeft = eyeContained.eyeWideLeft;
+  next.eyeWideRight = eyeContained.eyeWideRight;
   next.browInnerUp = Math.min(next.browInnerUp ?? 0, 0.04);
   next.browOuterUpLeft = Math.min(next.browOuterUpLeft ?? 0, 0.04);
   next.browOuterUpRight = Math.min(next.browOuterUpRight ?? 0, 0.04);
@@ -785,6 +807,8 @@ function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
       mouth_open_after: roundDebugValue(next.mouthOpen),
       jaw_open_before: roundDebugValue(morphs.jawOpen),
       jaw_open_after: roundDebugValue(next.jawOpen),
+      eye_blink_left_after: roundDebugValue(next.eyeBlinkLeft),
+      eye_blink_right_after: roundDebugValue(next.eyeBlinkRight),
       eye_wide_left_before: roundDebugValue(morphs.eyeWideLeft),
       eye_wide_left_after: roundDebugValue(next.eyeWideLeft),
       eye_wide_right_before: roundDebugValue(morphs.eyeWideRight),
@@ -1682,9 +1706,10 @@ async function buildSentencePayload(glosses) {
   const clips = [];
 
   for (const gloss of glosses) {
-    const entry = state.dictionaryByGloss.get(gloss);
+    const glossKey = normalizeGlossKey(gloss);
+    const entry = state.dictionaryByGloss.get(glossKey);
     if (!entry) {
-      throw new Error(`Unknown gloss: ${gloss}`);
+      throw new Error(`Unknown gloss: ${glossKey}`);
     }
     clips.push(await loadClip(entry));
   }
@@ -1701,9 +1726,9 @@ async function buildSentencePayload(glosses) {
 }
 
 function renderDictionaryList() {
-  const query = elements.wordSearch.value.trim().toLocaleLowerCase('ko');
+  const query = normalizeGlossSearch(elements.wordSearch.value);
   const matches = state.dictionary.filter((entry) =>
-    entry.gloss.toLocaleLowerCase('ko').includes(query),
+    normalizeGlossSearch(entry.gloss).includes(query),
   );
   const visible = matches.slice(0, WORD_RENDER_LIMIT);
 
@@ -1831,12 +1856,14 @@ async function rebuildSentence(options = {}) {
 }
 
 function addGloss(gloss) {
-  if (!state.dictionaryByGloss.has(gloss)) {
-    setStatus(`Unknown gloss: ${gloss}`);
+  const glossKey = normalizeGlossKey(gloss);
+  const entry = state.dictionaryByGloss.get(glossKey);
+  if (!entry) {
+    setStatus(`Unknown gloss: ${glossKey}`);
     return;
   }
 
-  state.selectedGlosses.push(gloss);
+  state.selectedGlosses.push(entry.gloss);
   renderSelectedWords();
   rebuildSentence().catch((error) => {
     console.error(error);
@@ -1858,7 +1885,9 @@ function saveCurrentSentence() {
 }
 
 function loadFavoriteSentence(favorite) {
-  const glosses = favorite.glosses.filter((gloss) => state.dictionaryByGloss.has(gloss));
+  const glosses = favorite.glosses
+    .map((gloss) => state.dictionaryByGloss.get(normalizeGlossKey(gloss))?.gloss)
+    .filter(Boolean);
 
   if (!glosses.length) {
     setStatus(`Favorite has no available words: ${favorite.label}`);
@@ -1898,8 +1927,17 @@ function clearSentence() {
 
 async function loadDictionary() {
   const payload = await fetchJson('/words-index.json');
-  state.dictionary = Array.isArray(payload.words) ? payload.words : [];
-  state.dictionaryByGloss = new Map(state.dictionary.map((entry) => [entry.gloss, entry]));
+  state.dictionary = Array.isArray(payload.words)
+    ? payload.words
+      .map((entry) => ({
+        ...entry,
+        gloss: normalizeGlossKey(entry.gloss),
+      }))
+      .filter((entry) => entry.gloss)
+    : [];
+  state.dictionaryByGloss = new Map(
+    state.dictionary.map((entry) => [normalizeGlossKey(entry.gloss), entry]),
+  );
   state.favoriteSentences = loadFavoriteSentences();
 
   elements.dictionaryStats.textContent =
@@ -1908,7 +1946,9 @@ async function loadDictionary() {
   renderFavoriteSentences();
 
   if (initialWords.length) {
-    state.selectedGlosses = initialWords.filter((word) => state.dictionaryByGloss.has(word));
+    state.selectedGlosses = initialWords
+      .map((word) => state.dictionaryByGloss.get(normalizeGlossKey(word))?.gloss)
+      .filter(Boolean);
     renderSelectedWords();
     await rebuildSentence({ autoplay: autoplayOnReady });
   }
@@ -1996,7 +2036,18 @@ function applyRigidBoneHeadFollow(name, options = {}) {
     .multiply(bindBoneQuaternion)
     .multiply(options.extraLocalRotation ?? new THREE.Quaternion());
   const targetLocalPosition = bone.parent.worldToLocal(targetWorldPosition.clone());
-  const positionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+  const rawPositionOffset = targetLocalPosition.sub(bindBoneLocalPosition);
+  const positionOffset = rawPositionOffset.clone();
+  const maxLocalOffset = options.maxLocalOffset;
+
+  if (maxLocalOffset) {
+    positionOffset.set(
+      THREE.MathUtils.clamp(positionOffset.x, -maxLocalOffset.x, maxLocalOffset.x),
+      THREE.MathUtils.clamp(positionOffset.y, -maxLocalOffset.y, maxLocalOffset.y),
+      THREE.MathUtils.clamp(positionOffset.z, -maxLocalOffset.z, maxLocalOffset.z),
+    );
+  }
+
   const parentWorldQuaternion = bone.parent.getWorldQuaternion(new THREE.Quaternion());
   const targetLocalQuaternion = parentWorldQuaternion
     .invert()
@@ -2008,6 +2059,7 @@ function applyRigidBoneHeadFollow(name, options = {}) {
   return {
     active: true,
     name,
+    raw_position_offset: vectorDebugValue(rawPositionOffset),
     position_offset: vectorDebugValue(positionOffset),
   };
 }
@@ -2078,13 +2130,19 @@ function applyJawAttachmentFollow(morphs, smoothing = 1) {
   };
 }
 
-function applyRigidFaceAttachments(morphs, smoothing = 1) {
+function applyRigidFaceAttachments(morphs, options = {}) {
+  const eyeOptions = {
+    ...EYE_ATTACHMENT_OPTIONS,
+    ...(options.eye ?? {}),
+  };
+  const jawSmoothing = options.jawSmoothing ?? 1;
+
   return {
     eye_rig: {
-      left: applyRigidBoneHeadFollow('EyeLeft', { smoothing }),
-      right: applyRigidBoneHeadFollow('EyeRight', { smoothing }),
+      left: applyRigidBoneHeadFollow('EyeLeft', eyeOptions),
+      right: applyRigidBoneHeadFollow('EyeRight', eyeOptions),
     },
-    jaw: applyJawAttachmentFollow(morphs, smoothing),
+    jaw: applyJawAttachmentFollow(morphs, jawSmoothing),
   };
 }
 
@@ -2455,6 +2513,22 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   });
   const stabilizedFace = stabilizeSentenceFaceMorphs(headFaceResult.morphs, sourceContext);
   const clampedFaceMorphs = clampFaceMorphs(stabilizedFace.morphs);
+  const safeFaceMorphs = preserveCurrentPose
+    ? stabilizeEyeMorphs(clampedFaceMorphs, avatarState.morphValues)
+    : clampedFaceMorphs;
+  const {
+    eyeBlinkLeft,
+    eyeBlinkRight,
+    eyeSquintLeft,
+    eyeSquintRight,
+    ...baseFaceMorphs
+  } = safeFaceMorphs;
+  const stabilizedEyeMorphs = {
+    eyeBlinkLeft,
+    eyeBlinkRight,
+    eyeSquintLeft,
+    eyeSquintRight,
+  };
   let faceAttachmentDebug = null;
   const torsoSmoothing = preserveCurrentPose && !motionSettings.torsoPose
     ? Math.min(boneSmoothing, 0.08)
@@ -2526,8 +2600,12 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   scene.updateMatrixWorld(true);
 
   if (!shouldUseModelDefaultFace()) {
-    applyMorphMap(clampedFaceMorphs, morphSmoothing);
-    faceAttachmentDebug = applyRigidFaceAttachments(clampedFaceMorphs, morphSmoothing);
+    applyMorphMap(baseFaceMorphs, morphSmoothing);
+    applyMorphMap(stabilizedEyeMorphs, 1);
+    faceAttachmentDebug = applyRigidFaceAttachments(safeFaceMorphs, {
+      eye: EYE_ATTACHMENT_OPTIONS,
+      jawSmoothing: morphSmoothing,
+    });
     scene.updateMatrixWorld(true);
   }
 
@@ -2785,7 +2863,7 @@ function playSentence() {
 }
 
 function addTypedWord(event = null) {
-  const gloss = elements.wordSearch.value.trim();
+  const gloss = normalizeGlossKey(elements.wordSearch.value);
   if (!shouldAcceptTypedWordSubmit(gloss, event)) {
     return;
   }
