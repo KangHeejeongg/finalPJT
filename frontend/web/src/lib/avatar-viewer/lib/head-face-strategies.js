@@ -554,6 +554,8 @@ function extractFaceFeatures(frameData) {
     mouthCenterOffsetRatio: (mouthCenter.x - noseBase.x) / faceScale,
     mouthCornerLiftRightRatio: (mouthCenter.y - mouthRightCorner.y) / faceScale,
     mouthCornerLiftLeftRatio: (mouthCenter.y - mouthLeftCorner.y) / faceScale,
+    mouthCornerDownRightRatio: (mouthRightCorner.y - noseBase.y) / faceScale,
+    mouthCornerDownLeftRatio: (mouthLeftCorner.y - noseBase.y) / faceScale,
     upperLipRaiseRightRatio: (noseBase.y - upperLipRight.y) / faceScale,
     upperLipRaiseLeftRatio: (noseBase.y - upperLipLeft.y) / faceScale,
     lowerLipPullRightRatio: (lowerLipRight.y - mouthCenter.y) / faceScale,
@@ -645,6 +647,16 @@ export function buildSequenceFaceCalibrationFromFrames(frameDataList) {
         low: quantile(values('mouthCornerLiftRightRatio'), 0.12),
         neutral: quantile(values('mouthCornerLiftRightRatio'), 0.5),
         high: quantile(values('mouthCornerLiftRightRatio'), 0.9),
+      },
+      cornerDownLeft: {
+        neutral: quantile(values('mouthCornerDownLeftRatio'), 0.25),
+        low: quantile(values('mouthCornerDownLeftRatio'), 0.1),
+        high: quantile(values('mouthCornerDownLeftRatio'), 0.9),
+      },
+      cornerDownRight: {
+        neutral: quantile(values('mouthCornerDownRightRatio'), 0.25),
+        low: quantile(values('mouthCornerDownRightRatio'), 0.1),
+        high: quantile(values('mouthCornerDownRightRatio'), 0.9),
       },
       upperLeft: {
         neutral: quantile(values('upperLipRaiseLeftRatio'), 0.5),
@@ -765,18 +777,48 @@ function applyFaceCalibration(features, calibration) {
   const mouthPressRaw = lipClosednessRaw * 0.35;
   const lipRollRaw = lipClosednessRaw * 0.2;
 
-  const smileLeftRaw = mouth?.cornerLeft
+  const centerSmileLeftRaw = mouth?.cornerLeft
     ? positiveRelative(features.mouthCornerLiftLeftRatio, mouth.cornerLeft.neutral, mouth.cornerLeft.high, 0.02)
     : remapClamped(features.mouthCornerLiftLeftRatio, 0.02, 0.08);
-  const smileRightRaw = mouth?.cornerRight
+  const centerSmileRightRaw = mouth?.cornerRight
     ? positiveRelative(features.mouthCornerLiftRightRatio, mouth.cornerRight.neutral, mouth.cornerRight.high, 0.02)
     : remapClamped(features.mouthCornerLiftRightRatio, 0.02, 0.08);
-  const frownLeftRaw = mouth?.cornerLeft
+  const absoluteSmileLeftGate = remapClamped(features.mouthCornerLiftLeftRatio, 0.006, 0.035);
+  const absoluteSmileRightGate = remapClamped(features.mouthCornerLiftRightRatio, 0.006, 0.035);
+  const centerFrownLeftRaw = mouth?.cornerLeft
     ? negativeRelative(features.mouthCornerLiftLeftRatio, mouth.cornerLeft.low, mouth.cornerLeft.neutral, 0.02)
     : remapClamped(0.01 - features.mouthCornerLiftLeftRatio, 0, 0.05);
-  const frownRightRaw = mouth?.cornerRight
+  const centerFrownRightRaw = mouth?.cornerRight
     ? negativeRelative(features.mouthCornerLiftRightRatio, mouth.cornerRight.low, mouth.cornerRight.neutral, 0.02)
     : remapClamped(0.01 - features.mouthCornerLiftRightRatio, 0, 0.05);
+  const cornerDownLeftRaw = mouth?.cornerDownLeft
+    ? positiveRelative(features.mouthCornerDownLeftRatio, mouth.cornerDownLeft.neutral, mouth.cornerDownLeft.high, 0.012)
+    : remapClamped(features.mouthCornerDownLeftRatio - 0.17, 0, 0.045);
+  const cornerDownRightRaw = mouth?.cornerDownRight
+    ? positiveRelative(features.mouthCornerDownRightRatio, mouth.cornerDownRight.neutral, mouth.cornerDownRight.high, 0.012)
+    : remapClamped(features.mouthCornerDownRightRatio - 0.17, 0, 0.045);
+  const cornerDownLeftEvidence = cornerDownLeftRaw * (1 - mouthWidthWideRaw * 0.65);
+  const cornerDownRightEvidence = cornerDownRightRaw * (1 - mouthWidthWideRaw * 0.65);
+  const smileDownSuppressLeft = remapClamped(cornerDownLeftEvidence, 0.16, 0.46);
+  const smileDownSuppressRight = remapClamped(cornerDownRightEvidence, 0.16, 0.46);
+  const oppositeCornerDropSuppressLeft = Math.max(
+    centerFrownRightRaw,
+    remapClamped(-features.mouthCornerLiftRightRatio, 0.018, 0.06),
+  );
+  const oppositeCornerDropSuppressRight = Math.max(
+    centerFrownLeftRaw,
+    remapClamped(-features.mouthCornerLiftLeftRatio, 0.018, 0.06),
+  );
+  const smileLeftRaw = centerSmileLeftRaw
+    * absoluteSmileLeftGate
+    * (1 - smileDownSuppressLeft * 0.96)
+    * (1 - oppositeCornerDropSuppressLeft * 0.95);
+  const smileRightRaw = centerSmileRightRaw
+    * absoluteSmileRightGate
+    * (1 - smileDownSuppressRight * 0.96)
+    * (1 - oppositeCornerDropSuppressRight * 0.95);
+  const frownLeftRaw = Math.max(centerFrownLeftRaw, cornerDownLeftEvidence * 0.78);
+  const frownRightRaw = Math.max(centerFrownRightRaw, cornerDownRightEvidence * 0.78);
 
   const mouthOffset = mouth
     ? features.mouthCenterOffsetRatio - mouth.centerOffsetNeutral
@@ -845,6 +887,16 @@ function applyFaceCalibration(features, calibration) {
     smileRightRaw: clamp01(smileRightRaw),
     frownLeftRaw: clamp01(frownLeftRaw * asymmetryGate),
     frownRightRaw: clamp01(frownRightRaw * asymmetryGate),
+    cornerDownLeftRaw: clamp01(cornerDownLeftRaw),
+    cornerDownRightRaw: clamp01(cornerDownRightRaw),
+    cornerDownLeftEvidence: clamp01(cornerDownLeftEvidence),
+    cornerDownRightEvidence: clamp01(cornerDownRightEvidence),
+    centerSmileLeftRaw: clamp01(centerSmileLeftRaw),
+    centerSmileRightRaw: clamp01(centerSmileRightRaw),
+    absoluteSmileLeftGate: clamp01(absoluteSmileLeftGate),
+    absoluteSmileRightGate: clamp01(absoluteSmileRightGate),
+    oppositeCornerDropSuppressLeft: clamp01(oppositeCornerDropSuppressLeft),
+    oppositeCornerDropSuppressRight: clamp01(oppositeCornerDropSuppressRight),
     mouthLeftRaw: clamp01(mouthLeftRaw * asymmetryGate),
     mouthRightRaw: clamp01(mouthRightRaw * asymmetryGate),
     upperLipRaiseLeftRaw: clamp01(upperLipRaiseLeftRaw * upperLipGate),
@@ -942,20 +994,37 @@ function solveFaceMorphs(faceSignals, mode, options = {}) {
     }) - blinkRight * 0.8,
   );
 
-  const mouthOpenRaw = clamp01(faceSignals.slightOpenRaw * 0.78 + faceSignals.lipSeparationRaw * 0.22);
-  const jawOpenRaw = clamp01(faceSignals.jawDropRaw * 0.72 + faceSignals.lipSeparationRaw * 0.08);
+  const roundedMouthEvidence = clamp01(
+    faceSignals.roundRaw * (0.25 + faceSignals.mouthWidthNarrowRaw * 0.75) +
+    faceSignals.protrusionRaw * 0.35,
+  );
+  const roundedMouthGate = remapClamped(roundedMouthEvidence, 0.28, 0.62);
+  const mouthOpenRaw = clamp01(
+    (faceSignals.slightOpenRaw * 0.78 + faceSignals.lipSeparationRaw * 0.22) *
+    (1 - roundedMouthGate * 0.85),
+  );
+  const jawOpenRaw = clamp01(
+    (faceSignals.jawDropRaw * 0.72 + faceSignals.lipSeparationRaw * 0.08) *
+    (1 - roundedMouthGate * 0.9),
+  );
   const openingStrength = Math.max(mouthOpenRaw, jawOpenRaw);
   const largeOpenGate = remapClamped(openingStrength, 0.48, 0.95);
 
   const mouthCloseRaw = clamp01(faceSignals.lipClosednessRaw * (1 - openingStrength * 0.92));
   const mouthRollRaw = clamp01(faceSignals.lipRollRaw * (1 - openingStrength * 0.96));
   const mouthPuckerRaw = clamp01(
-    (faceSignals.mouthWidthNarrowRaw * 0.52 + faceSignals.protrusionRaw * 0.32 + faceSignals.roundRaw * 0.16) *
-    (1 - openingStrength * 0.55),
+    (
+      roundedMouthEvidence * 0.72 +
+      faceSignals.mouthWidthNarrowRaw * 0.2 +
+      faceSignals.protrusionRaw * 0.08
+    ) * (1 - jawOpenRaw * 0.15),
   );
   const mouthFunnelRaw = clamp01(
-    (faceSignals.roundRaw * 0.55 + faceSignals.mouthWidthNarrowRaw * 0.25 + faceSignals.lipSeparationRaw * 0.1) *
-    (1 - openingStrength * 0.35),
+    (
+      roundedMouthEvidence * 0.48 +
+      faceSignals.roundRaw * 0.24 +
+      faceSignals.lipSeparationRaw * 0.12
+    ) * (1 - jawOpenRaw * 0.1),
   );
   const mouthLowerDownRawLeft = clamp01(faceSignals.lowerLipPullLeftRaw * largeOpenGate);
   const mouthLowerDownRawRight = clamp01(faceSignals.lowerLipPullRightRaw * largeOpenGate);
@@ -1197,6 +1266,20 @@ export function computeHeadFaceStrategy(frameData, options = {}) {
         mouthWidthWideRaw: calibratedFace.mouthWidthWideRaw,
         roundRaw: calibratedFace.roundRaw,
         protrusionRaw: calibratedFace.protrusionRaw,
+        smileLeftRaw: calibratedFace.smileLeftRaw,
+        smileRightRaw: calibratedFace.smileRightRaw,
+        frownLeftRaw: calibratedFace.frownLeftRaw,
+        frownRightRaw: calibratedFace.frownRightRaw,
+        cornerDownLeftRaw: calibratedFace.cornerDownLeftRaw,
+        cornerDownRightRaw: calibratedFace.cornerDownRightRaw,
+        cornerDownLeftEvidence: calibratedFace.cornerDownLeftEvidence,
+        cornerDownRightEvidence: calibratedFace.cornerDownRightEvidence,
+        centerSmileLeftRaw: calibratedFace.centerSmileLeftRaw,
+        centerSmileRightRaw: calibratedFace.centerSmileRightRaw,
+        absoluteSmileLeftGate: calibratedFace.absoluteSmileLeftGate,
+        absoluteSmileRightGate: calibratedFace.absoluteSmileRightGate,
+        oppositeCornerDropSuppressLeft: calibratedFace.oppositeCornerDropSuppressLeft,
+        oppositeCornerDropSuppressRight: calibratedFace.oppositeCornerDropSuppressRight,
       } : null,
     },
   };

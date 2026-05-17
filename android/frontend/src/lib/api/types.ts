@@ -1,5 +1,7 @@
 // Spring 백엔드 응답/요청 타입. 가이드의 type 명세를 그대로 미러링.
 
+import type { KeypointPayload } from '@/types/avatarKeypoints';
+
 export type ApiResponse<T> = {
   code: string;
   message: string;
@@ -59,10 +61,7 @@ export type SpeechToSignResult = {
   gloss_str: string;
   keypoint_url: string | null;
   keypoint_path: string | null;
-  keypoint_payload: {
-    version: string;
-    frames: KeypointFrame[];
-  };
+  keypoint_payload: KeypointPayload;
   resolved_glosses: string[];
   missing_glosses: string[];
   coverage: number;
