@@ -283,6 +283,35 @@ input[type="range"] {
   font-weight: 700;
 }
 
+.dictionary-version-field {
+  margin-bottom: 14px;
+}
+
+.dictionary-versions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dictionary-versions label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: 1px solid #263244;
+  border-radius: 8px;
+  color: #dbeafe;
+  background: #172033;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.dictionary-versions input {
+  width: auto;
+  margin: 0;
+}
+
 .inline-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
