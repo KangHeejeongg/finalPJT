@@ -71,13 +71,13 @@ const EYE_ATTACHMENT_OPTIONS = Object.freeze({
   smoothing: 1,
 });
 const TORSO_COLLISION_OPTIONS = Object.freeze({
-  elbowRatio: 0.35,
-  enterForward: 0.13,
-  exitForward: 0.18,
-  maxPush: 0.24,
+  elbowRatio: 0.42,
+  enterForward: 0.16,
+  exitForward: 0.21,
+  maxPush: 0.30,
   pushRange: 0.12,
   smoothing: 0.28,
-  targetForward: 0.16,
+  targetForward: 0.22,
 });
 const TWO_HAND_CONTACT_OPTIONS = Object.freeze({
   enterDistance: 0.08,
@@ -162,8 +162,8 @@ const MOTION_MODE_SETTINGS = Object.freeze({
     shoulderPose: true,
     shoulderPoseWeight: 0.32,
     relativeTorsoPose: true,
-    torsoCollision: false,
-    torsoContactIkWeight: 0,
+    torsoCollision: true,
+    torsoContactIkWeight: 0.72,
     torsoForwardTiltScale: 0.65,
     torsoSideTiltScale: 0.45,
     torsoLimits: FAITHFUL_TORSO_LIMITS,
@@ -370,6 +370,7 @@ const elements = {
   modelStatus: document.querySelector('#model-status'),
   frameStatus: document.querySelector('#frame-status'),
   dictionaryStats: document.querySelector('#dictionary-stats'),
+  dictionaryVersions: document.querySelector('#dictionary-versions'),
   wordSearch: document.querySelector('#word-search'),
   wordList: document.querySelector('#word-list'),
   selectedWords: document.querySelector('#selected-words'),
@@ -418,6 +419,7 @@ const autoplayOnReady = urlParams.get('autoplay') === '1';
 const initialTransitionParam = urlParams.get('transition');
 const initialTransition = Number(initialTransitionParam);
 const initialSpeed = urlParams.get('speed');
+const initialDictionaryVersion = urlParams.get('wordVersion') || 'current';
 
 elements.transitionFrames.value = String(DEFAULT_TRANSITION_FRAMES);
 elements.speed.value = DEFAULT_PLAYBACK_SPEED;
@@ -474,6 +476,8 @@ controls.enableDamping = true;
 controls.update();
 
 const state = {
+  dictionaryVersions: [],
+  dictionaryVersionId: 'current',
   dictionary: [],
   dictionaryByGloss: new Map(),
   selectedGlosses: [],
@@ -660,6 +664,12 @@ function sourceVideoPathForSegment(segment) {
     : videoRef;
 }
 
+function referenceVideoUrlForSegment(segment, videoPath) {
+  const sourceClip = segment?.source_clip ?? {};
+  const videoBase = sourceClip.reference_video_base || '/reference-videos';
+  return `${videoBase}/${videoPath.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
+}
+
 function sourceFrameContext(frameIndex) {
   const segment = segmentForFrame(frameIndex);
 
@@ -692,7 +702,7 @@ function sourceFrameContext(frameIndex) {
     sourceFrame,
     sourceSecond,
     videoUrl: videoPath
-      ? `/reference-videos/${videoPath.split('/').map((part) => encodeURIComponent(part)).join('/')}`
+      ? referenceVideoUrlForSegment(segment, videoPath)
       : null,
   };
 }
@@ -1688,17 +1698,19 @@ function cloneFrame(frame, frameIndex) {
 }
 
 async function loadClip(entry) {
-  if (state.clipCache.has(entry.gloss)) {
-    return state.clipCache.get(entry.gloss);
+  const cacheKey = `${entry.dictionaryVersionId || state.dictionaryVersionId}:${entry.gloss}`;
+  if (state.clipCache.has(cacheKey)) {
+    return state.clipCache.get(cacheKey);
   }
 
   const payload = await fetchJson(entry.path);
   payload.source = {
     ...(payload.source || {}),
     reference_video_ref: entry.referenceVideoRef || null,
+    reference_video_base: entry.referenceVideoBase || '/reference-videos',
   };
   validateClip(payload, entry.gloss);
-  state.clipCache.set(entry.gloss, payload);
+  state.clipCache.set(cacheKey, payload);
   return payload;
 }
 
@@ -1925,13 +1937,90 @@ function clearSentence() {
   });
 }
 
-async function loadDictionary() {
-  const payload = await fetchJson('/words-index.json');
+function selectedDictionaryVersion() {
+  return state.dictionaryVersions.find((version) => version.id === state.dictionaryVersionId)
+    || state.dictionaryVersions[0]
+    || {
+      id: 'current',
+      label: 'Current',
+      indexUrl: '/words-index.json',
+      referenceVideoUrlPrefix: '/reference-videos',
+      isDefault: true,
+    };
+}
+
+function renderDictionaryVersions() {
+  elements.dictionaryVersions.innerHTML = '';
+
+  state.dictionaryVersions.forEach((version) => {
+    const label = document.createElement('label');
+    const input = document.createElement('input');
+    const text = document.createElement('span');
+
+    input.type = 'radio';
+    input.name = 'dictionary-version';
+    input.value = version.id;
+    input.checked = version.id === state.dictionaryVersionId;
+    text.textContent = version.label;
+
+    label.append(input, text);
+    elements.dictionaryVersions.append(label);
+  });
+}
+
+async function loadDictionaryVersions() {
+  const payload = await fetchJson('/dictionary-versions.json');
+  const versions = Array.isArray(payload.versions)
+    ? payload.versions.filter((version) => version.id && version.indexUrl)
+    : [];
+  state.dictionaryVersions = versions.length
+    ? versions
+    : [{
+      id: 'current',
+      label: 'Current',
+      indexUrl: '/words-index.json',
+      referenceVideoUrlPrefix: '/reference-videos',
+      isDefault: true,
+    }];
+
+  const defaultVersion = state.dictionaryVersions.find((version) => version.isDefault)
+    || state.dictionaryVersions[0];
+  state.dictionaryVersionId = state.dictionaryVersions.some((version) => version.id === initialDictionaryVersion)
+    ? initialDictionaryVersion
+    : defaultVersion.id;
+  renderDictionaryVersions();
+}
+
+async function switchDictionaryVersion(versionId) {
+  if (versionId === state.dictionaryVersionId) {
+    return;
+  }
+
+  stopPlayback();
+  state.dictionaryVersionId = versionId;
+  state.clipCache.clear();
+  state.selectedGlosses = [];
+  state.sentence = null;
+  state.currentFrameIndex = 0;
+  clearReferenceComparison('No sentence');
+  clearKeypointPreview('No sentence');
+  renderSelectedWords();
+  renderSentenceMeta();
+  renderFrameDebug(null);
+  await loadDictionary({ applyInitialWords: false });
+}
+
+async function loadDictionary(options = {}) {
+  const { applyInitialWords = true } = options;
+  const version = selectedDictionaryVersion();
+  const payload = await fetchJson(version.indexUrl);
   state.dictionary = Array.isArray(payload.words)
     ? payload.words
       .map((entry) => ({
         ...entry,
         gloss: normalizeGlossKey(entry.gloss),
+        referenceVideoBase: entry.referenceVideoBase || version.referenceVideoUrlPrefix || '/reference-videos',
+        dictionaryVersionId: entry.dictionaryVersionId || version.id,
       }))
       .filter((entry) => entry.gloss)
     : [];
@@ -1941,11 +2030,11 @@ async function loadDictionary() {
   state.favoriteSentences = loadFavoriteSentences();
 
   elements.dictionaryStats.textContent =
-    `${state.dictionary.length} valid words, ${payload.invalidCount || 0} invalid files`;
+    `${version.label}: ${state.dictionary.length} valid words, ${payload.invalidCount || 0} invalid files`;
   renderDictionaryList();
   renderFavoriteSentences();
 
-  if (initialWords.length) {
+  if (applyInitialWords && initialWords.length) {
     state.selectedGlosses = initialWords
       .map((word) => state.dictionaryByGloss.get(normalizeGlossKey(word))?.gloss)
       .filter(Boolean);
@@ -2871,6 +2960,13 @@ function addTypedWord(event = null) {
 }
 
 function setupEvents() {
+  elements.dictionaryVersions.addEventListener('change', (event) => {
+    if (event.target?.name !== 'dictionary-version') {
+      return;
+    }
+
+    switchDictionaryVersion(event.target.value).catch((error) => setStatus(error.message));
+  });
   elements.wordSearch.addEventListener('input', renderDictionaryList);
   elements.addTypedWord.addEventListener('click', addTypedWord);
   elements.saveSentence.addEventListener('click', saveCurrentSentence);
@@ -3199,9 +3295,11 @@ clearReferenceComparison('No sentence');
 renderFrameDebug(null);
 renderSelectedWords();
 renderSentenceMeta();
-loadDictionary().catch((error) => {
-  console.error(error);
-  elements.dictionaryStats.textContent = error.message;
-  setStatus(error.message);
-});
+loadDictionaryVersions()
+  .then(() => loadDictionary())
+  .catch((error) => {
+    console.error(error);
+    elements.dictionaryStats.textContent = error.message;
+    setStatus(error.message);
+  });
 animate();
