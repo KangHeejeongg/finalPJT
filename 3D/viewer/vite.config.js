@@ -22,20 +22,51 @@ export default defineConfig(({ mode }) => {
       '[원천]01_real_word_video/word',
       '수어 영상/1.Training/[원천]01_real_word_video/word',
     ]);
+  const wordDicRoot =
+    env.VITE_WORD_DIC_DATA_ROOT ??
+    resolve(__dirname, '../../../word_dic');
+  const wordDicReferenceVideoRoot =
+    env.VITE_WORD_DIC_REFERENCE_VIDEO_ROOT ??
+    resolve(__dirname, '../../../수어 영상/1.Training/[원천]01_real_word_video/word');
+  const dictionaryVersions = [
+    {
+      id: 'current',
+      label: 'Current',
+      wordRoot,
+      wordsUrlPrefix: '/words',
+      indexUrl: '/words-index.json',
+      referenceVideoRoot,
+      referenceVideoUrlPrefix: '/reference-videos',
+    },
+    {
+      id: 'word-dic',
+      label: 'word_dic',
+      wordRoot: wordDicRoot,
+      wordsUrlPrefix: '/dictionary-versions/word-dic/words',
+      indexUrl: '/dictionary-versions/word-dic/words-index.json',
+      referenceVideoRoot: wordDicReferenceVideoRoot,
+      referenceVideoUrlPrefix: '/dictionary-versions/word-dic/reference-videos',
+    },
+  ];
 
   return {
     plugins: [
-      externalStaticPlugin('/words', wordRoot),
-      externalStaticPlugin('/reference-videos', referenceVideoRoot),
-      wordIndexPlugin('/words-index.json', wordRoot),
+      dictionaryVersionsPlugin('/dictionary-versions.json', dictionaryVersions),
+      ...dictionaryVersions.flatMap((version) => [
+        externalStaticPlugin(version.wordsUrlPrefix, version.wordRoot),
+        externalStaticPlugin(version.referenceVideoUrlPrefix, version.referenceVideoRoot),
+        wordIndexPlugin(version.indexUrl, version),
+      ]),
     ],
     server: {
       fs: {
         allow: [
           __dirname,
           viewerDataRoot,
-          wordRoot,
-          referenceVideoRoot,
+          ...dictionaryVersions.flatMap((version) => [
+            version.wordRoot,
+            version.referenceVideoRoot,
+          ]),
         ],
       },
     },
@@ -50,6 +81,35 @@ export default defineConfig(({ mode }) => {
     },
   };
 });
+
+function dictionaryVersionsPlugin(urlPath, versions) {
+  return {
+    name: 'dictionary-versions',
+    configureServer(server) {
+      const payload = {
+        versions: versions.map((version) => ({
+          id: version.id,
+          label: version.label,
+          indexUrl: version.indexUrl,
+          referenceVideoUrlPrefix: version.referenceVideoUrlPrefix,
+          isDefault: version.id === 'current',
+        })),
+      };
+
+      server.middlewares.use((req, res, next) => {
+        const requestUrl = req.url?.split('?')[0] ?? '';
+
+        if (requestUrl !== urlPath) {
+          next();
+          return;
+        }
+
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.end(JSON.stringify(payload));
+      });
+    },
+  };
+}
 
 function resolveFirstExistingChild(rootDir, relativePaths) {
   for (const relativePath of relativePaths) {
@@ -137,11 +197,11 @@ function externalStaticPlugin(urlPrefix, rootDir) {
   };
 }
 
-function wordIndexPlugin(urlPath, rootDir) {
+function wordIndexPlugin(urlPath, version) {
   return {
-    name: 'word-dictionary-index',
+    name: `word-dictionary-index:${version.id}`,
     configureServer(server) {
-      const absoluteRoot = path.resolve(rootDir);
+      const absoluteRoot = path.resolve(version.wordRoot);
       let cache = null;
 
       server.middlewares.use((req, res, next) => {
@@ -153,7 +213,7 @@ function wordIndexPlugin(urlPath, rootDir) {
         }
 
         try {
-          cache ??= buildWordIndex(absoluteRoot);
+          cache ??= buildWordIndex(absoluteRoot, version);
           res.setHeader('Content-Type', 'application/json; charset=utf-8');
           res.end(JSON.stringify(cache));
         } catch (error) {
@@ -171,7 +231,7 @@ function wordIndexPlugin(urlPath, rootDir) {
   };
 }
 
-function buildWordIndex(rootDir) {
+function buildWordIndex(rootDir, version) {
   const entries = fs.readdirSync(rootDir, { withFileTypes: true });
   const words = [];
   const invalidFiles = [];
@@ -192,8 +252,10 @@ function buildWordIndex(rootDir) {
         words.push({
           gloss,
           file: entry.name,
-          path: `/words/${encodeURIComponent(entry.name)}`,
+          path: `${version.wordsUrlPrefix}/${encodeURIComponent(entry.name)}`,
           referenceVideoRef: `${entry.name.slice(0, -'.json'.length)}.mp4`,
+          referenceVideoBase: version.referenceVideoUrlPrefix,
+          dictionaryVersionId: version.id,
           fps: Number(payload.fps) || 30,
           frameCount: payload.frames.length,
           dataset: payload.source?.dataset ?? null,
