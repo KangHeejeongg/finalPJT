@@ -36,6 +36,7 @@ export function computeSharedTorsoMotion(pose3d, options = {}) {
   const buildTorsoBasis = options.buildTorsoBasisFromPose3D ?? buildTorsoBasisFromPose3D;
   const forwardTiltScale = options.forwardTiltScale ?? 0.18;
   const sideTiltScale = options.sideTiltScale ?? 1.05;
+  const sideTiltDeadzone = options.sideTiltDeadzone ?? 0;
   const torsoBasis = buildTorsoBasis(pose3d);
   const neck = getKeypoint3D(pose3d, 1);
   const leftShoulder = getKeypoint3D(pose3d, 5);
@@ -44,10 +45,13 @@ export function computeSharedTorsoMotion(pose3d, options = {}) {
   const rawSpineDirection = torsoBasis.up.clone().normalize();
   const spineHorizontalTilt = new THREE.Vector3(rawSpineDirection.x, 0, rawSpineDirection.z);
   const sideTiltComponent = spineHorizontalTilt.dot(torsoBasis.side);
+  const controlledSideTiltComponent = Math.abs(sideTiltComponent) <= sideTiltDeadzone
+    ? 0
+    : Math.sign(sideTiltComponent) * (Math.abs(sideTiltComponent) - sideTiltDeadzone);
   const forwardTiltComponent = spineHorizontalTilt.dot(torsoBasis.forward);
   const controlledHorizontalTilt = torsoBasis.side
     .clone()
-    .multiplyScalar(sideTiltComponent * sideTiltScale)
+    .multiplyScalar(controlledSideTiltComponent * sideTiltScale)
     .add(torsoBasis.forward.clone().multiplyScalar(forwardTiltComponent * forwardTiltScale));
   const spineDirection = worldUp
     .clone()
