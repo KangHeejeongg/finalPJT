@@ -79,6 +79,66 @@ const TORSO_COLLISION_OPTIONS = Object.freeze({
   smoothing: 0.28,
   targetForward: 0.22,
 });
+const GLOSS_FORWARD_ARM_BOOSTS = Object.freeze({
+  반갑다: Object.freeze({
+    elbowRatio: 0.78,
+    forwardWidth: 0.28,
+  }),
+});
+const GLOSS_FACE_MORPH_ADJUSTMENTS = Object.freeze({
+  반갑다: Object.freeze({
+    smileFloor: 0.2,
+    smileBalance: 0.56,
+    frownScale: 0.18,
+  }),
+});
+const GLOSS_HAND_MOTION_FREEZE_RANGES = Object.freeze({
+  '\uD1B5\uC7A5': Object.freeze([
+    Object.freeze({
+      startFrame: 40,
+      endFrame: 58,
+      holdFrame: 39,
+    }),
+  ]),
+});
+const GLOSS_RIGHT_HAND_MOTION_FREEZE_RANGES = Object.freeze({
+  '\uB3C4\uC640\uC8FC\uB2E4': Object.freeze([
+    Object.freeze({
+      startFrame: 5,
+      endFrame: 40,
+      holdFrame: 5,
+    }),
+  ]),
+});
+const GLOSS_LEFT_THUMB_MOTION_FREEZE_RANGES = Object.freeze({
+  '\uB3C4\uC640\uC8FC\uB2E4': Object.freeze([
+    Object.freeze({
+      startFrame: 5,
+      endFrame: 40,
+      holdFrame: 5,
+    }),
+  ]),
+});
+const THUMB_KEYPOINT_INDICES = Object.freeze([1, 2, 3, 4]);
+const ATTENTION_POSE_RETURN_MS = 500;
+const ATTENTION_POSE_STATUS_PREFIX = 'Returning to attention pose';
+const ATTENTION_FACE_MORPH_TARGETS = Object.freeze({
+  jawOpen: 0,
+  mouthOpen: 0,
+  mouthFunnel: 0,
+  mouthPucker: 0,
+  mouthClose: 0.22,
+  mouthPressLeft: 0.06,
+  mouthPressRight: 0.06,
+  mouthSmileLeft: 0.34,
+  mouthSmileRight: 0.34,
+  mouthFrownLeft: 0,
+  mouthFrownRight: 0,
+  mouthStretchLeft: 0.04,
+  mouthStretchRight: 0.04,
+  mouthLowerDownLeft: 0,
+  mouthLowerDownRight: 0,
+});
 const TWO_HAND_CONTACT_OPTIONS = Object.freeze({
   enterDistance: 0.08,
   exitDistance: 0.14,
@@ -318,6 +378,54 @@ const MAN03_BONE_ALIASES = Object.freeze({
   RightHandPinky2: 'DEF-f_pinky02R',
   RightHandPinky3: 'DEF-f_pinky03R',
 });
+const ATTENTION_BIND_ROTATION_BONES = Object.freeze([
+  'Spine1',
+  'Spine2',
+  'Neck',
+  'Head',
+  'LeftShoulder',
+  'RightShoulder',
+  'LeftHand',
+  'RightHand',
+  'LeftHandThumb1',
+  'LeftHandThumb2',
+  'LeftHandThumb3',
+  'LeftHandIndex1',
+  'LeftHandIndex2',
+  'LeftHandIndex3',
+  'LeftHandMiddle1',
+  'LeftHandMiddle2',
+  'LeftHandMiddle3',
+  'LeftHandRing1',
+  'LeftHandRing2',
+  'LeftHandRing3',
+  'LeftHandPinky1',
+  'LeftHandPinky2',
+  'LeftHandPinky3',
+  'RightHandThumb1',
+  'RightHandThumb2',
+  'RightHandThumb3',
+  'RightHandIndex1',
+  'RightHandIndex2',
+  'RightHandIndex3',
+  'RightHandMiddle1',
+  'RightHandMiddle2',
+  'RightHandMiddle3',
+  'RightHandRing1',
+  'RightHandRing2',
+  'RightHandRing3',
+  'RightHandPinky1',
+  'RightHandPinky2',
+  'RightHandPinky3',
+]);
+const ATTENTION_BIND_POSITION_BONES = Object.freeze([
+  'EyeLeft',
+  'EyeRight',
+  'JawMaster',
+  'Jaw',
+  'TeethTop',
+  'TeethBottom',
+]);
 const MAN03_MORPH_ALIASES = Object.freeze({
   browInnerUp: 'A01_Brow_Inner_Up',
   browDownLeft: 'A02_Brow_Down_Left',
@@ -419,6 +527,9 @@ const autoplayOnReady = urlParams.get('autoplay') === '1';
 const initialTransitionParam = urlParams.get('transition');
 const initialTransition = Number(initialTransitionParam);
 const initialSpeed = urlParams.get('speed');
+const initialFrameParam = Number(urlParams.get('frame'));
+const initialCameraView = urlParams.get('cameraView');
+const initialReferenceCollapsed = urlParams.get('referencePanel') === 'collapsed';
 const initialDictionaryVersion = urlParams.get('wordVersion') || 'current';
 
 elements.transitionFrames.value = String(DEFAULT_TRANSITION_FRAMES);
@@ -487,6 +598,9 @@ const state = {
   currentFrameIndex: 0,
   playbackAnimationFrame: null,
   playbackStartedAt: 0,
+  attentionAnimationFrame: null,
+  attentionStartedAt: 0,
+  attentionStartPose: null,
   referenceVideoSrc: null,
   referenceVideoTime: null,
   referencePlaybackKey: null,
@@ -588,6 +702,7 @@ const {
   resetPose,
   setBonePositionOffset,
   setBoneRotation,
+  setMorphValue,
 } = createRigController(avatarState);
 
 const {
@@ -827,6 +942,163 @@ function stabilizeSentenceFaceMorphs(morphs, sourceContext) {
   };
 }
 
+function applyGlossFaceMorphAdjustment(morphs, sourceContext) {
+  const gloss = sourceContext?.segment?.gloss;
+  const adjustment = GLOSS_FACE_MORPH_ADJUSTMENTS[gloss];
+
+  if (!adjustment) {
+    return {
+      morphs,
+      debug: {
+        active: false,
+        gloss: gloss ?? null,
+      },
+    };
+  }
+
+  const next = { ...morphs };
+  const smileLeftBefore = next.mouthSmileLeft ?? 0;
+  const smileRightBefore = next.mouthSmileRight ?? 0;
+  const frownLeftBefore = next.mouthFrownLeft ?? 0;
+  const frownRightBefore = next.mouthFrownRight ?? 0;
+  const smileTarget = Math.max(
+    adjustment.smileFloor,
+    smileLeftBefore * adjustment.smileBalance,
+    smileRightBefore * adjustment.smileBalance,
+  );
+
+  next.mouthSmileLeft = Math.max(smileLeftBefore, smileTarget);
+  next.mouthSmileRight = Math.max(smileRightBefore, smileTarget);
+  next.mouthFrownLeft = frownLeftBefore * adjustment.frownScale;
+  next.mouthFrownRight = frownRightBefore * adjustment.frownScale;
+
+  return {
+    morphs: next,
+    debug: {
+      active: true,
+      gloss,
+      smile_left_before: roundDebugValue(smileLeftBefore),
+      smile_left_after: roundDebugValue(next.mouthSmileLeft),
+      smile_right_before: roundDebugValue(smileRightBefore),
+      smile_right_after: roundDebugValue(next.mouthSmileRight),
+      frown_left_before: roundDebugValue(frownLeftBefore),
+      frown_left_after: roundDebugValue(next.mouthFrownLeft),
+      frown_right_before: roundDebugValue(frownRightBefore),
+      frown_right_after: roundDebugValue(next.mouthFrownRight),
+    },
+  };
+}
+
+function glossHandMotionFreezeRange(sourceContext) {
+  const gloss = sourceContext?.segment?.gloss;
+  const localFrame = sourceContext?.localFrame;
+  const ranges = GLOSS_HAND_MOTION_FREEZE_RANGES[gloss];
+
+  if (!Array.isArray(ranges) || !Number.isFinite(localFrame)) {
+    return null;
+  }
+
+  return ranges.find((range) =>
+    localFrame >= range.startFrame && localFrame <= range.endFrame
+  ) ?? null;
+}
+
+function glossRightHandMotionFreezeRange(sourceContext) {
+  const gloss = sourceContext?.segment?.gloss;
+  const localFrame = sourceContext?.localFrame;
+  const ranges = GLOSS_RIGHT_HAND_MOTION_FREEZE_RANGES[gloss];
+
+  if (!Array.isArray(ranges) || !Number.isFinite(localFrame)) {
+    return null;
+  }
+
+  return ranges.find((range) =>
+    localFrame >= range.startFrame && localFrame <= range.endFrame
+  ) ?? null;
+}
+
+function glossLeftThumbMotionFreezeRange(sourceContext) {
+  const gloss = sourceContext?.segment?.gloss;
+  const localFrame = sourceContext?.localFrame;
+  const ranges = GLOSS_LEFT_THUMB_MOTION_FREEZE_RANGES[gloss];
+
+  if (!Array.isArray(ranges) || !Number.isFinite(localFrame)) {
+    return null;
+  }
+
+  return ranges.find((range) =>
+    localFrame >= range.startFrame && localFrame <= range.endFrame
+  ) ?? null;
+}
+
+function handMotionFreezeDebug(sourceContext, range) {
+  return {
+    active: Boolean(range),
+    gloss: sourceContext?.segment?.gloss ?? null,
+    local_frame: sourceContext?.localFrame ?? null,
+    start_frame: range?.startFrame ?? null,
+    end_frame: range?.endFrame ?? null,
+    hold_frame: range?.holdFrame ?? null,
+  };
+}
+
+function rightHandMotionFreezeKeypoints(sourceContext, range, fallbackHand) {
+  if (!range || !sourceContext?.segment) {
+    return fallbackHand;
+  }
+
+  const frames = sentenceFrames();
+  const holdLocalFrame = Number.isFinite(range.holdFrame)
+    ? range.holdFrame
+    : range.startFrame;
+  const holdFrameIndex = THREE.MathUtils.clamp(
+    sourceContext.segment.start_frame + holdLocalFrame,
+    sourceContext.segment.start_frame,
+    sourceContext.segment.end_frame,
+  );
+  const holdHand = frames[holdFrameIndex]?.people?.hand_right_keypoints_3d;
+
+  return Array.isArray(holdHand) ? holdHand : fallbackHand;
+}
+
+function replaceKeypoint3DIndices(targetHand, sourceHand, indices) {
+  if (!Array.isArray(targetHand) || !Array.isArray(sourceHand)) {
+    return targetHand;
+  }
+
+  const next = [...targetHand];
+  indices.forEach((keypointIndex) => {
+    const base = keypointIndex * 4;
+    if (base + 3 >= next.length || base + 3 >= sourceHand.length) {
+      return;
+    }
+    next[base] = sourceHand[base];
+    next[base + 1] = sourceHand[base + 1];
+    next[base + 2] = sourceHand[base + 2];
+    next[base + 3] = sourceHand[base + 3];
+  });
+  return next;
+}
+
+function leftThumbMotionFreezeKeypoints(sourceContext, range, fallbackHand) {
+  if (!range || !sourceContext?.segment) {
+    return fallbackHand;
+  }
+
+  const frames = sentenceFrames();
+  const holdLocalFrame = Number.isFinite(range.holdFrame)
+    ? range.holdFrame
+    : range.startFrame;
+  const holdFrameIndex = THREE.MathUtils.clamp(
+    sourceContext.segment.start_frame + holdLocalFrame,
+    sourceContext.segment.start_frame,
+    sourceContext.segment.end_frame,
+  );
+  const holdHand = frames[holdFrameIndex]?.people?.hand_left_keypoints_3d;
+
+  return replaceKeypoint3DIndices(fallbackHand, holdHand, THUMB_KEYPOINT_INDICES);
+}
+
 function playbackSpeed() {
   const value = Number(elements.speed.value || DEFAULT_PLAYBACK_SPEED);
   return THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.25, 2);
@@ -959,6 +1231,33 @@ function applyCameraView(view = readCameraView()) {
   camera.updateProjectionMatrix();
   controls.update();
   renderCameraValues(view);
+}
+
+function applyInitialCameraView() {
+  const view = readCameraView();
+
+  if (initialCameraView === 'side') {
+    camera.position.set(-view.distance, view.height, 0);
+    controls.target.set(0, view.targetHeight, 0);
+    camera.fov = view.fov;
+    camera.updateProjectionMatrix();
+    controls.update();
+    renderCameraValues(view);
+    return;
+  }
+
+  applyCameraView(DEFAULT_CAMERA_VIEW);
+}
+
+function applyInitialReferencePanelState() {
+  if (!initialReferenceCollapsed || !elements.referencePanel) {
+    return;
+  }
+
+  elements.referencePanel.classList.add('is-collapsed');
+  if (elements.toggleReferencePanel) {
+    elements.toggleReferencePanel.textContent = 'Show';
+  }
 }
 
 function resetCameraView() {
@@ -1410,17 +1709,87 @@ function datasetDeltaFromTorsoLocal(delta, torsoBasis) {
   return worldToDataset(worldDelta);
 }
 
+function translateKeypoint3DFlatArray(flatArray, delta) {
+  if (!Array.isArray(flatArray) || !delta || delta.lengthSq() < 1e-10) {
+    return flatArray;
+  }
+
+  const translated = [...flatArray];
+  for (let index = 0; index + 2 < translated.length; index += 4) {
+    translated[index] += delta.x;
+    translated[index + 1] += delta.y;
+    translated[index + 2] += delta.z;
+  }
+  return translated;
+}
+
 function identityArmCorrection(armPoints, reason = 'inactive') {
   return {
     arm: {
       elbow: armPoints.elbow.clone(),
       wrist: armPoints.wrist.clone(),
     },
+    wristDelta: new THREE.Vector3(),
     debug: {
       active: false,
       reason,
       strength: 0,
       wrist_delta: vectorDebugValue(new THREE.Vector3()),
+    },
+  };
+}
+
+function applyGlossForwardArmBoost(armPoints, options = {}) {
+  const gloss = options.gloss;
+  const boost = GLOSS_FORWARD_ARM_BOOSTS[gloss];
+  const pose = options.pose;
+  const torsoBasis = options.torsoBasis;
+
+  if (!boost || !Array.isArray(pose) || !torsoBasis) {
+    return {
+      arm: armPoints,
+      wristDelta: new THREE.Vector3(),
+      debug: {
+        active: false,
+        gloss: gloss ?? null,
+        wrist_delta: vectorDebugValue(new THREE.Vector3()),
+      },
+    };
+  }
+
+  const leftShoulder = getKeypoint3D(pose, 5);
+  const rightShoulder = getKeypoint3D(pose, 2);
+  const shoulderWidth = leftShoulder.distanceTo(rightShoulder);
+
+  if (!Number.isFinite(shoulderWidth) || shoulderWidth <= 1e-5) {
+    return {
+      arm: armPoints,
+      wristDelta: new THREE.Vector3(),
+      debug: {
+        active: false,
+        gloss,
+        reason: 'missing_shoulder_width',
+        wrist_delta: vectorDebugValue(new THREE.Vector3()),
+      },
+    };
+  }
+
+  const wristDelta = datasetDeltaFromTorsoLocal({
+    forward: shoulderWidth * boost.forwardWidth,
+  }, torsoBasis);
+
+  return {
+    arm: {
+      elbow: armPoints.elbow.clone().add(wristDelta.clone().multiplyScalar(boost.elbowRatio)),
+      wrist: armPoints.wrist.clone().add(wristDelta),
+    },
+    wristDelta,
+    debug: {
+      active: true,
+      gloss,
+      forward_width: boost.forwardWidth,
+      elbow_ratio: boost.elbowRatio,
+      wrist_delta: vectorDebugValue(wristDelta),
     },
   };
 }
@@ -1858,9 +2227,12 @@ async function rebuildSentence(options = {}) {
 
   setStatus('Building sentence');
   state.sentence = await buildSentencePayload(state.selectedGlosses);
-  state.currentFrameIndex = 0;
   renderSentenceMeta();
-  showFrame(0);
+  const initialFrameIndex = Number.isFinite(options.frameIndex)
+    ? THREE.MathUtils.clamp(Math.floor(options.frameIndex), 0, sentenceFrames().length - 1)
+    : 0;
+  state.currentFrameIndex = initialFrameIndex;
+  showFrame(initialFrameIndex);
 
   if (options.autoplay) {
     playSentence();
@@ -2039,7 +2411,10 @@ async function loadDictionary(options = {}) {
       .map((word) => state.dictionaryByGloss.get(normalizeGlossKey(word))?.gloss)
       .filter(Boolean);
     renderSelectedWords();
-    await rebuildSentence({ autoplay: autoplayOnReady });
+    await rebuildSentence({
+      autoplay: autoplayOnReady,
+      frameIndex: initialFrameParam,
+    });
   }
 }
 
@@ -2285,6 +2660,130 @@ function getBindWorldLength(boneName, childName) {
     : null;
 }
 
+function captureCurrentRigPose() {
+  const rotations = new Map();
+  const positions = new Map();
+
+  avatarState.bones.forEach((bone, name) => {
+    rotations.set(name, bone.quaternion.clone());
+    positions.set(name, bone.position.clone());
+  });
+
+  return {
+    rotations,
+    positions,
+    morphValues: { ...avatarState.morphValues },
+  };
+}
+
+function interpolateBoneRotationFromPose(name, targetRotation, progress, startPose) {
+  const bone = avatarState.bones.get(name);
+  const startRotation = startPose?.rotations?.get(name);
+
+  if (!bone || !targetRotation || !startRotation) {
+    return;
+  }
+
+  bone.quaternion.copy(startRotation.clone().slerp(targetRotation, progress));
+}
+
+function interpolateBindBoneRotation(name, progress, startPose) {
+  interpolateBoneRotationFromPose(name, avatarState.bindRotations.get(name), progress, startPose);
+}
+
+function interpolateBindBonePosition(name, progress, startPose) {
+  const bone = avatarState.bones.get(name);
+  const startPosition = startPose?.positions?.get(name);
+  const bindPosition = avatarState.bindPositions.get(name);
+
+  if (!bone || !startPosition || !bindPosition) {
+    return;
+  }
+
+  bone.position.copy(startPosition.clone().lerp(bindPosition, progress));
+}
+
+function attentionFaceMorphTargetValue(name) {
+  if (Object.hasOwn(ATTENTION_FACE_MORPH_TARGETS, name)) {
+    return ATTENTION_FACE_MORPH_TARGETS[name];
+  }
+
+  const aliasEntry = Object.entries(MAN03_MORPH_ALIASES)
+    .find(([, targetName]) => targetName === name);
+  const aliasName = aliasEntry?.[0];
+
+  if (aliasName && Object.hasOwn(ATTENTION_FACE_MORPH_TARGETS, aliasName)) {
+    return ATTENTION_FACE_MORPH_TARGETS[aliasName];
+  }
+
+  return avatarState.bindMorphValues?.[name] ?? 0;
+}
+
+function interpolateBindMorphs(progress, startPose) {
+  Object.keys(avatarState.morphValues).forEach((name) => {
+    const startValue = startPose?.morphValues?.[name] ?? avatarState.morphValues[name] ?? 0;
+    const targetValue = attentionFaceMorphTargetValue(name);
+    setMorphValue(name, THREE.MathUtils.lerp(startValue, targetValue, progress));
+  });
+}
+
+function attentionSideSign(sidePrefix) {
+  const leftShoulder = avatarState.bindWorldPositions?.get('LeftArm');
+  const rightShoulder = avatarState.bindWorldPositions?.get('RightArm');
+
+  if (!leftShoulder || !rightShoulder) {
+    return sidePrefix === 'Left' ? -1 : 1;
+  }
+
+  const leftSign = Math.sign(leftShoulder.x - rightShoulder.x) || -1;
+  return sidePrefix === 'Left' ? leftSign : -leftSign;
+}
+
+function attentionArmDirection(sidePrefix, lowerArm = false) {
+  const side = attentionSideSign(sidePrefix);
+  return new THREE.Vector3(
+    side * (lowerArm ? 0.04 : 0.12),
+    -1,
+    lowerArm ? 0.02 : 0.04,
+  ).normalize();
+}
+
+function applyAttentionPoseFrame(progress = 1, startPose = null) {
+  const clampedProgress = THREE.MathUtils.clamp(progress, 0, 1);
+  ATTENTION_BIND_ROTATION_BONES.forEach((name) => interpolateBindBoneRotation(name, clampedProgress, startPose));
+  ATTENTION_BIND_POSITION_BONES.forEach((name) => interpolateBindBonePosition(name, clampedProgress, startPose));
+  interpolateBindMorphs(clampedProgress, startPose);
+  resetTorsoCollisionState();
+
+  scene.updateMatrixWorld(true);
+  interpolateBoneRotationFromPose(
+    'LeftArm',
+    targetBoneTowardDirectionQuaternion('LeftArm', 'LeftForeArm', attentionArmDirection('Left')),
+    clampedProgress,
+    startPose,
+  );
+  interpolateBoneRotationFromPose(
+    'RightArm',
+    targetBoneTowardDirectionQuaternion('RightArm', 'RightForeArm', attentionArmDirection('Right')),
+    clampedProgress,
+    startPose,
+  );
+  scene.updateMatrixWorld(true);
+  interpolateBoneRotationFromPose(
+    'LeftForeArm',
+    targetBoneTowardDirectionQuaternion('LeftForeArm', 'LeftHand', attentionArmDirection('Left', true)),
+    clampedProgress,
+    startPose,
+  );
+  interpolateBoneRotationFromPose(
+    'RightForeArm',
+    targetBoneTowardDirectionQuaternion('RightForeArm', 'RightHand', attentionArmDirection('Right', true)),
+    clampedProgress,
+    startPose,
+  );
+  scene.updateMatrixWorld(true);
+}
+
 function avatarToDatasetScale(pose) {
   const avatarLeftShoulder = avatarState.bindWorldPositions?.get('LeftArm');
   const avatarRightShoulder = avatarState.bindWorldPositions?.get('RightArm');
@@ -2427,15 +2926,14 @@ function computeRelativeTorsoPoseTargets(frameIndex, currentTorsoMotion, motionS
   };
 }
 
-function setBoneTowardDirection(boneName, childName, targetDirectionWorld, options = {}) {
-  const smoothing = options.smoothing ?? 1;
+function targetBoneTowardDirectionQuaternion(boneName, childName, targetDirectionWorld, options = {}) {
   const bindBlend = options.bindBlend ?? 0;
   const bone = avatarState.bones.get(boneName);
   const child = avatarState.bones.get(childName);
   const bindRotation = avatarState.bindRotations.get(boneName);
 
   if (!bone || !child || !bindRotation) {
-    return;
+    return null;
   }
 
   const bindParentDirection = getBindParentDirection(boneName, childName)
@@ -2458,7 +2956,20 @@ function setBoneTowardDirection(boneName, childName, targetDirectionWorld, optio
     blendedParentDirection,
   );
 
-  applyBoneQuaternion(boneName, offset.multiply(bindRotation.clone()), smoothing);
+  return offset.multiply(bindRotation.clone());
+}
+
+function setBoneTowardDirection(boneName, childName, targetDirectionWorld, options = {}) {
+  const targetQuaternion = targetBoneTowardDirectionQuaternion(
+    boneName,
+    childName,
+    targetDirectionWorld,
+    options,
+  );
+
+  if (targetQuaternion) {
+    applyBoneQuaternion(boneName, targetQuaternion, options.smoothing ?? 1);
+  }
 }
 
 function setBoneTowardDirectionFromParentSpace(boneName, bindParentDirection, targetDirectionWorld, options = {}) {
@@ -2508,6 +3019,10 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   const sourceContext = syncReferenceVideo(frameData, frameIndex, {
     playback: options.referencePlayback,
   });
+  const leftHandMotionFreezeRange = glossHandMotionFreezeRange(sourceContext);
+  const leftHandMotionFrozen = Boolean(leftHandMotionFreezeRange);
+  const rightHandMotionFreezeRange = glossRightHandMotionFreezeRange(sourceContext);
+  const leftThumbMotionFreezeRange = glossLeftThumbMotionFreezeRange(sourceContext);
 
   if (!preserveCurrentPose) {
     resetPose();
@@ -2593,15 +3108,34 @@ function applyFrameData(frameData, frameIndex, options = {}) {
     proximity: rightFaceProximity,
     torsoBasis: torsoMotion.torsoBasis,
   });
-  const leftArm = leftArmCorrection.arm;
-  const rightArm = rightArmCorrection.arm;
+  const leftGlossBoost = applyGlossForwardArmBoost(leftArmCorrection.arm, {
+    gloss: sourceContext.segment?.gloss,
+    pose,
+    torsoBasis: torsoMotion.torsoBasis,
+  });
+  const rightGlossBoost = applyGlossForwardArmBoost(rightArmCorrection.arm, {
+    gloss: sourceContext.segment?.gloss,
+    pose,
+    torsoBasis: torsoMotion.torsoBasis,
+  });
+  const leftArm = leftGlossBoost.arm;
+  const rightArm = rightGlossBoost.arm;
+  const leftHandForRig = translateKeypoint3DFlatArray(
+    leftThumbMotionFreezeKeypoints(sourceContext, leftThumbMotionFreezeRange, leftHand),
+    leftGlossBoost.wristDelta,
+  );
+  const rightHandForRig = translateKeypoint3DFlatArray(
+    rightHandMotionFreezeKeypoints(sourceContext, rightHandMotionFreezeRange, rightHand),
+    rightGlossBoost.wristDelta,
+  );
   const headFaceResult = computeHeadFaceStrategy(frameData, {
     mode: avatarState.faceMode,
     faceCalibration: faceCalibrationForFrame(frameIndex),
     blinkSync: readBlinkSyncSettings(),
   });
   const stabilizedFace = stabilizeSentenceFaceMorphs(headFaceResult.morphs, sourceContext);
-  const clampedFaceMorphs = clampFaceMorphs(stabilizedFace.morphs);
+  const glossFaceAdjustment = applyGlossFaceMorphAdjustment(stabilizedFace.morphs, sourceContext);
+  const clampedFaceMorphs = clampFaceMorphs(glossFaceAdjustment.morphs);
   const safeFaceMorphs = preserveCurrentPose
     ? stabilizeEyeMorphs(clampedFaceMorphs, avatarState.morphValues)
     : clampedFaceMorphs;
@@ -2785,6 +3319,13 @@ function applyFrameData(frameData, frameIndex, options = {}) {
       left: leftArmCorrection.debug,
       right: rightArmCorrection.debug,
     },
+    gloss_forward_boost: {
+      left: leftGlossBoost.debug,
+      right: rightGlossBoost.debug,
+    },
+    left_hand_motion_freeze: handMotionFreezeDebug(sourceContext, leftHandMotionFreezeRange),
+    left_thumb_motion_freeze: handMotionFreezeDebug(sourceContext, leftThumbMotionFreezeRange),
+    right_hand_motion_freeze: handMotionFreezeDebug(sourceContext, rightHandMotionFreezeRange),
     torso_pose: {
       raw_spine1_direction: vectorDebugValue(torsoMotion.spine1Direction),
       raw_spine2_direction: vectorDebugValue(torsoMotion.spine2Direction),
@@ -2797,6 +3338,7 @@ function applyFrameData(frameData, frameIndex, options = {}) {
       Object.entries(headFaceResult.headPose ?? {}).map(([key, value]) => [key, roundDebugValue(value)]),
     ),
     face_stabilization: stabilizedFace.debug,
+    face_gloss_adjustment: glossFaceAdjustment.debug,
     face_attachments: faceAttachmentDebug,
     face_signals: headFaceResult.debug?.faceSignals ?? null,
   });
@@ -2841,26 +3383,26 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   });
   scene.updateMatrixWorld(true);
 
-  if (hasReliableHandBasis(leftHand)) {
+  if (!leftHandMotionFrozen && hasReliableHandBasis(leftHandForRig)) {
     setHandOrientationFromFrame(
       'Left',
       leftArm.wrist,
-      getKeypoint3D(leftHand, 5),
-      getKeypoint3D(leftHand, 9),
-      getKeypoint3D(leftHand, 13),
+      getKeypoint3D(leftHandForRig, 5),
+      getKeypoint3D(leftHandForRig, 9),
+      getKeypoint3D(leftHandForRig, 13),
       {
         orientationWeight: motionSettings.handOrientationWeight,
         smoothing: boneSmoothing,
       },
     );
   }
-  if (hasReliableHandBasis(rightHand)) {
+  if (hasReliableHandBasis(rightHandForRig)) {
     setHandOrientationFromFrame(
       'Right',
       rightArm.wrist,
-      getKeypoint3D(rightHand, 5),
-      getKeypoint3D(rightHand, 9),
-      getKeypoint3D(rightHand, 13),
+      getKeypoint3D(rightHandForRig, 5),
+      getKeypoint3D(rightHandForRig, 9),
+      getKeypoint3D(rightHandForRig, 13),
       {
         orientationWeight: motionSettings.handOrientationWeight,
         smoothing: boneSmoothing,
@@ -2869,8 +3411,10 @@ function applyFrameData(frameData, frameIndex, options = {}) {
   }
   scene.updateMatrixWorld(true);
 
-  applyFingerChainsFromFrame('Left', leftHand, { smoothing: boneSmoothing });
-  applyFingerChainsFromFrame('Right', rightHand, { smoothing: boneSmoothing });
+  if (!leftHandMotionFrozen) {
+    applyFingerChainsFromFrame('Left', leftHandForRig, { smoothing: boneSmoothing });
+  }
+  applyFingerChainsFromFrame('Right', rightHandForRig, { smoothing: boneSmoothing });
 
   state.currentFrameIndex = frameIndex;
   elements.frameRange.value = String(frameIndex);
@@ -2885,6 +3429,32 @@ function showFrame(rawFrameIndex, options = {}) {
   }
 
   const frameIndex = THREE.MathUtils.clamp(Math.floor(Number(rawFrameIndex) || 0), 0, frames.length - 1);
+  const sourceContext = sourceFrameContext(frameIndex);
+  const freezeRange = glossHandMotionFreezeRange(sourceContext);
+
+  if (freezeRange && !options.preserveCurrentPose) {
+    const holdLocalFrame = Number.isFinite(freezeRange.holdFrame)
+      ? freezeRange.holdFrame
+      : freezeRange.startFrame - 1;
+    const holdFrameIndex = THREE.MathUtils.clamp(
+      sourceContext.segment.start_frame + holdLocalFrame,
+      sourceContext.segment.start_frame,
+      sourceContext.segment.end_frame,
+    );
+
+    if (holdFrameIndex !== frameIndex) {
+      applyFrameData(frames[holdFrameIndex], holdFrameIndex, {
+        ...options,
+        referencePlayback: false,
+      });
+      applyFrameData(frames[frameIndex], frameIndex, {
+        ...options,
+        preserveCurrentPose: true,
+      });
+      return;
+    }
+  }
+
   applyFrameData(frames[frameIndex], frameIndex, options);
 }
 
@@ -2893,6 +3463,11 @@ function stopPlayback() {
     window.cancelAnimationFrame(state.playbackAnimationFrame);
     state.playbackAnimationFrame = null;
   }
+  if (state.attentionAnimationFrame !== null) {
+    window.cancelAnimationFrame(state.attentionAnimationFrame);
+    state.attentionAnimationFrame = null;
+  }
+  state.attentionStartPose = null;
   elements.referenceVideo?.pause();
   state.referencePlaybackKey = null;
 }
@@ -2909,6 +3484,43 @@ function showBindPose() {
   clearReferenceComparison('T pose');
   renderFrameDebug(null);
   setStatus('T pose');
+}
+
+function startAttentionPoseReturn() {
+  if (!avatarState.loaded) {
+    return;
+  }
+
+  if (state.attentionAnimationFrame !== null) {
+    window.cancelAnimationFrame(state.attentionAnimationFrame);
+  }
+
+  state.attentionStartedAt = performance.now();
+  state.attentionStartPose = captureCurrentRigPose();
+  clearKeypointPreview('Attention pose');
+  clearReferenceComparison('Attention pose');
+  renderFrameDebug(null);
+
+  const tick = () => {
+    const elapsed = performance.now() - state.attentionStartedAt;
+    const progress = THREE.MathUtils.clamp(elapsed / ATTENTION_POSE_RETURN_MS, 0, 1);
+    const easedProgress = 1 - ((1 - progress) ** 3);
+
+    applyAttentionPoseFrame(easedProgress, state.attentionStartPose);
+    setStatus(progress >= 1
+      ? 'Attention pose'
+      : `${ATTENTION_POSE_STATUS_PREFIX} ${Math.round(progress * 100)}%`);
+
+    if (progress >= 1) {
+      state.attentionAnimationFrame = null;
+      state.attentionStartPose = null;
+      return;
+    }
+
+    state.attentionAnimationFrame = window.requestAnimationFrame(tick);
+  };
+
+  state.attentionAnimationFrame = window.requestAnimationFrame(tick);
 }
 
 function playSentence() {
@@ -2933,6 +3545,7 @@ function playSentence() {
         referencePlayback: false,
       });
       stopPlayback();
+      startAttentionPoseReturn();
       return;
     }
 
@@ -3289,7 +3902,8 @@ setupEvents();
 renderBlinkSyncControls();
 setRenderFitControls(lookState.renderFit);
 applyRenderFitSettings({ updateMaterials: false });
-applyCameraView(DEFAULT_CAMERA_VIEW);
+applyInitialCameraView();
+applyInitialReferencePanelState();
 clearKeypointPreview('No sentence');
 clearReferenceComparison('No sentence');
 renderFrameDebug(null);

@@ -9,10 +9,16 @@
   box-sizing: border-box;
 }
 
+html {
+  height: 100%;
+  overflow: hidden;
+}
+
 body {
   margin: 0;
   min-width: 1024px;
-  min-height: 100vh;
+  height: 100%;
+  overflow: hidden;
   background: #070812;
 }
 
@@ -58,11 +64,15 @@ input[type="range"] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 420px;
   height: 100vh;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .viewer-panel {
   position: relative;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
   background: #fbf7f5;
 }
 
@@ -235,6 +245,7 @@ input[type="range"] {
 }
 
 .control-panel {
+  min-height: 0;
   overflow: auto;
   border-left: 1px solid #1e293b;
   background: #0f172a;
