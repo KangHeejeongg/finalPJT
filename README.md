@@ -456,6 +456,8 @@
 
 </details>
 
+<br />
+
 ## 📦 프로젝트 산출물
 
 <a name="projectDeliverables"></a>
@@ -466,7 +468,7 @@
   <summary><strong>화면 설계서</strong></summary>
   <br>
   <div align="left">
-    <img src="./readme-assets/wireframe.png" width="100%" />
+    <!-- <img src="./readme-assets/wireframe.png" width="100%" /> -->
   </div>
 </details>
 
@@ -475,7 +477,7 @@
   <summary><strong>요구사항 명세서</strong></summary>
   <br>
   <div align="left">
-    <img src="./readme-assets/functions-docs.png.png" width="100%" />
+    <img src="./readme-assets/functions-docs.png" width="100%" />
   </div>
 </details>
 
@@ -488,21 +490,7 @@
   </div>
 </details>
 
-## 📝 주요 기술적 특징
-
-### 🤖 AI/ML
-
-- Whisper 기반 음성 인식 + T5 seq2seq 기반 자연어 ↔ 수어 글로스 번역
-- MediaPipe로 손·얼굴 keypoint를 추출해 수어 입력 인식
-
-### 🎨 3D 아바타 렌더링
-
-- Three.js 기반 3D 아바타로 수어 모션 재생 (웹·모바일 공통 렌더러)
-- 얼굴 keypoint를 morph target에 매핑해 표정까지 표현
-
-### 📦 CI/CD
-
-- `release` 브랜치 push 시 Jenkins 자동 배포 (EC2 + Docker + Nginx)
+<br />
 
 ---
 
