@@ -1,28 +1,38 @@
-<!--
-  README 작성 안내 (작업 후 이 주석 블록은 지워주세요)
-  - [TODO] 표시는 팀원 확인이 필요한 항목입니다. (팀원 사진/역할/기여, GitHub URL, 개발 기간, 산출물 링크 등)
-  - 이미지 경로: 모든 이미지는 ./readme-assets/ 로 일원화했습니다.
-    * 데모 화면 캡쳐는 exec/imges/ 에서 복사해 두었습니다.
-    * 로고/아키텍처/ERD 등 아직 없는 이미지는 placeholder 파일명만 둔 상태이니 같은 폴더에 채워주세요.
--->
+<div align="center">
+
+# 오손도손
+
+<img src="./readme-assets/readme-header.png" width="80%"/>
+
+<br/>
+
+**AI 수어 인식**과 **3D 아바타 렌더링 기술**을 결합하여,  
+**농인의 수어와 청인의 음성을 실시간 대화로 연결하는 양방향 번역 서비스**입니다.
+
+<br/>
+
+<table width="80%">
+  <tr>
+    <td align="left">
+      카메라로 입력한 수어는 <strong>MediaPipe 키포인트 추출</strong>과 <strong>seq2seq 번역</strong>을 거쳐 청인을 위한 <strong>음성·텍스트</strong>로 실시간 변환되고, 청인의 음성은 표정과 동작이 반영된 <strong>3D 아바타 수어</strong>로 실시간 변환되어 전달됩니다. 손의 움직임뿐 아니라 <strong>표정으로 전달되는 감정과 뉘앙스</strong>까지 함께 담아냅니다.
+    </td>
+  </tr>
+</table>
+
+<br/>
+
+</div>
 
 <div align="center">
 
-# 🖐️ 오손도손
+ > **개발 기간** : 2026.04.06 ~ 2026.05.21 **(8주)**<br>
+ **플랫폼** : Web · App · On-Device (Jetson Orin Nano)<br>
+ **개발 인원** : 6명 <br>
+ **주관** : 삼성 청년 SW 아카데미(SSAFY) 14기<br>
 
-**손으로 마음을 잇는 AI 수어 양방향 통번역 서비스**
+</div>
 
-<img src="./readme-assets/logo_horizontal.png" width="40%"/>
-
-- **음성과 수어를 양방향으로 번역해 농인과 청인의 실시간 대화를 잇는 서비스** <br>
-- **카메라로 입력한 수어는 음성·텍스트로, 음성은 3D 아바타 수어로 변환**
-
-- **개발 기간** : 2026.04.06 ~ 2026.05.21 **(8주)**
-- **플랫폼** : 웹 · 모바일 · 인공지능 · 온디바이스(Jetson Orin Nano)
-- **개발 인원** : 6명 
-- **주관** : 삼성 청년 SW 아카데미(SSAFY) 14기 자율 프로젝트<br><br>
-
-</div> <br>
+<br>
 
 ## 🔎 목차
 
@@ -49,7 +59,7 @@
 
 <a name="developers"></a>
 
-<!-- [TODO] 팀원 사진/이름/역할/GitHub URL/기여 내용은 팀원 확인 후 채워주세요. 아래는 칸 구조만 남긴 placeholder 입니다. -->
+<!-- [TODO] 팀원 사진/이름/역할/GitHub URL/기여 내용은 팀원 확인 후 채우기 -->
 
 <div align="center">
 
@@ -102,17 +112,26 @@
 
 <div align="center">
 
-<!-- [TODO] https://shields.io 배지 삽입 -->
+<img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white"/>
+<img src="https://img.shields.io/badge/React-61DAFB?style=for-the-badge&logo=react&logoColor=black"/>
+<img src="https://img.shields.io/badge/React%20Router-CA4245?style=for-the-badge&logo=reactrouter&logoColor=white"/>
+<img src="https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white"/>
+<img src="https://img.shields.io/badge/MediaPipe-0097A7?style=for-the-badge&logo=google&logoColor=white"/>
+<img src="https://img.shields.io/badge/Tailwind%20CSS-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white"/>
+<img src="https://img.shields.io/badge/lucide--react-F56565?style=for-the-badge&logo=lucide&logoColor=white"/>
+<img src="https://img.shields.io/badge/Pretendard-1A1A1A?style=for-the-badge&logoColor=white"/>
+<img src="https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white"/>
+<img src="https://img.shields.io/badge/VS%20Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white"/>
 
 <br>
 
-|  **Category**  | **Stack** |
-| :------------: | :-------- |
-|  **Language**  | TypeScript 5.9 |
-| **Framework**  | React 19, React Router DOM 7 |
+|  **Category**  | **Stack**                                                                               |
+| :------------: | :-------------------------------------------------------------------------------------- |
+|  **Language**  | TypeScript 5.9                                                                          |
+| **Framework**  | React 19, React Router DOM 7                                                            |
 |  **Library**   | Three.js (3D 아바타), @mediapipe/tasks-vision, Tailwind CSS 4, lucide-react, Pretendard |
-| **Build Tool** | Vite 8 |
-|    **IDE**     | VS Code |
+| **Build Tool** | Vite 8                                                                                  |
+|    **IDE**     | VS Code                                                                                 |
 
 </div>
 
@@ -120,18 +139,26 @@
 
 <div align="center">
 
-<!-- [TODO] 배지 삽입 -->
+<img src="https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white"/>
+<img src="https://img.shields.io/badge/React%20Native-61DAFB?style=for-the-badge&logo=react&logoColor=black"/>
+<img src="https://img.shields.io/badge/Expo-000020?style=for-the-badge&logo=expo&logoColor=white"/>
+<img src="https://img.shields.io/badge/React%20Navigation-6B52AE?style=for-the-badge&logo=react&logoColor=white"/>
+<img src="https://img.shields.io/badge/VisionCamera-000000?style=for-the-badge&logo=react&logoColor=white"/>
+<img src="https://img.shields.io/badge/MediaPipe-0097A7?style=for-the-badge&logo=google&logoColor=white"/>
+<img src="https://img.shields.io/badge/Three.js-000000?style=for-the-badge&logo=threedotjs&logoColor=white"/>
+<img src="https://img.shields.io/badge/EAS%20Build-000020?style=for-the-badge&logo=expo&logoColor=white"/>
+<img src="https://img.shields.io/badge/VS%20Code-007ACC?style=for-the-badge&logo=visualstudiocode&logoColor=white"/>
 
 <br>
 
-|  **Category**  | **Stack** |
-| :------------: | :-------- |
-|  **Language**  | TypeScript 5.9 |
-| **Framework**  | React Native 0.81, Expo 54 |
-| **Navigation** | React Navigation 7 (Native Stack / Drawer) |
+|  **Category**  | **Stack**                                                                                                              |
+| :------------: | :--------------------------------------------------------------------------------------------------------------------- |
+|  **Language**  | TypeScript 5.9                                                                                                         |
+| **Framework**  | React Native 0.81, Expo 54                                                                                             |
+| **Navigation** | React Navigation 7 (Native Stack / Drawer)                                                                             |
 |  **Library**   | react-native-vision-camera, react-native-mediapipe, three / expo-three / expo-gl, expo-audio, expo-video, expo-haptics |
-| **Build Tool** | EAS Build (Expo) |
-|    **IDE**     | VS Code |
+| **Build Tool** | EAS Build (Expo)                                                                                                       |
+|    **IDE**     | VS Code                                                                                                                |
 
 </div>
 
@@ -139,18 +166,25 @@
 
 <div align="center">
 
-<!-- [TODO] 배지 삽입 -->
+<img src="https://img.shields.io/badge/Java%2017-007396?style=for-the-badge&logo=openjdk&logoColor=white"/>
+<img src="https://img.shields.io/badge/Spring%20Boot-6DB33F?style=for-the-badge&logo=springboot&logoColor=white"/>
+<img src="https://img.shields.io/badge/Lombok-BC4521?style=for-the-badge&logoColor=white"/>
+<img src="https://img.shields.io/badge/Swagger-85EA2D?style=for-the-badge&logo=swagger&logoColor=black"/>
+<img src="https://img.shields.io/badge/Apache%20Commons-D22128?style=for-the-badge&logo=apache&logoColor=white"/>
+<img src="https://img.shields.io/badge/Gradle-02303A?style=for-the-badge&logo=gradle&logoColor=white"/>
+<img src="https://img.shields.io/badge/MongoDB-47A248?style=for-the-badge&logo=mongodb&logoColor=white"/>
+<img src="https://img.shields.io/badge/IntelliJ%20IDEA-000000?style=for-the-badge&logo=intellijidea&logoColor=white"/>
 
 <br>
 
-|  **Category**  | **Stack** |
-| :------------: | :-------- |
-|  **Language**  | Java 17 |
-| **Framework**  | Spring Boot 3.5 |
+|  **Category**  | **Stack**                                             |
+| :------------: | :---------------------------------------------------- |
+|  **Language**  | Java 17                                               |
+| **Framework**  | Spring Boot 3.5                                       |
 |  **Library**   | Lombok, springdoc-openapi (Swagger UI), commons-lang3 |
-| **Build Tool** | Gradle |
-|  **Database**  | MongoDB |
-|    **IDE**     | IntelliJ IDEA |
+| **Build Tool** | Gradle                                                |
+|  **Database**  | MongoDB                                               |
+|    **IDE**     | IntelliJ IDEA                                         |
 
 </div>
 
@@ -158,19 +192,28 @@
 
 <div align="center">
 
-<!-- [TODO] 배지 삽입 -->
+<img src="https://img.shields.io/badge/Python-3776AB?style=for-the-badge&logo=python&logoColor=white"/>
+<img src="https://img.shields.io/badge/FastAPI-009688?style=for-the-badge&logo=fastapi&logoColor=white"/>
+<img src="https://img.shields.io/badge/Uvicorn-2B2B2B?style=for-the-badge&logoColor=white"/>
+<img src="https://img.shields.io/badge/PyTorch-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white"/>
+<img src="https://img.shields.io/badge/Hugging%20Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=black"/>
+<img src="https://img.shields.io/badge/MediaPipe-0097A7?style=for-the-badge&logo=google&logoColor=white"/>
+<img src="https://img.shields.io/badge/FFmpeg-007808?style=for-the-badge&logo=ffmpeg&logoColor=white"/>
+<img src="https://img.shields.io/badge/OpenAI%20Whisper-412991?style=for-the-badge&logo=openai&logoColor=white"/>
+<img src="https://img.shields.io/badge/RunPod-673AB7?style=for-the-badge&logo=runpod&logoColor=white"/>
+<img src="https://img.shields.io/badge/NVIDIA%20Jetson-76B900?style=for-the-badge&logo=nvidia&logoColor=white"/>
+<img src="https://img.shields.io/badge/PyCharm-000000?style=for-the-badge&logo=pycharm&logoColor=white"/>
 
 <br>
 
-|  **Category**  | **Stack** |
-| :------------: | :-------- |
-|  **Language**  | Python |
-| **Framework**  | FastAPI (Uvicorn) |
-|  **Library**   | PyTorch, Transformers, sentence-transformers, MediaPipe, ffmpeg-python |
+|  **Category**  | **Stack**                                                                     |
+| :------------: | :---------------------------------------------------------------------------- |
+|  **Language**  | Python                                                                        |
+| **Framework**  | FastAPI (Uvicorn)                                                             |
+|  **Library**   | PyTorch, Transformers, sentence-transformers, MediaPipe, ffmpeg-python        |
 |   **Model**    | OpenAI Whisper (STT), T5 seq2seq (자연어 ↔ 글로스 번역), gTTS / pyttsx3 (TTS) |
-|  **Database**  | <!-- [TODO] 사용 시 기재, 미사용 시 행 삭제 --> |
-| **Deployment** | RunPod (GPU 추론 서버), Jetson (온디바이스 추론) |
-|    **IDE**     | VS Code / PyCharm |
+| **Deployment** | RunPod (GPU 추론 서버), Jetson (온디바이스 추론)                              |
+|    **IDE**     | VS Code / PyCharm                                                             |
 
 </div>
 
@@ -178,14 +221,17 @@
 
 <div align="center">
 
-<!-- [TODO] 배지 삽입 -->
+<img src="https://img.shields.io/badge/AWS%20EC2-FF9900?style=for-the-badge&logo=amazonec2&logoColor=white"/>
+<img src="https://img.shields.io/badge/Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white"/>
+<img src="https://img.shields.io/badge/Jenkins-D24939?style=for-the-badge&logo=jenkins&logoColor=white"/>
+<img src="https://img.shields.io/badge/Nginx-009639?style=for-the-badge&logo=nginx&logoColor=white"/>
 
 <br>
 
 #### 서버 스펙
 
-|      **요소**      | **스펙** |
-| :----------------: | :------- |
+|      **요소**      | **스펙**        |
+| :----------------: | :-------------- |
 |      **CPU**       | <!-- [TODO] --> |
 |      **RAM**       | <!-- [TODO] --> |
 | **Storage (Disk)** | <!-- [TODO] --> |
@@ -194,33 +240,14 @@
 
 #### 사용 기술
 
-| **기술** | **용도** |
-| :------: | :------- |
-| AWS EC2 | 운영 서버 호스팅 |
-| Docker | 컨테이너 기반 배포 |
-| Jenkins | CI/CD 자동 배포 (release 브랜치 push 트리거) |
-| Nginx | 리버스 프록시 |
+| **기술** | **용도**                                     |
+| :------: | :------------------------------------------- |
+| AWS EC2  | 운영 서버 호스팅                             |
+|  Docker  | 컨테이너 기반 배포                           |
+| Jenkins  | CI/CD 자동 배포 (release 브랜치 push 트리거) |
+|  Nginx   | 리버스 프록시                                |
 
 </div>
-
-## 🌐 시스템 아키텍처
-
-<a name="systemArchitecture"></a>
-
-### 🏗️ System Architecture
-
-<img src="./readme-assets/system-architecture.png"/>
-
-> 클라이언트(웹·모바일·Jetson) → **AWS EC2 (Nginx + Spring Boot)** → **RunPod (FastAPI / GPU 추론)** 구조로 동작합니다.
-
-- **운영 서버** : https://k14e104.p.ssafy.io
-- **Jenkins** : http://k14e104.p.ssafy.io:8080
-
-### ⚙️ CI/CD Sequence Diagram
-
-<img src="./readme-assets/cicd-diagram.png"/>
-
-> `develop` (개발) → `release` (배포) 브랜치 전략을 사용하며, `release` push 시 Jenkins가 자동 배포합니다.
 
 <br>
 
@@ -443,88 +470,23 @@
   </div>
 </details>
 
-<h3>🗄️ ERD</h3>
+<h3>📋 요구 사항 명세서</h3>
+<details>
+  <summary><strong>요구사항 명세서</strong></summary>
+  <br>
+  <div align="left">
+    <img src="./readme-assets/functions-docs.png.png" width="100%" />
+  </div>
+</details>
 
-<div align="center">
-
-<img src="./readme-assets/erd.png" width="100%" />
-
-</div>
-
-<h3><a href="#" target="_blank">📋 요구 사항 명세서</a></h3> <!-- [TODO] 링크 -->
-
-<h3><a href="#" target="_blank">📡 API 명세서</a></h3> <!-- [TODO] 링크 (Swagger: /swagger-ui.html) -->
-
----
-
-## 🚀 Getting Started
-
-### Prerequisites
-
-- **Node.js** 18+ (Web / Mobile)
-- **JDK** 17 (Backend)
-- **Python** 3.10+ (AI)
-- **MongoDB** (Backend)
-- **Docker** (배포)
-
-### Installation & Running
-
-#### 1️⃣ Frontend (Web)
-
-```bash
-cd frontend/web
-npm install
-npm run dev   # http://localhost:5173
-```
-
-#### 2️⃣ Frontend (Mobile)
-
-```bash
-cd android/frontend
-npm install
-npx expo run:android
-```
-
-#### 3️⃣ Backend
-
-```bash
-cd backend
-./gradlew bootRun
-```
-
-#### 4️⃣ AI Server
-
-```bash
-cd fastapi
-pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-### Environment Variables
-
-<!-- [TODO] 실제 사용하는 환경 변수 키로 채워주세요. -->
-
-#### Frontend (.env)
-
-```
-EXPO_PUBLIC_API_URL=
-VITE_API_URL=
-```
-
-#### Backend (application.yml)
-
-```
-spring.data.mongodb.uri=
-fastapi.base-url=
-```
-
-#### AI (.env)
-
-```
-OPENAI_API_KEY=
-```
-
----
+<h3>📡 API 명세서</h3>
+<details>
+  <summary><strong>API 명세서</strong></summary>
+  <br>
+  <div align="left">
+    <img src="./readme-assets/api-docs.png" width="100%">
+  </div>
+</details>
 
 ## 📝 주요 기술적 특징
 
@@ -541,10 +503,6 @@ OPENAI_API_KEY=
 ### 📦 CI/CD
 
 - `release` 브랜치 push 시 Jenkins 자동 배포 (EC2 + Docker + Nginx)
-
----
-
-<!-- [TODO] 이슈/스프린트 보드 캡쳐가 있으면 추가 -->
 
 ---
 
