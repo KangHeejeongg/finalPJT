@@ -230,11 +230,11 @@
 
 #### 서버 스펙
 
-|      **요소**      | **스펙**        |
-| :----------------: | :-------------- |
-|      **CPU**       | <!-- [TODO] --> |
-|      **RAM**       | <!-- [TODO] --> |
-| **Storage (Disk)** | <!-- [TODO] --> |
+| **환경** | **CPU** | **RAM** | **Storage** | **GPU** | **용도** |
+| :---: | :---: | :---: | :---: | :---: | :--- |
+| AWS EC2 (xlarge) | 4 vCPU | 16 GB | 320 GB SSD | — | Spring·Nginx·CI/CD 운영 서버 |
+| RunPod | <!--TODO--> | <!--TODO--> | <!--TODO--> | <!--TODO GPU--> | AI GPU 추론 서버 |
+| Jetson Orin Nano | 6코어 Arm® Cortex®-A78AE | 8 GB | 외장 SD 카드 | 1024개 코어 Ampere (내장) | 온디바이스 추론 |
 
 <br>
 
@@ -309,9 +309,9 @@
     <td align="center" width="33%"><b>3. 청인 음성 응답</b></td>
   </tr>
   <tr>
-    <td align="center"><img src="./readme-assets/04-signer-signing-turn1.png"/></td>
-    <td align="center"><img src="./readme-assets/06-hearing-received-turn1.png"/></td>
-    <td align="center"><img src="./readme-assets/07-hearing-speaking-turn1.png"/></td>
+    <td align="center"><img src="./readme-assets/signer-sign-input.gif"/></td>
+    <td align="center"><img src="./readme-assets/hearing-tts-result.gif"/></td>
+    <td align="center"><img src="./readme-assets/hearing-input.gif"/></td>
   </tr>
   <tr>
     <td align="center" width="33%"><b>4. 농인 응답 수신</b></td>
@@ -319,7 +319,7 @@
     <td align="center" width="33%"><b>6. 모바일 - 음성 출력</b></td>
   </tr>
   <tr>
-    <td align="center"><img src="./readme-assets/09-signer-received-turn1.png"/></td>
+    <td align="center"><img src="./readme-assets/signer-avatar-result.gif"/></td>
     <td align="center"><img src="./readme-assets/mobile-03-recommend-category.jpg"/></td>
     <td align="center"><img src="./readme-assets/mobile-05-voice-output.jpg"/></td>
   </tr>
@@ -467,8 +467,12 @@
 <details>
   <summary><strong>화면 설계서</strong></summary>
   <br>
-  <div align="left">
-    <!-- <img src="./readme-assets/wireframe.png" width="100%" /> -->
+  <div align="center">
+    <h4>Web · On-Device (Jetson)</h4>
+    <img src="./readme-assets/web-ondevice-wireframe.png" width="100%" />
+    <br><br>
+    <h4>App (Mobile)</h4>
+    <img src="./readme-assets/app-wireframe.png" width="55%" />
   </div>
 </details>
 
